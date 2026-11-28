@@ -16,14 +16,17 @@ import com.example.data.AppDatabase
 import com.example.data.LeaveRecord
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
+import com.example.data.SettingsManager
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +41,18 @@ class PermanenceAndRoleGateTest {
 
     @get:Rule
     val composeRule = createEmptyComposeRule()
+
+    @Before
+    fun resetDatabaseAndSettings() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        runBlocking(Dispatchers.IO) {
+            AppDatabase.getDatabase(context).clearAllTables()
+        }
+        SettingsManager(context).apply {
+            permanenceCustomOrderIds = emptyList()
+            language = "ar"
+        }
+    }
 
     private fun dateMillis(year: Int, monthZeroBased: Int, dayOfMonth: Int): Long {
         val cal = Calendar.getInstance().apply {
@@ -305,11 +320,9 @@ class PermanenceAndRoleGateTest {
     @Test
     fun `permanence allows swapping two weekdays but strictly forbids swapping weekend days`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val dbFile = context.getDatabasePath("personnel_leaves_db")
-        if (dbFile.exists()) dbFile.delete()
-
         val db = AppDatabase.getDatabase(context)
-        runBlocking {
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
             db.personnelDao().insert(
                 Personnel(id = 1L, fullName = "عادل جندي", rank = "جندي - Djoundi / Soldat", registrationNumber = "DZ-101", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
             )
@@ -326,15 +339,19 @@ class PermanenceAndRoleGateTest {
         vm.selectPermanenceMonth("2026-06")
 
         var genOk = false
-        vm.regeneratePermanenceMonth(preserveLocked = false) { genOk = it }
+        var genDone = false
+        vm.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+            genOk = ok
+            genDone = true
+        }
         repeat(40) {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-            if (genOk && vm.allPermanenceAssignments.value.any { it.yearMonth == "2026-06" }) return@repeat
+            if (genDone) return@repeat
             Thread.sleep(40)
         }
         assertTrue(genOk)
 
-        val monthRows = vm.allPermanenceAssignments.value.filter { it.yearMonth == "2026-06" }
+        val monthRows = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-06") }
         val weekdays = monthRows.filter { !it.isWeekendDay }
         val dayA = weekdays.first()
         val dayB = weekdays.first { it.personnelId != dayA.personnelId }
@@ -378,11 +395,9 @@ class PermanenceAndRoleGateTest {
     @Test
     fun `role gate enforces read-only user mode and unlocks admin only with charfeddine23a`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val dbFile = context.getDatabasePath("personnel_leaves_db")
-        if (dbFile.exists()) dbFile.delete()
-
         val db = AppDatabase.getDatabase(context)
-        runBlocking {
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
             db.personnelDao().insert(
                 Personnel(id = 50L, fullName = "سمير ثابت", rank = "جندي - Djoundi / Soldat", registrationNumber = "DZ-500", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
             )
@@ -457,11 +472,9 @@ class PermanenceAndRoleGateTest {
     @Config(qualifiers = "w412dp-h915dp")
     fun `MainActivity displays RoleGateScreen supports User read-only view and Administrator password unlock`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbFile = context.getDatabasePath("personnel_leaves_db")
-        if (dbFile.exists()) dbFile.delete()
-
         val db = AppDatabase.getDatabase(context)
-        runBlocking {
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
             db.personnelDao().insert(
                 Personnel(id = 1L, fullName = "جمال جندي", rank = "جندي - Djoundi / Soldat", registrationNumber = "DZ-701", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
             )
@@ -489,6 +502,7 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_readonly_banner").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_order_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_smart_generate_btn").assertDoesNotExist()
 
@@ -505,7 +519,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("role_admin_password_field").performScrollTo().performTextInput("wrong123")
             composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("role_admin_error_text").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("role_admin_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
 
             composeRule.onNodeWithTag("role_admin_password_field")
                 .performScrollTo()
@@ -513,7 +527,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
 
-            // 4. Administrator unlocked -> FAB visible and Permanence edit tools unlocked
+            // 4. Administrator unlocked -> FAB visible and Permanence edit & order tools unlocked
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodesWithTag("dashboard_fab").fetchSemanticsNodes().isNotEmpty()
             }
@@ -523,7 +537,69 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_smart_generate_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_order_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertIsDisplayed()
+
+            // 5. Open Custom Order Dialog, move person 2 above person 1, save & persist
+            composeRule.onNodeWithTag("permanence_order_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("permanence_order_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_order_up_2").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("permanence_order_save_btn").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("permanence_order_dialog").assertDoesNotExist()
+            val savedOrder = com.example.data.SettingsManager(context).permanenceCustomOrderIds
+            assertEquals(listOf(2L, 1L), savedOrder)
         }
+    }
+
+    @Test
+    fun `permanence rotates weekends strictly one person per week in custom order and continues across months`() {
+        val roster = sampleRosterWithMixedRanks().filter { it.id <= 6L }
+        val customOrder = listOf(6L, 4L, 2L, 5L, 3L, 1L)
+
+        // June 2026 starts Monday June 1 and has 4 weekend blocks: June 4-6, June 11-13, June 18-20, June 25-27
+        val juneAssignments = PermanenceScheduler.generateSchedule(
+            yearMonth = "2026-06",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.JUNE, 1),
+            customOrderIds = customOrder
+        )
+
+        val juneWeekendOwners = juneAssignments
+            .filter { it.isWeekendDay }
+            .groupBy { it.weekendGroupId }
+            .entries
+            .sortedBy { it.value.minOf { row -> row.dayOfMonth } }
+            .map { it.value.first().personnelId }
+
+        assertEquals(listOf(6L, 4L, 2L, 5L), juneWeekendOwners)
+
+        // First weekdays (Mon 1, Tue 2, Wed 3): since person 6 has Thu-Sat (4-6), 6 is avoided on Tue/Wed; order starts with 6 on Mon 1, then 4 on Tue 2, then 2 on Wed 3!
+        val juneByDay = juneAssignments.associateBy { it.dayOfMonth }
+        assertNotEquals(juneByDay[4]?.personnelId, juneByDay[2]?.personnelId) // Tue != Thu weekend
+        assertNotEquals(juneByDay[4]?.personnelId, juneByDay[3]?.personnelId) // Wed != Thu weekend
+
+        // Continuing into July 2026: weekend rotation picks up cleanly at index 4 -> 3L, 1L, then wraps 6L, 4L!
+        val julyAssignments = PermanenceScheduler.generateSchedule(
+            yearMonth = "2026-07",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            historicalAssignments = juneAssignments,
+            todayMillis = dateMillis(2026, Calendar.JULY, 1),
+            customOrderIds = customOrder
+        )
+
+        val julyWeekendOwners = julyAssignments
+            .filter { it.isWeekendDay }
+            .groupBy { it.weekendGroupId }
+            .entries
+            .sortedBy { it.value.minOf { row -> row.dayOfMonth } }
+            .map { it.value.first().personnelId }
+
+        assertEquals(listOf(3L, 1L, 6L, 4L, 2L), julyWeekendOwners)
     }
 }

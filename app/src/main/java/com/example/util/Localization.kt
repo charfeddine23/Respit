@@ -613,6 +613,14 @@ object AppStrings {
         "permanence_close_proximity_warn" to "قريب من مناوبة أخرى",
         "permanence_regen_keep_locks" to "إعادة التوزيع (مع حفظ المثبتة)",
         "permanence_regen_fresh" to "توزيع جديد شامل لكل الشهر",
+        "permanence_order_btn" to "ترتيب الأفراد",
+        "permanence_order_dialog_title" to "ترتيب الأفراد في الخفارة",
+        "permanence_order_dialog_desc" to "رتّب الأفراد من الأعلى للأسفل؛ ستعمل الخوارزمية وفق هذا الترتيب في الأيام العادية، وفي أيام نهاية الأسبوع بالتناوب الأسبوعي (كل أسبوع فرد واحد دون تبديل).",
+        "permanence_order_save_btn" to "حفظ وتطبيق الترتيب",
+        "permanence_order_reset_btn" to "الترتيب الافتراضي",
+        "permanence_order_saved_toast" to "تم حفظ الترتيب وتحديث جدول الخفارة بنجاح",
+        "permanence_move_up" to "تحريك للأعلى",
+        "permanence_move_down" to "تحريك للأسفل",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "بوابة الدخول إلى النظام",
@@ -1224,6 +1232,14 @@ object AppStrings {
         "permanence_close_proximity_warn" to "Proche d'une autre garde",
         "permanence_regen_keep_locks" to "Recalculer (garder verrouillés)",
         "permanence_regen_fresh" to "Tout recalculer à zéro",
+        "permanence_order_btn" to "Ordre du tour",
+        "permanence_order_dialog_title" to "Ordre de rotation de permanence",
+        "permanence_order_dialog_desc" to "Classez les agents de haut en bas ; ce même ordre régit les jours ouvrés et la rotation hebdomadaire stricte des week-ends.",
+        "permanence_order_save_btn" to "Enregistrer et appliquer",
+        "permanence_order_reset_btn" to "Ordre par défaut",
+        "permanence_order_saved_toast" to "Ordre enregistré et planning mis à jour",
+        "permanence_move_up" to "Monter",
+        "permanence_move_down" to "Descendre",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Portail d'accès",
@@ -1836,6 +1852,14 @@ object AppStrings {
         "permanence_close_proximity_warn" to "Close to another shift",
         "permanence_regen_keep_locks" to "Regenerate (Keep Locked)",
         "permanence_regen_fresh" to "Fresh Full Month Schedule",
+        "permanence_order_btn" to "Duty Order",
+        "permanence_order_dialog_title" to "Duty Rotation Order",
+        "permanence_order_dialog_desc" to "Arrange personnel from top to bottom; the scheduler follows this sequence for regular weekdays and rotates weekends strictly one person per week.",
+        "permanence_order_save_btn" to "Save & Apply Order",
+        "permanence_order_reset_btn" to "Default Order",
+        "permanence_order_saved_toast" to "Rotation order saved and schedule updated",
+        "permanence_move_up" to "Move up",
+        "permanence_move_down" to "Move down",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Access Portal",
@@ -2446,6 +2470,14 @@ object AppStrings {
         "permanence_close_proximity_warn" to "Iqerreb ɣer tɛessast nniḍen",
         "permanence_regen_keep_locks" to "Ales beṭṭu (ḥrez wid yettusekren)",
         "permanence_regen_fresh" to "Ahil amaynut i wayyur",
+        "permanence_order_btn" to "Amizzwer",
+        "permanence_order_dialog_title" to "Amizzwer n tɛessast",
+        "permanence_order_dialog_desc" to "Smizzwer imdanen seg ufella ɣer wadda i wussan n umahil d tagara n dduṛt s umizzwer.",
+        "permanence_order_save_btn" to "Sekles d usnas",
+        "permanence_order_reset_btn" to "Amizzwer amezwaru",
+        "permanence_order_saved_toast" to "Amizzwer yettwasekles, ahil yettwasnifel",
+        "permanence_move_up" to "Sali",
+        "permanence_move_down" to "Sider",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Tawwurt n unekcum",

@@ -24,7 +24,8 @@ data class RestorableSettings(
     val selectedAnalyticsYear: Int?,
     val pinnedNotificationIds: Set<String>?,
     val dismissedNotificationIds: Set<String>?,
-    val recentSearches: List<String>?
+    val recentSearches: List<String>?,
+    val permanenceCustomOrderIds: List<Long>? = null
 )
 
 data class ParsedFullBackup(
@@ -58,7 +59,8 @@ object FullBackupCodec {
         dismissedNotificationIds: Set<String>,
         recentSearches: List<String>,
         nowMillis: Long = System.currentTimeMillis(),
-        permanenceAssignments: List<PermanenceAssignment> = emptyList()
+        permanenceAssignments: List<PermanenceAssignment> = emptyList(),
+        permanenceCustomOrderIds: List<Long> = emptyList()
     ): String {
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val dateTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -116,6 +118,7 @@ object FullBackupCodec {
                 put("pinnedNotificationIds", JSONArray(pinnedNotificationIds.toList()))
                 put("dismissedNotificationIds", JSONArray(dismissedNotificationIds.toList()))
                 put("recentSearches", JSONArray(recentSearches))
+                put("permanenceCustomOrderIds", JSONArray(permanenceCustomOrderIds))
             }
         )
 
@@ -276,6 +279,9 @@ object FullBackupCodec {
                     },
                     recentSearches = sObj.optJSONArray("recentSearches")?.let { arr ->
                         (0 until arr.length()).mapNotNull { idx -> arr.optString(idx).takeIf { it.isNotBlank() } }
+                    },
+                    permanenceCustomOrderIds = sObj.optJSONArray("permanenceCustomOrderIds")?.let { arr ->
+                        (0 until arr.length()).map { idx -> arr.optLong(idx, 0L) }.filter { it > 0L }.distinct()
                     }
                 )
             }

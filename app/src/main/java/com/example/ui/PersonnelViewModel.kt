@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -255,6 +256,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             PermanenceScheduler.formatYearMonth(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
         }
     )
+
+    val permanenceCustomOrderIds = MutableStateFlow<List<Long>>(settingsManager.permanenceCustomOrderIds)
 
     fun setAnalyticsYear(year: Int) {
         selectedAnalyticsYear.value = year
@@ -1454,7 +1457,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             pinnedNotificationIds = pinnedNotificationIds.value,
             dismissedNotificationIds = dismissedNotificationIds.value,
             recentSearches = recentSearches.value,
-            permanenceAssignments = allPermanenceAssignments.value
+            permanenceAssignments = allPermanenceAssignments.value,
+            permanenceCustomOrderIds = permanenceCustomOrderIds.value
         )
     }
 
@@ -1545,6 +1549,24 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                                 pa.copy(id = 0L, personnelId = mappedId)
                             }
                             repository.upsertPermanenceAll(remappedPermanence)
+                        }
+                        val importedOrderIds = mutableListOf<Long>()
+                        if (parsed.permanenceAssignments.isNotEmpty() || !parsed.settings?.permanenceCustomOrderIds.isNullOrEmpty()) {
+                            // Remapping happens on main/after DB mapping
+                            parsed.settings?.permanenceCustomOrderIds?.forEach { oldId ->
+                                val mapped = oldIdToNewId[oldId] ?: oldId
+                                if (mapped > 0L && mapped !in importedOrderIds) {
+                                    importedOrderIds += mapped
+                                }
+                            }
+                        }
+                        if (replaceAll) {
+                            withContext(Dispatchers.Main) {
+                                if (importedOrderIds.isNotEmpty()) {
+                                    settingsManager.permanenceCustomOrderIds = importedOrderIds
+                                    permanenceCustomOrderIds.value = importedOrderIds
+                                }
+                            }
                         }
                     }
 
@@ -1882,12 +1904,17 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     // =========================================================================
 
     val permanenceMonthSummary: StateFlow<PermanenceMonthSummary> = combine(
-        selectedPermanenceYearMonth,
-        allPermanenceAssignments,
+        combine(
+            selectedPermanenceYearMonth,
+            allPermanenceAssignments,
+            permanenceCustomOrderIds
+        ) { yearMonth, allAssignments, customOrder ->
+            Triple(yearMonth, allAssignments, customOrder)
+        },
         allPersonnel,
         allLeaves,
         dayRefreshTrigger
-    ) { yearMonth, allAssignments, personnelList, leavesList, todayStart ->
+    ) { (yearMonth, allAssignments, customOrder), personnelList, leavesList, todayStart ->
         val monthAssignments = allAssignments.filter { it.yearMonth == yearMonth }
         PermanenceScheduler.evaluateMonth(
             yearMonth = yearMonth,
@@ -1895,7 +1922,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             allPersonnel = personnelList,
             allLeaves = leavesList,
             historicalAssignments = allAssignments,
-            todayMillis = todayStart
+            todayMillis = todayStart,
+            customOrderIds = customOrder
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1905,7 +1933,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             monthAssignments = emptyList(),
             allPersonnel = emptyList(),
             allLeaves = emptyList(),
-            historicalAssignments = emptyList()
+            historicalAssignments = emptyList(),
+            customOrderIds = permanenceCustomOrderIds.value
         )
     )
 
@@ -1928,22 +1957,46 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    fun updatePermanenceCustomOrder(
+        orderedIds: List<Long>,
+        regenerateCurrentMonth: Boolean = true,
+        preserveLocked: Boolean = true,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        if (isReadOnlyUser) {
+            onComplete?.invoke(false)
+            return
+        }
+        val cleanIds = orderedIds.distinct().filter { it > 0L }
+        settingsManager.permanenceCustomOrderIds = cleanIds
+        permanenceCustomOrderIds.value = cleanIds
+        if (regenerateCurrentMonth) {
+            regeneratePermanenceMonth(preserveLocked = preserveLocked, onComplete = onComplete)
+        } else {
+            onComplete?.invoke(true)
+        }
+    }
+
     fun ensurePermanenceMonthGenerated(yearMonth: String = selectedPermanenceYearMonth.value) {
         if (isReadOnlyUser) return
+        val orderSnapshot = permanenceCustomOrderIds.value
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val existing = repository.getPermanenceForMonthOnce(yearMonth)
                 if (existing.isEmpty()) {
-                    val eligibleCount = allPersonnel.value.count { PermanenceScheduler.isEligibleForPermanence(it) }
+                    val personnelSnapshot = allPersonnel.value.ifEmpty { repository.allPersonnel.first() }
+                    val eligibleCount = personnelSnapshot.count { PermanenceScheduler.isEligibleForPermanence(it) }
                     if (eligibleCount > 0) {
+                        val leavesSnapshot = allLeaves.value.ifEmpty { repository.allLeaves.first() }
                         val allHistory = repository.getAllPermanenceOnce()
                         val generated = PermanenceScheduler.generateSchedule(
                             yearMonth = yearMonth,
-                            allPersonnel = allPersonnel.value,
-                            allLeaves = allLeaves.value,
+                            allPersonnel = personnelSnapshot,
+                            allLeaves = leavesSnapshot,
                             existingMonthAssignments = emptyList(),
                             historicalAssignments = allHistory,
-                            preserveLocked = true
+                            preserveLocked = true,
+                            customOrderIds = orderSnapshot
                         )
                         if (generated.isNotEmpty()) {
                             repository.replaceMonthPermanence(yearMonth, generated)
@@ -1963,18 +2016,22 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val yearMonth = selectedPermanenceYearMonth.value
+        val orderSnapshot = permanenceCustomOrderIds.value
         viewModelScope.launch {
             try {
                 val success = withContext(Dispatchers.IO) {
                     val existing = repository.getPermanenceForMonthOnce(yearMonth)
+                    val personnelSnapshot = allPersonnel.value.ifEmpty { repository.allPersonnel.first() }
+                    val leavesSnapshot = allLeaves.value.ifEmpty { repository.allLeaves.first() }
                     val allHistory = repository.getAllPermanenceOnce()
                     val generated = PermanenceScheduler.generateSchedule(
                         yearMonth = yearMonth,
-                        allPersonnel = allPersonnel.value,
-                        allLeaves = allLeaves.value,
+                        allPersonnel = personnelSnapshot,
+                        allLeaves = leavesSnapshot,
                         existingMonthAssignments = existing,
                         historicalAssignments = allHistory,
-                        preserveLocked = preserveLocked
+                        preserveLocked = preserveLocked,
+                        customOrderIds = orderSnapshot
                     )
                     repository.replaceMonthPermanence(yearMonth, generated)
                     generated.isNotEmpty()

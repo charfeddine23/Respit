@@ -35,6 +35,7 @@ class SettingsManager(context: Context) {
         private const val KEY_THEME_ENGINE_ID = "pref_theme_engine_id"
         private const val KEY_LAST_THEME_ENGINE_ID = "pref_last_theme_engine_id"
         private const val KEY_FIT_TO_SCREEN = "pref_fit_to_screen_enabled"
+        private const val KEY_PERMANENCE_ORDER_IDS = "pref_permanence_custom_order_ids"
         const val DEFAULT_DUTY_THRESHOLD = 45
     }
 
@@ -171,5 +172,26 @@ class SettingsManager(context: Context) {
     fun clearRecentSearches() {
         recentSearches = emptyList()
     }
+
+    var permanenceCustomOrderIds: List<Long>
+        get() {
+            val raw = safeGetString(KEY_PERMANENCE_ORDER_IDS, null) ?: return emptyList()
+            return try {
+                val array = org.json.JSONArray(raw)
+                val list = mutableListOf<Long>()
+                for (i in 0 until array.length()) {
+                    val id = array.optLong(i, 0L)
+                    if (id > 0L && id !in list) list.add(id)
+                }
+                list
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        set(value) {
+            val array = org.json.JSONArray()
+            value.distinct().filter { it > 0L }.forEach { array.put(it) }
+            prefs.edit { putString(KEY_PERMANENCE_ORDER_IDS, array.toString()) }
+        }
 }
 

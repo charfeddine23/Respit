@@ -42,12 +42,15 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -158,6 +161,7 @@ fun PermanenceScreen(
     val allPersonnel by viewModel.allPersonnel.collectAsState()
     val allLeaves by viewModel.allLeaves.collectAsState()
     val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsState()
+    val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsState()
 
     val summary = remember(
         storedSummary,
@@ -165,7 +169,8 @@ fun PermanenceScreen(
         selectedYearMonth,
         allPersonnel,
         allLeaves,
-        allPermanenceAssignments
+        allPermanenceAssignments,
+        customOrderIds
     ) {
         if (isReadOnly && storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0) {
             val previewAssignments = PermanenceScheduler.generateSchedule(
@@ -174,14 +179,16 @@ fun PermanenceScreen(
                 allLeaves = allLeaves,
                 existingMonthAssignments = emptyList(),
                 historicalAssignments = allPermanenceAssignments,
-                preserveLocked = true
+                preserveLocked = true,
+                customOrderIds = customOrderIds
             )
             PermanenceScheduler.evaluateMonth(
                 yearMonth = selectedYearMonth,
                 monthAssignments = previewAssignments,
                 allPersonnel = allPersonnel,
                 allLeaves = allLeaves,
-                historicalAssignments = allPermanenceAssignments + previewAssignments
+                historicalAssignments = allPermanenceAssignments + previewAssignments,
+                customOrderIds = customOrderIds
             )
         } else {
             storedSummary
@@ -198,6 +205,7 @@ fun PermanenceScreen(
     var activeTab by remember { mutableStateOf(PermanenceSubTab.CALENDAR) }
     var selectedDayForEdit by remember { mutableStateOf<PermanenceDayEvaluation?>(null) }
     var showSwapDialog by remember { mutableStateOf(false) }
+    var showOrderDialog by remember { mutableStateOf(false) }
     var showRegenChoiceDialog by remember { mutableStateOf(false) }
 
     val hasLockedDays = remember(summary.dayEvaluations) {
@@ -300,6 +308,7 @@ fun PermanenceScreen(
                                 }
                             }
                         },
+                        onOpenOrder = { if (!isReadOnly) showOrderDialog = true },
                         onOpenSwap = { if (!isReadOnly) showSwapDialog = true },
                         onExportPdf = { viewModel.exportPermanencePdf(context) }
                     )
@@ -484,6 +493,38 @@ fun PermanenceScreen(
                 }
             },
             onDismiss = { showSwapDialog = false }
+        )
+    }
+
+    // Custom Rotation Order Dialog (applied across BOTH regular weekdays & weekends)
+    if (showOrderDialog && !isReadOnly) {
+        PermanenceOrderDialog(
+            eligiblePersonnel = allPersonnel.filter { PermanenceScheduler.isEligibleForPermanence(it) },
+            currentOrderIds = customOrderIds,
+            allLeaves = allLeaves,
+            currentLang = currentLang,
+            effectiveDark = effectiveDark,
+            primaryAccent = primaryAccent,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            onSaveOrder = { orderedIds ->
+                viewModel.updatePermanenceCustomOrder(
+                    orderedIds = orderedIds,
+                    regenerateCurrentMonth = true,
+                    preserveLocked = false
+                ) { ok ->
+                    if (ok) {
+                        Toast.makeText(
+                            context,
+                            AppStrings.get("permanence_order_saved_toast", currentLang),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                showOrderDialog = false
+            },
+            onDismiss = { showOrderDialog = false }
         )
     }
 }
@@ -693,16 +734,17 @@ private fun PermanenceActionBar(
     isReadOnly: Boolean = false,
     canSwap: Boolean,
     onSmartGenerate: () -> Unit,
+    onOpenOrder: () -> Unit,
     onOpenSwap: () -> Unit,
     onExportPdf: () -> Unit
 ) {
     val onPrimaryInk = if (effectiveDark) Color(0xFF06121A) else Color.White
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (isReadOnly) {
+    if (isReadOnly) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
@@ -733,89 +775,170 @@ private fun PermanenceActionBar(
                     )
                 }
             }
-        } else {
-            Button(
-                onClick = onSmartGenerate,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = primaryAccent,
-                    contentColor = onPrimaryInk
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .weight(1.25f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("permanence_smart_generate_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = AppStrings.get("permanence_smart_distribute", currentLang),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
             Surface(
-                onClick = onOpenSwap,
-                enabled = canSwap,
+                onClick = onExportPdf,
                 shape = RoundedCornerShape(14.dp),
                 color = if (effectiveDark) Color(0xAA162432) else Color(0xE8FFFFFF),
-                border = BorderStroke(
-                    1.dp,
-                    if (canSwap) primaryAccent.copy(alpha = 0.45f) else textPrimary.copy(alpha = 0.14f)
-                ),
+                border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.35f)),
                 modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("permanence_swap_open_btn")
+                    .size(48.dp)
+                    .testTag("permanence_export_pdf_btn")
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.SwapHoriz,
-                        contentDescription = null,
-                        tint = if (canSwap) primaryAccent else textPrimary.copy(alpha = 0.35f),
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = AppStrings.get("permanence_swap_btn", currentLang),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (canSwap) textPrimary else textPrimary.copy(alpha = 0.35f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        imageVector = Icons.Default.PictureAsPdf,
+                        contentDescription = AppStrings.get("permanence_export_pdf", currentLang),
+                        tint = RedDanger,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
-
-        Surface(
-            onClick = onExportPdf,
-            shape = RoundedCornerShape(14.dp),
-            color = if (effectiveDark) Color(0xAA162432) else Color(0xE8FFFFFF),
-            border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .size(48.dp)
-                .testTag("permanence_export_pdf_btn")
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.PictureAsPdf,
-                    contentDescription = AppStrings.get("permanence_export_pdf", currentLang),
-                    tint = RedDanger,
-                    modifier = Modifier.size(20.dp)
-                )
+            // Row 1: Smart Schedule + Custom Duty Order
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onSmartGenerate,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryAccent,
+                        contentColor = onPrimaryInk
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("permanence_smart_generate_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = AppStrings.get("permanence_smart_distribute", currentLang),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    onClick = onOpenOrder,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (effectiveDark) Color(0xAA162432) else Color(0xE8FFFFFF),
+                    border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("permanence_order_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapVert,
+                            contentDescription = null,
+                            tint = primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = AppStrings.get("permanence_order_btn", currentLang),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Row 2: Swap Two Weekdays + Export PDF
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onOpenSwap,
+                    enabled = canSwap,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (effectiveDark) Color(0xAA162432) else Color(0xE8FFFFFF),
+                    border = BorderStroke(
+                        1.dp,
+                        if (canSwap) primaryAccent.copy(alpha = 0.45f) else textPrimary.copy(alpha = 0.14f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("permanence_swap_open_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = null,
+                            tint = if (canSwap) primaryAccent else textPrimary.copy(alpha = 0.35f),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = AppStrings.get("permanence_swap_btn", currentLang),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canSwap) textPrimary else textPrimary.copy(alpha = 0.35f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onExportPdf,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (effectiveDark) Color(0xAA162432) else Color(0xE8FFFFFF),
+                    border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 96.dp, minHeight = 48.dp)
+                        .testTag("permanence_export_pdf_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PictureAsPdf,
+                            contentDescription = AppStrings.get("permanence_export_pdf", currentLang),
+                            tint = RedDanger,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "PDF",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = RedDanger
+                        )
+                    }
+                }
             }
         }
     }
@@ -2378,3 +2501,265 @@ private fun compactRankBadge(rawRank: String, lang: AppLanguage): String {
         null -> ""
     }
 }
+
+@Composable
+private fun PermanenceOrderDialog(
+    eligiblePersonnel: List<Personnel>,
+    currentOrderIds: List<Long>,
+    allLeaves: List<com.example.data.LeaveRecord>,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    isNoScreenshotEnabled: Boolean,
+    onSaveOrder: (List<Long>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val initialOrdered = remember(eligiblePersonnel, currentOrderIds) {
+        PermanenceScheduler.sortEligibleByCustomOrder(eligiblePersonnel, currentOrderIds)
+    }
+    var orderedList by remember(initialOrdered) { mutableStateOf(initialOrdered) }
+    val onPrimaryInk = if (effectiveDark) Color(0xFF06121A) else Color.White
+    val todayMillis = remember { Personnel.toStartOfDay(System.currentTimeMillis()) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
+        SyncDialogLiquidGlassWindow()
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp)
+                    .widthIn(max = 470.dp)
+                    .liquidGlassDialogShell(isDark = effectiveDark, cornerRadius = 26.dp)
+                    .padding(18.dp)
+                    .testTag("permanence_order_dialog")
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwapVert,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = AppStrings.get("permanence_order_dialog_title", currentLang),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = AppStrings.get("close", currentLang),
+                                tint = textSecondary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = AppStrings.get("permanence_order_dialog_desc", currentLang),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = textSecondary
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        orderedList.forEachIndexed { index, person ->
+                            val isOnLeaveToday = PermanenceScheduler.isOnLeaveOnDay(person, todayMillis, allLeaves, todayMillis)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (effectiveDark) Color(0x8813202B) else Color(0xFFF8FAFC),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isOnLeaveToday) AmberWarning.copy(alpha = 0.45f) else primaryAccent.copy(alpha = 0.25f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("permanence_order_item_${person.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(primaryAccent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = primaryAccent
+                                        )
+                                    }
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = person.getLocalizedName(currentLang),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = formatRank(person.rank, currentLang),
+                                                fontSize = 11.sp,
+                                                color = primaryAccent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (isOnLeaveToday) {
+                                                Text(
+                                                    text = "• ${AppStrings.get("permanence_on_leave_short", currentLang)}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = AmberWarning
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            if (index > 0) {
+                                                val mutable = orderedList.toMutableList()
+                                                val moved = mutable.removeAt(index)
+                                                mutable.add(index - 1, moved)
+                                                orderedList = mutable
+                                            }
+                                        },
+                                        enabled = index > 0,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("permanence_order_up_${person.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowUp,
+                                            contentDescription = AppStrings.get("permanence_move_up", currentLang),
+                                            tint = if (index > 0) primaryAccent else textSecondary.copy(alpha = 0.25f)
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            if (index < orderedList.lastIndex) {
+                                                val mutable = orderedList.toMutableList()
+                                                val moved = mutable.removeAt(index)
+                                                mutable.add(index + 1, moved)
+                                                orderedList = mutable
+                                            }
+                                        },
+                                        enabled = index < orderedList.lastIndex,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("permanence_order_down_${person.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                            contentDescription = AppStrings.get("permanence_move_down", currentLang),
+                                            tint = if (index < orderedList.lastIndex) primaryAccent else textSecondary.copy(alpha = 0.25f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                orderedList = PermanenceScheduler.sortEligibleByCustomOrder(eligiblePersonnel, emptyList())
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, textSecondary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("permanence_order_reset_btn")
+                        ) {
+                            Text(
+                                text = AppStrings.get("permanence_order_reset_btn", currentLang),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                onSaveOrder(orderedList.map { it.id })
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryAccent,
+                                contentColor = onPrimaryInk
+                            ),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("permanence_order_save_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = AppStrings.get("permanence_order_save_btn", currentLang),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

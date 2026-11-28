@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w412dp-h915dp")
 class TopBannerAndDrawerUiTest {
 
     @get:Rule
@@ -74,7 +74,7 @@ class TopBannerAndDrawerUiTest {
             composeRule.onNodeWithTag("side_navigation_drawer").assertExists()
 
             // 4. Open Language Settings, scroll to English, and switch -> Top Bar mirrors to LTR: [Logo + Respite (Left)] ... [Notifications] [Theme (Right)]
-            composeRule.onNodeWithTag("settings_nav_language").performClick()
+            composeRule.onNodeWithTag("settings_nav_language").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("lang_option_en").performScrollTo().performClick()
             composeRule.waitForIdle()
