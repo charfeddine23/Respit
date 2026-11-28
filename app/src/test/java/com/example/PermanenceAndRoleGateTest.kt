@@ -813,4 +813,95 @@ class PermanenceAndRoleGateTest {
         assertTrue(run1.none { it.personnelId == 3L })
         assertEquals(run1.map { it.personnelId }, run2.map { it.personnelId })
     }
+
+    @Test
+    fun `permanence completes cross-month Thu-Fri-Sat weekends with exact same person and treats Duty Order as continuous all-time sequence`() {
+        val roster = sampleRosterWithMixedRanks().filter { it.id <= 6L }
+        val customOrder = listOf(6L, 4L, 2L, 5L, 3L, 1L)
+
+        val dec = PermanenceScheduler.generateSchedule(
+            yearMonth = "2026-12",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        )
+        // Jump directly to Jan 2027 (even without passing Dec history) AND with Dec history -> both must chain continuously!
+        val janWithHistory = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-01",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            historicalAssignments = dec,
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        )
+        val janDirectJump = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-01",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            historicalAssignments = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        )
+        assertEquals(janWithHistory.map { it.personnelId }, janDirectJump.map { it.personnelId })
+
+        val decByDay = dec.associateBy { it.dayOfMonth }
+        val janByDay = janWithHistory.associateBy { it.dayOfMonth }
+        val dec31Owner = decByDay[31]?.personnelId
+        assertEquals("Fri Jan 1 must continue Thu Dec 31 person", dec31Owner, janByDay[1]?.personnelId)
+        assertEquals("Sat Jan 2 must continue Thu Dec 31 person", dec31Owner, janByDay[2]?.personnelId)
+
+        // Apr 29 (Thu), Apr 30 (Fri), May 1 (Sat) 2027 must ALSO stay with the exact same person!
+        val apr = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-04",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        ).associateBy { it.dayOfMonth }
+        val may = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-05",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        ).associateBy { it.dayOfMonth }
+
+        assertEquals(apr[29]?.personnelId, apr[30]?.personnelId)
+        assertEquals("Sat May 1 must complete Thu-Fri Apr 29-30 weekend", apr[29]?.personnelId, may[1]?.personnelId)
+
+        // Verify weekends across Dec 2026 -> Jan -> Feb -> Mar 2027 form ONE unbroken ring of customOrder (never resetting to 6L on new month)
+        val feb = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-02",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        )
+        val mar = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-03",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        )
+        val distinctWeekendGroups = (dec + janWithHistory + feb + mar)
+            .filter { it.isWeekendDay }
+            .groupBy { it.weekendGroupId }
+            .entries
+            .sortedBy { it.key }
+            .map { entry ->
+                val owners = entry.value.map { it.personnelId }.distinct()
+                assertEquals("Weekend ${entry.key} must have strictly 1 owner", 1, owners.size)
+                owners.first()
+            }
+
+        for (i in distinctWeekendGroups.indices) {
+            assertEquals(
+                "Weekend #$i out of unbroken all-time Duty Order",
+                customOrder[i % customOrder.size],
+                distinctWeekendGroups[i]
+            )
+        }
+    }
 }

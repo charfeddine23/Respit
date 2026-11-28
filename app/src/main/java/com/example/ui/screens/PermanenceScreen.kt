@@ -175,7 +175,7 @@ fun PermanenceScreen(
         if (isReadOnly && !PermanenceScheduler.isBeforeStartMonth(selectedYearMonth) &&
             storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0
         ) {
-            val previewAssignments = PermanenceScheduler.generateSchedule(
+            val chained = PermanenceScheduler.generateScheduleWithHistory(
                 yearMonth = selectedYearMonth,
                 allPersonnel = allPersonnel,
                 allLeaves = allLeaves,
@@ -186,10 +186,10 @@ fun PermanenceScreen(
             )
             PermanenceScheduler.evaluateMonth(
                 yearMonth = selectedYearMonth,
-                monthAssignments = previewAssignments,
+                monthAssignments = chained.targetMonthAssignments,
                 allPersonnel = allPersonnel,
                 allLeaves = allLeaves,
-                historicalAssignments = allPermanenceAssignments + previewAssignments,
+                historicalAssignments = chained.historyUpToTargetMonth,
                 customOrderIds = customOrderIds
             )
         } else {
