@@ -66,6 +66,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
@@ -141,6 +142,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AppThemeMode
 import com.example.data.Personnel
 import com.example.data.formatRank
+import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.SortOption
 import androidx.fragment.app.FragmentActivity
@@ -158,12 +160,14 @@ import com.example.ui.components.FilterSortDialog
 import com.example.ui.components.InAppUpdateDialog
 import com.example.ui.components.LiquidGlassConfirmDialog
 import com.example.ui.components.PersonnelCard
+import com.example.ui.components.RoleGateScreen
 import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.components.StatisticsSection
 import com.example.ui.components.TopBarFadeToBlurOverlay
 import com.example.ui.components.TrashBinDialog
 import com.example.ui.screens.AnalyticsDashboardScreen
 import com.example.ui.screens.NotificationScreen
+import com.example.ui.screens.PermanenceScreen
 import com.example.ui.screens.RoomDatabaseScreen
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
@@ -196,12 +200,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
+    companion object {
+        const val EXTRA_ROBOLECTRIC_TEST_ROLE = "extra_robolectric_test_role"
+    }
+
     private val viewModel: PersonnelViewModel by viewModels()
     private val openNotificationsSignal = mutableIntStateOf(0)
+
+    private fun applyRobolectricTestRoleIfAny(targetIntent: Intent?) {
+        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            val roleName = targetIntent?.getStringExtra(EXTRA_ROBOLECTRIC_TEST_ROLE)
+            if (!roleName.isNullOrBlank()) {
+                runCatching { AppAccessRole.valueOf(roleName) }.getOrNull()?.let { role ->
+                    viewModel.setRobolectricTestRole(role)
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        applyRobolectricTestRoleIfAny(intent)
         if (intent?.getBooleanExtra("open_notifications", false) == true) {
             openNotificationsSignal.intValue++
         }
@@ -282,6 +302,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        applyRobolectricTestRoleIfAny(intent)
         if (intent.getBooleanExtra("open_notifications", false)) {
             openNotificationsSignal.intValue++
         }
@@ -304,6 +325,8 @@ fun LeaveTrackerMainApp(
     openNotificationsSignal: Int = 0
 ) {
     val context = LocalContext.current
+    val currentAccessRole by viewModel.currentAccessRole.collectAsState()
+    val isReadOnlyUser = currentAccessRole == AppAccessRole.USER
     val isLocked by viewModel.isLocked.collectAsState()
     val currentThemeMode by viewModel.currentThemeMode.collectAsState()
     val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsState()
@@ -315,6 +338,19 @@ fun LeaveTrackerMainApp(
     val currentLang by viewModel.currentLanguage.collectAsState()
     val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
     val isFitToScreenEnabled by viewModel.isFitToScreenEnabled.collectAsState()
+    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
+
+    if (currentAccessRole == AppAccessRole.UNSELECTED) {
+        RoleGateScreen(
+            currentLang = currentLang,
+            isDarkMode = isDarkMode,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            onLanguageChange = { viewModel.setLanguage(it) },
+            onSelectUser = { viewModel.selectUserRole() },
+            onAttemptAdminUnlock = { password -> viewModel.authenticateAdministrator(password) }
+        )
+        return
+    }
 
     LaunchedEffect(isNoScreenshotEnabled) {
         WindowSecurityHelper.applySecureFlag(context as? android.app.Activity, isNoScreenshotEnabled)
@@ -461,7 +497,6 @@ fun LeaveTrackerMainApp(
     var swipeUndoTicket by remember { mutableIntStateOf(0) }
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
     var previousNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
-    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
     val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsState()
     val trashedPersonnel by viewModel.trashedPersonnel.collectAsState()
     val trashedCount by viewModel.trashedCount.collectAsState()
@@ -795,7 +830,7 @@ fun LeaveTrackerMainApp(
                 }
             },
                         floatingActionButton = {
-                            if (selectedNavPage == AppNavPage.RECORDS) {
+                            if (selectedNavPage == AppNavPage.RECORDS && !isReadOnlyUser) {
                                 val fabPreset = LocalThemePreset.current
                                 val effectiveFabDark = fabPreset?.isDark ?: isDarkMode
                                 val fabActiveAccent = fabPreset?.primary ?: if (effectiveFabDark) CyanGlow else EmeraldSuccess
@@ -889,10 +924,20 @@ fun LeaveTrackerMainApp(
                             ) { currentPage ->
                                 saveableStateHolder.SaveableStateProvider(key = currentPage) {
                                     when (currentPage) {
+                                        AppNavPage.PERMANENCE -> {
+                                            PermanenceScreen(
+                                                viewModel = viewModel,
+                                                onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                isReadOnly = isReadOnlyUser,
+                                                topBarClearance = topBarClearance,
+                                                bottomDockClearance = bottomDockClearance
+                                            )
+                                        }
                                         AppNavPage.DATABASE -> {
                                             RoomDatabaseScreen(
                                                 viewModel = viewModel,
                                                 onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                isReadOnly = isReadOnlyUser,
                                                 topBarClearance = topBarClearance,
                                                 bottomDockClearance = bottomDockClearance
                                             )
@@ -902,10 +947,12 @@ fun LeaveTrackerMainApp(
                                                 viewModel = viewModel,
                                                 onBack = { selectedNavPage = AppNavPage.DASHBOARD },
                                                 onSelectPersonnel = { personnelId ->
-                                                    val p = allPersonnelList.find { it.id == personnelId }
-                                                    if (p != null) {
-                                                        personnelToEdit = p
-                                                        showAddEditDialog = true
+                                                    if (!isReadOnlyUser) {
+                                                        val p = allPersonnelList.find { it.id == personnelId }
+                                                        if (p != null) {
+                                                            personnelToEdit = p
+                                                            showAddEditDialog = true
+                                                        }
                                                     }
                                                 },
                                                 topBarClearance = topBarClearance,
@@ -917,12 +964,15 @@ fun LeaveTrackerMainApp(
                                                 viewModel = viewModel,
                                                 onBack = { selectedNavPage = previousNavPage },
                                                 onSelectPersonnel = { personnelId ->
-                                                    val p = allPersonnelList.find { it.id == personnelId }
-                                                    if (p != null) {
-                                                        personnelToEdit = p
-                                                        showAddEditDialog = true
+                                                    if (!isReadOnlyUser) {
+                                                        val p = allPersonnelList.find { it.id == personnelId }
+                                                        if (p != null) {
+                                                            personnelToEdit = p
+                                                            showAddEditDialog = true
+                                                        }
                                                     }
                                                 },
+                                                isReadOnly = isReadOnlyUser,
                                                 topBarClearance = topBarClearance,
                                                 bottomDockClearance = bottomDockClearance
                                             )
@@ -940,29 +990,31 @@ fun LeaveTrackerMainApp(
                                                     stats = stats,
                                                     onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
                                                     onUndo = {
-                                                        viewModel.undo()
-                                                        Toast.makeText(context, AppStrings.get("undo_success", currentLang), Toast.LENGTH_SHORT).show()
+                                                        if (!isReadOnlyUser) {
+                                                            viewModel.undo()
+                                                            Toast.makeText(context, AppStrings.get("undo_success", currentLang), Toast.LENGTH_SHORT).show()
+                                                        }
                                                     },
                                                     onCheckNotifications = { openNotificationsPage() },
                                                     onExportPdf = { viewModel.exportPdf(context) },
                                                     onExportExcel = {
                                                         excelExportLauncher.launch(ExcelXlsxExporter.defaultFileName())
                                                     },
-                                                    onOpenBackup = { showExportDialog = true },
+                                                    onOpenBackup = { if (!isReadOnlyUser) showExportDialog = true },
                                                     onOpenRoomDatabase = { selectedNavPage = AppNavPage.DATABASE },
                                                     onToggleTheme = { viewModel.toggleTheme() },
                                                     onOpenDeveloper = { showDeveloperDialog = true },
-                                                    onResetSampleData = { showResetConfirmDialog = true },
+                                                    onResetSampleData = { if (!isReadOnlyUser) showResetConfirmDialog = true },
                                                     currentThemeMode = currentThemeMode,
                                                     onSelectThemeMode = { viewModel.setThemeMode(it) },
                                                     selectedThemeEngineId = selectedThemeEngineId,
                                                     onSelectThemeEngine = { viewModel.setThemeEngine(it) },
                                                     dutyThreshold = dutyThreshold,
-                                                    onSaveThreshold = { viewModel.setDutyThreshold(it) },
+                                                    onSaveThreshold = { if (!isReadOnlyUser) viewModel.setDutyThreshold(it) },
                                                     isBiometricEnabled = isBiometricEnabled,
-                                                    onToggleBiometric = { enabled -> viewModel.setBiometricLock(enabled) },
+                                                    onToggleBiometric = { enabled -> if (!isReadOnlyUser) viewModel.setBiometricLock(enabled) },
                                                     isNoScreenshotEnabled = isNoScreenshotEnabled,
-                                                    onToggleNoScreenshot = { enabled -> viewModel.setNoScreenshotEnabled(enabled) },
+                                                    onToggleNoScreenshot = { enabled -> if (!isReadOnlyUser) viewModel.setNoScreenshotEnabled(enabled) },
                                                     onLockNow = { viewModel.lockApp() },
                                                     isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                     onToggleDynamicAnimations = { viewModel.setDynamicAnimationsEnabled(it) },
@@ -971,20 +1023,26 @@ fun LeaveTrackerMainApp(
                                                     isFitToScreenEnabled = isFitToScreenEnabled,
                                                     onToggleFitToScreen = { viewModel.setFitToScreenEnabled(it) },
                                                     trashedCount = trashedCount,
-                                                    onOpenTrashBin = { showTrashBinDialog = true },
+                                                    onOpenTrashBin = { if (!isReadOnlyUser) showTrashBinDialog = true },
                                                     isDriveSyncEnabled = isDriveSyncEnabled,
-                                                    onToggleDriveSync = { viewModel.setDriveSyncEnabled(it) },
+                                                    onToggleDriveSync = { if (!isReadOnlyUser) viewModel.setDriveSyncEnabled(it) },
                                                     lastDriveBackupTime = lastDriveBackupTime,
                                                     onBackupToDrive = {
-                                                        driveBackupLauncher.launch("respite_pulse_backup_${System.currentTimeMillis()}.json")
+                                                        if (!isReadOnlyUser) {
+                                                            driveBackupLauncher.launch("respite_pulse_backup_${System.currentTimeMillis()}.json")
+                                                        }
                                                     },
                                                     onRestoreFromDrive = {
-                                                        driveRestoreLauncher.launch(arrayOf("application/json", "text/*"))
+                                                        if (!isReadOnlyUser) {
+                                                            driveRestoreLauncher.launch(arrayOf("application/json", "text/*"))
+                                                        }
                                                     },
                                                     drawerIsOpen = (selectedNavPage == AppNavPage.SETTINGS),
                                                     onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
                                                     availableUpdateVersion = (appUpdateState as? AppUpdateState.UpdateAvailable)?.versionName,
                                                     isFullScreenPage = true,
+                                                    isReadOnly = isReadOnlyUser,
+                                                    onSwitchRole = { viewModel.switchAccessRole() },
                                                     topBarClearance = topBarClearance,
                                                     bottomDockClearance = bottomDockClearance
                                                 )
@@ -1062,25 +1120,70 @@ fun LeaveTrackerMainApp(
 
                                                 Spacer(modifier = Modifier.width(8.dp))
 
-                                                Box(
-                                                    modifier = Modifier
-                                                        .liquidGlass(
-                                                            shape = CircleShape,
-                                                            elevation = 2.dp,
-                                                            isDark = effectiveDashDark,
-                                                            cornerRadius = 50.dp
-                                                        )
-                                                        .padding(horizontal = 13.dp, vertical = 7.dp),
-                                                    contentAlignment = Alignment.Center
+                                                Column(
+                                                    horizontalAlignment = Alignment.End,
+                                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
-                                                    Text(
-                                                        text = formattedDatePill,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        letterSpacing = 0.4.sp,
-                                                        color = dashTextSecondary,
-                                                        maxLines = 1
-                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .liquidGlass(
+                                                                shape = CircleShape,
+                                                                elevation = 2.dp,
+                                                                isDark = effectiveDashDark,
+                                                                cornerRadius = 50.dp
+                                                            )
+                                                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = formattedDatePill,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            letterSpacing = 0.4.sp,
+                                                            color = dashTextSecondary,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+
+                                                    val roleTint = if (isReadOnlyUser) EmeraldSuccess else RoyalBlueAccent
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .defaultMinSize(minHeight = 32.dp)
+                                                            .liquidGlassPanel(
+                                                                shape = CircleShape,
+                                                                cornerRadius = 50.dp,
+                                                                isDark = effectiveDashDark,
+                                                                accent = roleTint,
+                                                                isSelected = true,
+                                                                softTintWhenSelected = true
+                                                            )
+                                                            .clickable { viewModel.switchAccessRole() }
+                                                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                                                            .testTag("dashboard_role_pill"),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                                                                contentDescription = null,
+                                                                tint = roleTint,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Text(
+                                                                text = AppStrings.get(
+                                                                    if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
+                                                                    currentLang
+                                                                ),
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = roleTint,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -1103,15 +1206,18 @@ fun LeaveTrackerMainApp(
                                             )
                                         }
 
-                                        // 3. 3 Quick Action Glass Buttons (+ Add person, Urgent alerts, Room DB)
+                                        // 3. Quick Action Glass Buttons (+ Add person [Admin], Urgent alerts, Room DB)
                                         item {
                                             DashboardQuickActionRow(
                                                 urgentCount = stats.overdue + stats.returningToday,
                                                 currentLang = currentLang,
                                                 isDarkMode = isDarkMode,
+                                                isReadOnly = isReadOnlyUser,
                                                 onAddPersonnel = {
-                                                    personnelToEdit = null
-                                                    showAddEditDialog = true
+                                                    if (!isReadOnlyUser) {
+                                                        personnelToEdit = null
+                                                        showAddEditDialog = true
+                                                    }
                                                 },
                                                 onOpenUrgentAlerts = {
                                                     if (selectedNavPage != AppNavPage.NOTIFICATIONS) {
@@ -1344,9 +1450,12 @@ fun LeaveTrackerMainApp(
                                                         personnelToExtend = person
                                                     },
                                                     onQuickAddLeave = {
-                                                        quickLeavePersonnelId = person.id
-                                                        showAddLeaveDialog = true
-                                                    }
+                                                        if (!isReadOnlyUser) {
+                                                            quickLeavePersonnelId = person.id
+                                                            showAddLeaveDialog = true
+                                                        }
+                                                    },
+                                                    isReadOnly = isReadOnlyUser
                                                 )
                                             }
                                         }
@@ -1553,41 +1662,43 @@ fun LeaveTrackerMainApp(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .defaultMinSize(minHeight = 40.dp)
-                                                            .liquidGlassPanel(
-                                                                shape = RoundedCornerShape(50.dp),
-                                                                cornerRadius = 50.dp,
-                                                                isDark = isDarkMode,
-                                                                accent = CoralRedAccent,
-                                                                isSelected = trashedCount > 0
-                                                            )
-                                                            .clickable { showTrashBinDialog = true }
-                                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                                            .testTag("records_trash_bin_button"),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    if (!isReadOnlyUser) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .defaultMinSize(minHeight = 40.dp)
+                                                                .liquidGlassPanel(
+                                                                    shape = RoundedCornerShape(50.dp),
+                                                                    cornerRadius = 50.dp,
+                                                                    isDark = isDarkMode,
+                                                                    accent = CoralRedAccent,
+                                                                    isSelected = trashedCount > 0
+                                                                )
+                                                                .clickable { showTrashBinDialog = true }
+                                                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                                                .testTag("records_trash_bin_button"),
+                                                            contentAlignment = Alignment.Center
                                                         ) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.DeleteSweep,
-                                                                contentDescription = AppStrings.get("trash_bin_title", currentLang),
-                                                                tint = CoralRedAccent,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                            Text(
-                                                                text = if (trashedCount > 0) {
-                                                                    "${AppStrings.get("trash_bin_title", currentLang)} ($trashedCount)"
-                                                                } else {
-                                                                    AppStrings.get("trash_bin_title", currentLang)
-                                                                },
-                                                                fontSize = 11.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = CoralRedAccent
-                                                            )
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.DeleteSweep,
+                                                                    contentDescription = AppStrings.get("trash_bin_title", currentLang),
+                                                                    tint = CoralRedAccent,
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                                Text(
+                                                                    text = if (trashedCount > 0) {
+                                                                        "${AppStrings.get("trash_bin_title", currentLang)} ($trashedCount)"
+                                                                    } else {
+                                                                        AppStrings.get("trash_bin_title", currentLang)
+                                                                    },
+                                                                    fontSize = 11.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = CoralRedAccent
+                                                                )
+                                                            }
                                                         }
                                                     }
 
@@ -1704,9 +1815,12 @@ fun LeaveTrackerMainApp(
                                                                         personnelToExtend = person
                                                                     },
                                                                     onQuickAddLeave = {
-                                                                        quickLeavePersonnelId = person.id
-                                                                        showAddLeaveDialog = true
-                                                                    }
+                                                                        if (!isReadOnlyUser) {
+                                                                            quickLeavePersonnelId = person.id
+                                                                            showAddLeaveDialog = true
+                                                                        }
+                                                                    },
+                                                                    isReadOnly = isReadOnlyUser
                                                                 )
                                                             }
                                                         }
@@ -1773,9 +1887,12 @@ fun LeaveTrackerMainApp(
                                                         personnelToExtend = person
                                                     },
                                                     onQuickAddLeave = {
-                                                        quickLeavePersonnelId = person.id
-                                                        showAddLeaveDialog = true
-                                                    }
+                                                        if (!isReadOnlyUser) {
+                                                            quickLeavePersonnelId = person.id
+                                                            showAddLeaveDialog = true
+                                                        }
+                                                    },
+                                                    isReadOnly = isReadOnlyUser
                                                 )
                                             }
                                         }
@@ -1790,7 +1907,7 @@ fun LeaveTrackerMainApp(
 
                             // Floating Undo Bar when a personnel card is swipe-deleted into Trash Bin
                             AnimatedVisibility(
-                                visible = lastSwipeDeletedPerson != null,
+                                visible = !isReadOnlyUser && lastSwipeDeletedPerson != null,
                                 enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f),
                                 exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f),
                                 modifier = Modifier
@@ -1930,7 +2047,7 @@ fun LeaveTrackerMainApp(
         }
 
     // Add / Edit Personnel Dialog
-    if (showAddEditDialog) {
+    if (!isReadOnlyUser && showAddEditDialog) {
         AddEditPersonnelDialog(
             personnelToEdit = personnelToEdit,
             onDismiss = {
@@ -1967,7 +2084,7 @@ fun LeaveTrackerMainApp(
     }
 
     // Add New Leave Dialog (Triggered by circular + FAB or PersonnelCard emerald quick-action)
-    if (showAddLeaveDialog) {
+    if (!isReadOnlyUser && showAddLeaveDialog) {
         AddNewLeaveDialog(
             personnelList = allPersonnelList,
             initialPersonnelId = quickLeavePersonnelId,
@@ -2024,88 +2141,98 @@ fun LeaveTrackerMainApp(
             currentLang = currentLang,
             animationsEnabled = isDynamicAnimationsEnabled,
             isNoScreenshotEnabled = isNoScreenshotEnabled,
-            onExtendRecord = { record ->
-                historyRecordToExtend = liveTargetPerson to record
+            onExtendRecord = if (isReadOnlyUser) {
+                null
+            } else {
+                { record ->
+                    historyRecordToExtend = liveTargetPerson to record
+                }
             }
         )
     }
 
     // Extend Active Leave Dialog (Triggered from PersonnelCard or AddNewLeaveDialog)
-    personnelToExtend?.let { targetPerson ->
-        com.example.ui.components.ExtendLeaveDialog(
-            personnel = targetPerson,
-            onDismiss = { personnelToExtend = null },
-            onConfirmExtend = { newReturnMillis, _, reasonNote ->
-                viewModel.extendPersonnelLeave(
-                    personnelId = targetPerson.id,
-                    newReturnDateMillis = newReturnMillis,
-                    reasonNote = reasonNote
-                )
-                personnelToExtend = null
-                Toast.makeText(
-                    context,
-                    AppStrings.get("extend_leave_success", currentLang),
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            isDarkMode = isDarkMode,
-            currentLang = currentLang,
-            animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled
-        )
+    if (!isReadOnlyUser) {
+        personnelToExtend?.let { targetPerson ->
+            com.example.ui.components.ExtendLeaveDialog(
+                personnel = targetPerson,
+                onDismiss = { personnelToExtend = null },
+                onConfirmExtend = { newReturnMillis, _, reasonNote ->
+                    viewModel.extendPersonnelLeave(
+                        personnelId = targetPerson.id,
+                        newReturnDateMillis = newReturnMillis,
+                        reasonNote = reasonNote
+                    )
+                    personnelToExtend = null
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("extend_leave_success", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                isDarkMode = isDarkMode,
+                currentLang = currentLang,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled
+            )
+        }
     }
 
     // Extend Specific Leave Record Dialog (Triggered from PersonnelLeaveHistoryDialog)
-    historyRecordToExtend?.let { (targetPerson, targetRecord) ->
-        com.example.ui.components.ExtendLeaveDialog(
-            personnel = targetPerson,
-            targetRecord = targetRecord,
-            onDismiss = { historyRecordToExtend = null },
-            onConfirmExtend = { newReturnMillis, _, reasonNote ->
-                viewModel.extendLeaveRecord(
-                    record = targetRecord,
-                    newReturnDateMillis = newReturnMillis,
-                    reasonNote = reasonNote
-                )
-                historyRecordToExtend = null
-                Toast.makeText(
-                    context,
-                    AppStrings.get("extend_leave_success", currentLang),
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            isDarkMode = isDarkMode,
-            currentLang = currentLang,
-            animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled
-        )
+    if (!isReadOnlyUser) {
+        historyRecordToExtend?.let { (targetPerson, targetRecord) ->
+            com.example.ui.components.ExtendLeaveDialog(
+                personnel = targetPerson,
+                targetRecord = targetRecord,
+                onDismiss = { historyRecordToExtend = null },
+                onConfirmExtend = { newReturnMillis, _, reasonNote ->
+                    viewModel.extendLeaveRecord(
+                        record = targetRecord,
+                        newReturnDateMillis = newReturnMillis,
+                        reasonNote = reasonNote
+                    )
+                    historyRecordToExtend = null
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("extend_leave_success", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                isDarkMode = isDarkMode,
+                currentLang = currentLang,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled
+            )
+        }
     }
 
     // Delete Confirmation Dialog (Liquid Glass)
-    personnelToDelete?.let { target ->
-        val qMark = if (currentLang == AppLanguage.ARABIC) "؟" else "?"
-        LiquidGlassConfirmDialog(
-            title = AppStrings.get("confirm_delete_title", currentLang),
-            message = "${AppStrings.get("confirm_delete_message", currentLang)} ${formatRank(target.rank, currentLang)} / ${target.getLocalizedName(currentLang)} (${target.registrationNumber})$qMark",
-            confirmText = AppStrings.get("delete", currentLang),
-            cancelText = AppStrings.get("cancel", currentLang),
-            icon = Icons.Default.DeleteForever,
-            accentColor = RedDanger,
-            secondaryColor = CoralRedAccent,
-            isDarkMode = isDarkMode,
-            currentLang = currentLang,
-            animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled,
-            dialogTestTag = "delete_personnel_confirm_dialog",
-            confirmTestTag = "delete_personnel_confirm_button",
-            cancelTestTag = "delete_personnel_cancel_button",
-            onConfirm = {
-                viewModel.deletePersonnel(target)
-                personnelToDelete = null
-                Toast.makeText(context, AppStrings.get("delete_success", currentLang), Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { personnelToDelete = null }
-        )
+    if (!isReadOnlyUser) {
+        personnelToDelete?.let { target ->
+            val qMark = if (currentLang == AppLanguage.ARABIC) "؟" else "?"
+            LiquidGlassConfirmDialog(
+                title = AppStrings.get("confirm_delete_title", currentLang),
+                message = "${AppStrings.get("confirm_delete_message", currentLang)} ${formatRank(target.rank, currentLang)} / ${target.getLocalizedName(currentLang)} (${target.registrationNumber})$qMark",
+                confirmText = AppStrings.get("delete", currentLang),
+                cancelText = AppStrings.get("cancel", currentLang),
+                icon = Icons.Default.DeleteForever,
+                accentColor = RedDanger,
+                secondaryColor = CoralRedAccent,
+                isDarkMode = isDarkMode,
+                currentLang = currentLang,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled,
+                dialogTestTag = "delete_personnel_confirm_dialog",
+                confirmTestTag = "delete_personnel_confirm_button",
+                cancelTestTag = "delete_personnel_cancel_button",
+                onConfirm = {
+                    viewModel.deletePersonnel(target)
+                    personnelToDelete = null
+                    Toast.makeText(context, AppStrings.get("delete_success", currentLang), Toast.LENGTH_SHORT).show()
+                },
+                onDismiss = { personnelToDelete = null }
+            )
+        }
     }
 
     // Unified Filter & Sort Dialog
@@ -2144,7 +2271,7 @@ fun LeaveTrackerMainApp(
     }
 
     // Export & Import Dialog
-    if (showExportDialog) {
+    if (!isReadOnlyUser && showExportDialog) {
         ExportDialog(
             csvContent = viewModel.generateCsvContent(),
             jsonContent = viewModel.generateJsonContent(),
@@ -2163,7 +2290,7 @@ fun LeaveTrackerMainApp(
     }
 
     // Reset Sample Data Dialog (Liquid Glass)
-    if (showResetConfirmDialog) {
+    if (!isReadOnlyUser && showResetConfirmDialog) {
         LiquidGlassConfirmDialog(
             title = AppStrings.get("reset_sample_dialog_title", currentLang),
             message = AppStrings.get("reset_sample_dialog_desc", currentLang),
@@ -2204,7 +2331,7 @@ fun LeaveTrackerMainApp(
     }
 
     // Persistent Trash Bin Dialog (Restore or Permanently Delete)
-    if (showTrashBinDialog) {
+    if (!isReadOnlyUser && showTrashBinDialog) {
         TrashBinDialog(
             trashedPersonnel = trashedPersonnel,
             isDarkMode = isDarkMode,

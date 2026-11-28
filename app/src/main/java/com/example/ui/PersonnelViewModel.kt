@@ -15,6 +15,9 @@ import com.example.data.LeaveAnalyticsCalculator
 import com.example.data.LeaveAnalyticsReport
 import com.example.data.LeaveRecord
 import com.example.data.LeaveStatus
+import com.example.data.PermanenceAssignment
+import com.example.data.PermanenceMonthSummary
+import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
 import com.example.data.PersonnelRepository
 import com.example.data.SettingsManager
@@ -42,10 +45,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+enum class AppAccessRole {
+    UNSELECTED,
+    USER,
+    ADMINISTRATOR
+}
 
 enum class SortOption(val titleAr: String) {
     RETURN_SOON("الأقرب موعد دخول"),
@@ -134,10 +144,39 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         settingsManager.isLivingLuxuryMode = enabled
     }
 
+    // App entry role access gate: USER (read-only) vs ADMINISTRATOR (full access)
+    val currentAccessRole = MutableStateFlow(AppAccessRole.UNSELECTED)
+    val isReadOnlyUser: Boolean
+        get() = currentAccessRole.value == AppAccessRole.USER
+
+    fun selectUserRole() {
+        currentAccessRole.value = AppAccessRole.USER
+    }
+
+    fun authenticateAdministrator(password: String): Boolean {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(password.trim().toByteArray(Charsets.UTF_8))
+        val expected = ADMIN_PASSWORD_SHA256_BYTES
+        val matches = MessageDigest.isEqual(digest, expected)
+        if (matches) {
+            currentAccessRole.value = AppAccessRole.ADMINISTRATOR
+        }
+        return matches
+    }
+
+    fun switchAccessRole() {
+        currentAccessRole.value = AppAccessRole.UNSELECTED
+    }
+
+    fun setRobolectricTestRole(role: AppAccessRole) {
+        currentAccessRole.value = role
+    }
+
     // Maximum Security: Block screenshots & screen recording (Enabled by default)
     val isNoScreenshotEnabled = MutableStateFlow(settingsManager.isNoScreenshotEnabled)
 
     fun setNoScreenshotEnabled(enabled: Boolean) {
+        if (isReadOnlyUser) return
         isNoScreenshotEnabled.value = enabled
         settingsManager.isNoScreenshotEnabled = enabled
     }
@@ -155,11 +194,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val lastDriveBackupTime = MutableStateFlow(settingsManager.lastGoogleDriveBackupTime)
 
     fun setDriveSyncEnabled(enabled: Boolean) {
+        if (isReadOnlyUser) return
         isDriveSyncEnabled.value = enabled
         settingsManager.isGoogleDriveSyncEnabled = enabled
     }
 
     fun updateLastDriveBackup(time: Long = System.currentTimeMillis()) {
+        if (isReadOnlyUser) return
         lastDriveBackupTime.value = time
         settingsManager.lastGoogleDriveBackupTime = time
     }
@@ -205,8 +246,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val allLeaves: StateFlow<List<LeaveRecord>>
     val personnelCount: StateFlow<Int>
     val leavesCount: StateFlow<Int>
+    val allPermanenceAssignments: StateFlow<List<PermanenceAssignment>>
 
     val selectedAnalyticsYear = MutableStateFlow(Calendar.getInstance().get(Calendar.YEAR))
+
+    val selectedPermanenceYearMonth = MutableStateFlow(
+        Calendar.getInstance().let { c ->
+            PermanenceScheduler.formatYearMonth(c.get(Calendar.YEAR), c.get(Calendar.MONTH))
+        }
+    )
 
     fun setAnalyticsYear(year: Int) {
         selectedAnalyticsYear.value = year
@@ -214,7 +262,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         val db = AppDatabase.getDatabase(application)
-        repository = PersonnelRepository(db.personnelDao(), db.leaveRecordDao())
+        repository = PersonnelRepository(db.personnelDao(), db.leaveRecordDao(), db.permanenceDao())
         allPersonnel = repository.allPersonnel
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
         trashedPersonnel = repository.trashedPersonnel
@@ -227,6 +275,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
         leavesCount = repository.leavesCount
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+        allPermanenceAssignments = repository.allPermanenceAssignments
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     }
 
     private val dayRefreshTrigger = MutableStateFlow(Personnel.toStartOfDay(System.currentTimeMillis()))
@@ -662,6 +712,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun togglePinNotification(id: String) {
+        if (isReadOnlyUser) return
         val current = settingsManager.pinnedNotificationIds.toMutableSet()
         if (current.contains(id)) {
             current.remove(id)
@@ -673,6 +724,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun dismissNotification(id: String) {
+        if (isReadOnlyUser) return
         val dismissed = settingsManager.dismissedNotificationIds.toMutableSet()
         dismissed.add(id)
         settingsManager.dismissedNotificationIds = dismissed
@@ -687,6 +739,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun clearAllNotifications() {
+        if (isReadOnlyUser) return
         val allIds = notifications.value.map { it.id }.toSet()
         val dismissed = settingsManager.dismissedNotificationIds.toMutableSet()
         dismissed.addAll(allIds)
@@ -700,17 +753,20 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun restoreDismissedNotifications() {
+        if (isReadOnlyUser) return
         settingsManager.dismissedNotificationIds = emptySet()
         dismissedNotificationIds.value = emptySet()
     }
 
     fun setDutyThreshold(days: Int) {
+        if (isReadOnlyUser) return
         val safeDays = days.coerceIn(5, 365)
         dutyThresholdDays.value = safeDays
         settingsManager.dutyThresholdDays = safeDays
     }
 
     fun setBiometricLock(enabled: Boolean) {
+        if (isReadOnlyUser) return
         settingsManager.isBiometricEnabled = enabled
         isBiometricEnabled.value = enabled
         if (!enabled) {
@@ -730,6 +786,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun undo() {
+        if (isReadOnlyUser) return
         val action = lastUndoAction.value ?: return
         viewModelScope.launch {
             when (action) {
@@ -782,6 +839,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         wilaya: String,
         notes: String
     ) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             val previous = if (id != 0L) repository.getPersonnelById(id) else null
             if (previous != null) {
@@ -839,6 +897,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun confirmReturnToDuty(id: Long) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             val previous = repository.getPersonnelById(id)
             if (previous != null) {
@@ -857,6 +916,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         startDateMillis: Long,
         returnDateMillis: Long
     ) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             val previous = repository.getPersonnelById(personnelId) ?: return@launch
             val normalizedStart = Personnel.toStartOfDay(startDateMillis)
@@ -939,6 +999,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         newReturnDateMillis: Long,
         reasonNote: String = ""
     ) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             val previous = repository.getPersonnelById(personnelId) ?: return@launch
             val lang = currentLanguage.value
@@ -1026,6 +1087,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         newReturnDateMillis: Long,
         reasonNote: String = ""
     ) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             val lang = currentLanguage.value
             val normalizedStart = Personnel.toStartOfDay(record.startDateMillis)
@@ -1125,6 +1187,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun deletePersonnel(personnel: Personnel) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             lastUndoAction.value = UndoAction.Deleted(personnel)
@@ -1133,30 +1196,35 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun restorePersonnelFromTrash(personnel: Personnel) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.restoreFromTrash(personnel.id)
         }
     }
 
     fun restoreAllFromTrash() {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.restoreAllFromTrash()
         }
     }
 
     fun deletePersonnelPermanently(personnel: Personnel) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.delete(personnel)
         }
     }
 
     fun emptyTrash() {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.emptyTrash()
         }
     }
 
     fun togglePinPersonnel(personnel: Personnel) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             val nextPinned = !personnel.isPinned
             val pinnedAt = if (nextPinned) System.currentTimeMillis() else 0L
@@ -1165,6 +1233,16 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     companion object {
+        private val ADMIN_PASSWORD_SHA256_BYTES = byteArrayOf(
+            0x1c.toByte(), 0x06.toByte(), 0x69.toByte(), 0xce.toByte(),
+            0xbb.toByte(), 0xae.toByte(), 0x1d.toByte(), 0x2a.toByte(),
+            0x59.toByte(), 0x3a.toByte(), 0x6b.toByte(), 0x41.toByte(),
+            0x73.toByte(), 0x53.toByte(), 0x66.toByte(), 0x6f.toByte(),
+            0xc9.toByte(), 0x55.toByte(), 0x47.toByte(), 0x79.toByte(),
+            0x1a.toByte(), 0xdd.toByte(), 0xf1.toByte(), 0x93.toByte(),
+            0x24.toByte(), 0x7e.toByte(), 0xf2.toByte(), 0x3b.toByte(),
+            0xf1.toByte(), 0x37.toByte(), 0xd0.toByte(), 0xd7.toByte()
+        )
         fun sortPersonnelPinnedFirst(
             list: List<Personnel>,
             sort: SortOption,
@@ -1225,6 +1303,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun resetToSampleData() {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             fun getOffsetDateMillis(daysOffset: Int): Long {
                 val c = Calendar.getInstance()
@@ -1374,7 +1453,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             selectedAnalyticsYear = selectedAnalyticsYear.value,
             pinnedNotificationIds = pinnedNotificationIds.value,
             dismissedNotificationIds = dismissedNotificationIds.value,
-            recentSearches = recentSearches.value
+            recentSearches = recentSearches.value,
+            permanenceAssignments = allPermanenceAssignments.value
         )
     }
 
@@ -1384,6 +1464,11 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         onComplete: ((Boolean, String) -> Unit)? = null
     ): Pair<Boolean, String> {
         val lang = currentLanguage.value
+        if (isReadOnlyUser) {
+            val lockedMsg = AppStrings.get("role_readonly_notice", lang)
+            onComplete?.invoke(false, lockedMsg)
+            return Pair(false, lockedMsg)
+        }
         return try {
             val parsed = FullBackupCodec.parseFullBackupJson(jsonString, replaceAll)
             if (parsed.personnelList.isEmpty() && parsed.leaveRecords.isEmpty()) {
@@ -1449,6 +1534,17 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                                     markLeaveRecordCompleted(p)
                                 }
                             }
+                        }
+                        if (replaceAll) {
+                            repository.clearAllPermanence()
+                        }
+
+                        if (parsed.permanenceAssignments.isNotEmpty()) {
+                            val remappedPermanence = parsed.permanenceAssignments.map { pa ->
+                                val mappedId = oldIdToNewId[pa.personnelId] ?: pa.personnelId
+                                pa.copy(id = 0L, personnelId = mappedId)
+                            }
+                            repository.upsertPermanenceAll(remappedPermanence)
                         }
                     }
 
@@ -1633,12 +1729,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun deletePersonnelFromRoom(personnel: Personnel) {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.delete(personnel)
         }
     }
 
     fun clearAllRoomData() {
+        if (isReadOnlyUser) return
         viewModelScope.launch {
             // Only clear personnel table; leave records are permanent and can NEVER be deleted
             repository.clearPersonnel()
@@ -1777,5 +1875,279 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissUpdateDialog() {
         _showUpdateDialog.value = false
+    }
+
+    // =========================================================================
+    // Permanence du bureau — Monthly Duty Scheduling & Fairness Engine
+    // =========================================================================
+
+    val permanenceMonthSummary: StateFlow<PermanenceMonthSummary> = combine(
+        selectedPermanenceYearMonth,
+        allPermanenceAssignments,
+        allPersonnel,
+        allLeaves,
+        dayRefreshTrigger
+    ) { yearMonth, allAssignments, personnelList, leavesList, todayStart ->
+        val monthAssignments = allAssignments.filter { it.yearMonth == yearMonth }
+        PermanenceScheduler.evaluateMonth(
+            yearMonth = yearMonth,
+            monthAssignments = monthAssignments,
+            allPersonnel = personnelList,
+            allLeaves = leavesList,
+            historicalAssignments = allAssignments,
+            todayMillis = todayStart
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = PermanenceScheduler.evaluateMonth(
+            yearMonth = selectedPermanenceYearMonth.value,
+            monthAssignments = emptyList(),
+            allPersonnel = emptyList(),
+            allLeaves = emptyList(),
+            historicalAssignments = emptyList()
+        )
+    )
+
+    fun selectPermanenceMonth(yearMonth: String) {
+        selectedPermanenceYearMonth.value = yearMonth
+    }
+
+    fun shiftPermanenceMonth(deltaMonths: Int) {
+        selectedPermanenceYearMonth.value = PermanenceScheduler.shiftYearMonth(
+            selectedPermanenceYearMonth.value,
+            deltaMonths
+        )
+    }
+
+    fun resetPermanenceToCurrentMonth() {
+        val cal = Calendar.getInstance()
+        selectedPermanenceYearMonth.value = PermanenceScheduler.formatYearMonth(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH)
+        )
+    }
+
+    fun ensurePermanenceMonthGenerated(yearMonth: String = selectedPermanenceYearMonth.value) {
+        if (isReadOnlyUser) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val existing = repository.getPermanenceForMonthOnce(yearMonth)
+                if (existing.isEmpty()) {
+                    val eligibleCount = allPersonnel.value.count { PermanenceScheduler.isEligibleForPermanence(it) }
+                    if (eligibleCount > 0) {
+                        val allHistory = repository.getAllPermanenceOnce()
+                        val generated = PermanenceScheduler.generateSchedule(
+                            yearMonth = yearMonth,
+                            allPersonnel = allPersonnel.value,
+                            allLeaves = allLeaves.value,
+                            existingMonthAssignments = emptyList(),
+                            historicalAssignments = allHistory,
+                            preserveLocked = true
+                        )
+                        if (generated.isNotEmpty()) {
+                            repository.replaceMonthPermanence(yearMonth, generated)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun regeneratePermanenceMonth(
+        preserveLocked: Boolean = true,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        if (isReadOnlyUser) {
+            onComplete?.invoke(false)
+            return
+        }
+        val yearMonth = selectedPermanenceYearMonth.value
+        viewModelScope.launch {
+            try {
+                val success = withContext(Dispatchers.IO) {
+                    val existing = repository.getPermanenceForMonthOnce(yearMonth)
+                    val allHistory = repository.getAllPermanenceOnce()
+                    val generated = PermanenceScheduler.generateSchedule(
+                        yearMonth = yearMonth,
+                        allPersonnel = allPersonnel.value,
+                        allLeaves = allLeaves.value,
+                        existingMonthAssignments = existing,
+                        historicalAssignments = allHistory,
+                        preserveLocked = preserveLocked
+                    )
+                    repository.replaceMonthPermanence(yearMonth, generated)
+                    generated.isNotEmpty()
+                }
+                onComplete?.invoke(success)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onComplete?.invoke(false)
+            }
+        }
+    }
+
+    /**
+     * Reassigns a single regular weekday (Sun-Wed) OR an entire Thu-Fri-Sat weekend block
+     * as one unified unit to [newPersonnelId], preserving weekend unity.
+     */
+    fun assignPermanenceDayOrWeekend(
+        dayOfMonth: Int,
+        newPersonnelId: Long,
+        lockAfterAssign: Boolean = true
+    ) {
+        if (isReadOnlyUser) return
+        val yearMonth = selectedPermanenceYearMonth.value
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val existing = repository.getPermanenceForMonthOnce(yearMonth).toMutableList()
+                val target = existing.firstOrNull { it.dayOfMonth == dayOfMonth }
+                val now = System.currentTimeMillis()
+                if (target != null) {
+                    val updated = if (target.isWeekendDay && target.weekendGroupId.isNotBlank()) {
+                        existing.map { row ->
+                            if (row.weekendGroupId == target.weekendGroupId) {
+                                row.copy(
+                                    personnelId = newPersonnelId,
+                                    isLocked = lockAfterAssign,
+                                    updatedAtMillis = now
+                                )
+                            } else row
+                        }
+                    } else {
+                        existing.map { row ->
+                            if (row.dayOfMonth == dayOfMonth) {
+                                row.copy(
+                                    personnelId = newPersonnelId,
+                                    isLocked = lockAfterAssign,
+                                    updatedAtMillis = now
+                                )
+                            } else row
+                        }
+                    }
+                    repository.replaceMonthPermanence(yearMonth, updated)
+                } else {
+                    val (y, m) = PermanenceScheduler.parseYearMonth(yearMonth)
+                    val cal = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, y)
+                        set(Calendar.MONTH, m)
+                        set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                    }
+                    val dMillis = Personnel.toStartOfDay(cal.timeInMillis)
+                    val dow = cal.get(Calendar.DAY_OF_WEEK)
+                    val isWk = PermanenceScheduler.isWeekendDayOfWeek(dow)
+                    val wkGroup = if (isWk) PermanenceScheduler.computeWeekendGroupId(dMillis) else ""
+                    existing += PermanenceAssignment(
+                        yearMonth = yearMonth,
+                        dayOfMonth = dayOfMonth,
+                        dateMillis = dMillis,
+                        dayOfWeek = dow,
+                        isWeekendDay = isWk,
+                        weekendGroupId = wkGroup,
+                        personnelId = newPersonnelId,
+                        isLocked = lockAfterAssign,
+                        updatedAtMillis = now
+                    )
+                    repository.replaceMonthPermanence(yearMonth, existing.sortedBy { it.dayOfMonth })
+                }
+            }
+        }
+    }
+
+    /**
+     * Swaps two regular weekdays (Sun-Wed) between their assigned personnel.
+     * Enforces: "لكن في ايام نهاية الاسبوع لاتعكس بين الافراد ابدا" — rejects swaps touching any weekend day.
+     */
+    fun swapPermanenceWeekdays(
+        dayA: Int,
+        dayB: Int,
+        onResult: ((Boolean, String) -> Unit)? = null
+    ) {
+        val lang = currentLanguage.value
+        if (isReadOnlyUser) {
+            onResult?.invoke(false, AppStrings.get("role_readonly_notice", lang))
+            return
+        }
+        val yearMonth = selectedPermanenceYearMonth.value
+        if (dayA == dayB) {
+            onResult?.invoke(false, AppStrings.get("permanence_swap_same_day", lang))
+            return
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val existing = repository.getPermanenceForMonthOnce(yearMonth)
+                val rowA = existing.firstOrNull { it.dayOfMonth == dayA }
+                val rowB = existing.firstOrNull { it.dayOfMonth == dayB }
+                if (rowA == null || rowB == null) {
+                    return@withContext false to AppStrings.get("permanence_swap_unavailable", lang)
+                }
+                if (rowA.isWeekendDay || rowB.isWeekendDay) {
+                    return@withContext false to AppStrings.get("permanence_weekend_no_swap", lang)
+                }
+                if (rowA.personnelId == rowB.personnelId) {
+                    return@withContext false to AppStrings.get("permanence_swap_same_person", lang)
+                }
+                val now = System.currentTimeMillis()
+                val updated = existing.map { row ->
+                    when (row.dayOfMonth) {
+                        dayA -> row.copy(personnelId = rowB.personnelId, isLocked = true, updatedAtMillis = now)
+                        dayB -> row.copy(personnelId = rowA.personnelId, isLocked = true, updatedAtMillis = now)
+                        else -> row
+                    }
+                }
+                repository.replaceMonthPermanence(yearMonth, updated)
+                true to AppStrings.get("permanence_swap_success", lang)
+            }
+            onResult?.invoke(res.first, res.second)
+        }
+    }
+
+    fun togglePermanenceLock(dayOfMonth: Int) {
+        if (isReadOnlyUser) return
+        val yearMonth = selectedPermanenceYearMonth.value
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val existing = repository.getPermanenceForMonthOnce(yearMonth)
+                val target = existing.firstOrNull { it.dayOfMonth == dayOfMonth } ?: return@withContext
+                val nextLock = !target.isLocked
+                val now = System.currentTimeMillis()
+                val updated = if (target.isWeekendDay && target.weekendGroupId.isNotBlank()) {
+                    existing.map { row ->
+                        if (row.weekendGroupId == target.weekendGroupId) {
+                            row.copy(isLocked = nextLock, updatedAtMillis = now)
+                        } else row
+                    }
+                } else {
+                    existing.map { row ->
+                        if (row.dayOfMonth == dayOfMonth) {
+                            row.copy(isLocked = nextLock, updatedAtMillis = now)
+                        } else row
+                    }
+                }
+                repository.replaceMonthPermanence(yearMonth, updated)
+            }
+        }
+    }
+
+    fun exportPermanencePdf(context: Context) {
+        val summary = permanenceMonthSummary.value
+        val lang = currentLanguage.value
+        viewModelScope.launch {
+            try {
+                val pdfFile = withContext(Dispatchers.IO) {
+                    PdfExporter.buildPermanencePdfFile(context, summary, lang)
+                }
+                PdfExporter.sharePdfFile(context, pdfFile, lang)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                android.widget.Toast.makeText(
+                    context,
+                    err.localizedMessage ?: AppStrings.get("pdf_share_chooser", lang),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
     }
 }

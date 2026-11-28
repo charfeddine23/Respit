@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -33,7 +34,9 @@ class TopBannerAndDrawerUiTest {
         val settings = SettingsManager(context)
         settings.language = "ar"
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        val launchIntent = Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, "ADMINISTRATOR")
+        ActivityScenario.launch<MainActivity>(launchIntent).use {
             composeRule.waitForIdle()
 
             // 1. Arabic (RTL): Menu button removed; Top Bar places Logo+Title on Start (Right) and [Theme] [Notifications] on End (Left).

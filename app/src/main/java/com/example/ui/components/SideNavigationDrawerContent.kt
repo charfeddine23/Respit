@@ -42,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -184,6 +186,8 @@ fun SideNavigationDrawerContent(
     onCheckUpdate: () -> Unit = {},
     availableUpdateVersion: String? = null,
     isFullScreenPage: Boolean = false,
+    isReadOnly: Boolean = false,
+    onSwitchRole: () -> Unit = {},
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -329,9 +333,32 @@ fun SideNavigationDrawerContent(
                         }
                     }
 
-                    // Conditional Undo pill only when an undo action exists
+                    // Role Status & Switch Role Card
+                    DrawerNavigationItem(
+                        icon = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                        iconTint = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent,
+                        title = AppStrings.get("role_switch_title", currentLang),
+                        subtitle = AppStrings.get(
+                            if (isReadOnly) "role_user_badge" else "role_admin_badge",
+                            currentLang
+                        ),
+                        isDarkMode = isDarkMode,
+                        haptic = haptic,
+                        onClick = onSwitchRole,
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        testTag = "settings_nav_switch_role"
+                    )
+
+                    // Conditional Undo pill only when an undo action exists and not read-only
                     AnimatedVisibility(
-                        visible = lastUndo != null,
+                        visible = !isReadOnly && lastUndo != null,
                         enter = fadeIn(tween(200)) + expandVertically(
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
@@ -437,37 +464,39 @@ fun SideNavigationDrawerContent(
                         isDark = effectiveDark
                     )
 
-                    DrawerNavigationItem(
-                        icon = Icons.Default.Shield,
-                        iconTint = EmeraldSuccess,
-                        title = AppStrings.get("settings_cat_security", currentLang),
-                        subtitle = AppStrings.get("settings_cat_security_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = { currentRoute = SettingsRoute.SECURITY },
-                        trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (isBiometricEnabled || isNoScreenshotEnabled) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(EmeraldSuccess)
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.Shield,
+                            iconTint = EmeraldSuccess,
+                            title = AppStrings.get("settings_cat_security", currentLang),
+                            subtitle = AppStrings.get("settings_cat_security_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = { currentRoute = SettingsRoute.SECURITY },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (isBiometricEnabled || isNoScreenshotEnabled) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(EmeraldSuccess)
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        },
-                        testTag = "settings_nav_security"
-                    )
+                            },
+                            testTag = "settings_nav_security"
+                        )
+                    }
 
                     DrawerNavigationItem(
                         icon = Icons.Default.NotificationsActive,
@@ -512,43 +541,45 @@ fun SideNavigationDrawerContent(
                         testTag = "settings_nav_notifications"
                     )
 
-                    DrawerNavigationItem(
-                        icon = Icons.Default.DeleteSweep,
-                        iconTint = CoralRedAccent,
-                        title = AppStrings.get("trash_bin_title", currentLang),
-                        subtitle = AppStrings.get("trash_bin_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = onOpenTrashBin,
-                        trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (trashedCount > 0) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = CoralRedAccent
-                                    ) {
-                                        Text(
-                                            text = if (trashedCount > 99) "99+" else "$trashedCount",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.DeleteSweep,
+                            iconTint = CoralRedAccent,
+                            title = AppStrings.get("trash_bin_title", currentLang),
+                            subtitle = AppStrings.get("trash_bin_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onOpenTrashBin,
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (trashedCount > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = CoralRedAccent
+                                        ) {
+                                            Text(
+                                                text = if (trashedCount > 99) "99+" else "$trashedCount",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        },
-                        testTag = "settings_nav_trash_bin"
-                    )
+                            },
+                            testTag = "settings_nav_trash_bin"
+                        )
+                    }
 
                     DrawerNavigationItem(
                         icon = Icons.Default.CloudSync,
@@ -1299,8 +1330,9 @@ fun SideNavigationDrawerContent(
                         testTag = "drawer_notifications_item"
                     )
 
-                    // 4.2 Leave Eligibility Threshold (Days) Slider & Quick Presets
-                    CleanSettingsCard(isDarkMode = isDarkMode) {
+                    // 4.2 Leave Eligibility Threshold (Days) Slider & Quick Presets (Admin only)
+                    if (!isReadOnly) {
+                        CleanSettingsCard(isDarkMode = isDarkMode) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1410,6 +1442,7 @@ fun SideNavigationDrawerContent(
                             }
                         }
                     }
+                    }
 
                     if (isFullScreenPage) {
                         Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))
@@ -1442,17 +1475,19 @@ fun SideNavigationDrawerContent(
                         onBack = { currentRoute = SettingsRoute.HOME }
                     )
 
-                    // 6.1 Backup & Data (JSON/CSV)
-                    DrawerNavigationItem(
-                        icon = Icons.Default.Share,
-                        iconTint = accentCyan,
-                        title = AppStrings.get("export_data", currentLang),
-                        subtitle = AppStrings.get("drawer_data_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = onOpenBackup,
-                        testTag = "drawer_backup_item"
-                    )
+                    // 6.1 Backup & Data (JSON/CSV) - Admin only
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.Share,
+                            iconTint = accentCyan,
+                            title = AppStrings.get("export_data", currentLang),
+                            subtitle = AppStrings.get("drawer_data_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onOpenBackup,
+                            testTag = "drawer_backup_item"
+                        )
+                    }
 
                     // 6.2 Export PDF Report
                     DrawerNavigationItem(
@@ -1478,51 +1513,53 @@ fun SideNavigationDrawerContent(
                         testTag = "drawer_excel_item"
                     )
 
-                    // 6.4 Google Drive Backup Card
-                    CleanSettingsCard(isDarkMode = isDarkMode) {
-                        TactileSwitchSettingRow(
-                            icon = Icons.Default.CloudSync,
-                            iconTint = RoyalBlueAccent,
-                            title = AppStrings.get("drive_backup_title", currentLang),
-                            subtitle = "${AppStrings.get("drive_last_backup", currentLang)} ${if (lastDriveBackupTime > 0L) sdf.format(Date(lastDriveBackupTime)) else AppStrings.get("drive_never", currentLang)}",
-                            checked = isDriveSyncEnabled,
-                            trackColor = RoyalBlueAccent,
-                            isDarkMode = isDarkMode,
-                            haptic = haptic,
-                            switchTag = "drawer_drive_sync_toggle",
-                            onToggle = { onToggleDriveSync(it) }
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TactileActionPillButton(
-                                text = AppStrings.get("drive_backup_btn", currentLang),
-                                icon = Icons.Default.CloudUpload,
-                                accentColor = RoyalBlueAccent,
-                                isFilled = true,
+                    // 6.4 Google Drive Backup Card (Admin only)
+                    if (!isReadOnly) {
+                        CleanSettingsCard(isDarkMode = isDarkMode) {
+                            TactileSwitchSettingRow(
+                                icon = Icons.Default.CloudSync,
+                                iconTint = RoyalBlueAccent,
+                                title = AppStrings.get("drive_backup_title", currentLang),
+                                subtitle = "${AppStrings.get("drive_last_backup", currentLang)} ${if (lastDriveBackupTime > 0L) sdf.format(Date(lastDriveBackupTime)) else AppStrings.get("drive_never", currentLang)}",
+                                checked = isDriveSyncEnabled,
+                                trackColor = RoyalBlueAccent,
                                 isDarkMode = isDarkMode,
                                 haptic = haptic,
-                                onClick = onBackupToDrive,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("drawer_drive_backup_btn")
+                                switchTag = "drawer_drive_sync_toggle",
+                                onToggle = { onToggleDriveSync(it) }
                             )
-                            TactileActionPillButton(
-                                text = AppStrings.get("drive_restore_btn", currentLang),
-                                icon = Icons.Default.CloudDownload,
-                                accentColor = RoyalBlueAccent,
-                                isFilled = false,
-                                isDarkMode = isDarkMode,
-                                haptic = haptic,
-                                onClick = onRestoreFromDrive,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("drawer_drive_restore_btn")
-                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TactileActionPillButton(
+                                    text = AppStrings.get("drive_backup_btn", currentLang),
+                                    icon = Icons.Default.CloudUpload,
+                                    accentColor = RoyalBlueAccent,
+                                    isFilled = true,
+                                    isDarkMode = isDarkMode,
+                                    haptic = haptic,
+                                    onClick = onBackupToDrive,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("drawer_drive_backup_btn")
+                                )
+                                TactileActionPillButton(
+                                    text = AppStrings.get("drive_restore_btn", currentLang),
+                                    icon = Icons.Default.CloudDownload,
+                                    accentColor = RoyalBlueAccent,
+                                    isFilled = false,
+                                    isDarkMode = isDarkMode,
+                                    haptic = haptic,
+                                    onClick = onRestoreFromDrive,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("drawer_drive_restore_btn")
+                                )
+                            }
                         }
                     }
 
@@ -1538,17 +1575,19 @@ fun SideNavigationDrawerContent(
                         testTag = "drawer_room_db_item"
                     )
 
-                    // 6.6 Restore Demo Data
-                    DrawerNavigationItem(
-                        icon = Icons.Default.Refresh,
-                        iconTint = AmberWarning,
-                        title = AppStrings.get("drawer_reset_title", currentLang),
-                        subtitle = AppStrings.get("drawer_reset_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = onResetSampleData,
-                        testTag = "drawer_reset_item"
-                    )
+                    // 6.6 Restore Demo Data (Admin only)
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.Refresh,
+                            iconTint = AmberWarning,
+                            title = AppStrings.get("drawer_reset_title", currentLang),
+                            subtitle = AppStrings.get("drawer_reset_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onResetSampleData,
+                            testTag = "drawer_reset_item"
+                        )
+                    }
 
                     if (isFullScreenPage) {
                         Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))

@@ -12,12 +12,14 @@ import android.text.TextUtils
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.example.data.LeaveStatus
+import com.example.data.PermanenceMonthSummary
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.data.formatWilaya
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -286,6 +288,158 @@ object PdfExporter {
                 err.localizedMessage ?: AppStrings.get("pdf_share_chooser", lang),
                 Toast.LENGTH_SHORT
             ).show()
+        }
+    }
+
+    fun buildPermanencePdfFile(
+        context: Context,
+        summary: PermanenceMonthSummary,
+        lang: AppLanguage = AppLanguage.ARABIC
+    ): File {
+        val pdfDocument = PdfDocument()
+        try {
+            val pageWidth = 595
+            val pageHeight = 842
+            val isRtl = lang.isRtl
+            val textAlign = if (isRtl) Paint.Align.RIGHT else Paint.Align.LEFT
+
+            val titlePaint = Paint().apply {
+                color = Color.rgb(15, 23, 42)
+                textSize = 16.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                this.textAlign = Paint.Align.CENTER
+            }
+            val subPaint = Paint().apply {
+                color = Color.rgb(13, 148, 136)
+                textSize = 11f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                this.textAlign = Paint.Align.CENTER
+            }
+            val headerPaint = Paint().apply {
+                color = Color.rgb(15, 23, 42)
+                textSize = 8.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                this.textAlign = textAlign
+            }
+            val rowPaint = Paint().apply {
+                color = Color.rgb(30, 41, 59)
+                textSize = 8.2f
+                this.textAlign = textAlign
+            }
+            val weekendRowBg = Paint().apply {
+                color = Color.rgb(240, 253, 250)
+                style = Paint.Style.FILL
+            }
+            val headerBg = Paint().apply {
+                color = Color.rgb(241, 245, 249)
+                style = Paint.Style.FILL
+            }
+            val borderPaint = Paint().apply {
+                color = Color.rgb(203, 213, 225)
+                style = Paint.Style.STROKE
+                strokeWidth = 0.7f
+            }
+
+            val dayFmt = SimpleDateFormat(
+                "EEEE dd/MM/yyyy",
+                when (lang) {
+                    AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+                    AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+                    AppLanguage.ENGLISH -> Locale.ENGLISH
+                }
+            )
+            val monthTitleFmt = SimpleDateFormat(
+                "MMMM yyyy",
+                when (lang) {
+                    AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+                    AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+                    AppLanguage.ENGLISH -> Locale.ENGLISH
+                }
+            )
+            val monthCal = Calendar.getInstance().apply {
+                set(Calendar.YEAR, summary.year)
+                set(Calendar.MONTH, summary.monthZeroBased)
+                set(Calendar.DAY_OF_MONTH, 1)
+            }
+            val monthLabel = monthTitleFmt.format(monthCal.time)
+
+            val itemsPerPage = 31
+            val chunks = summary.dayEvaluations.chunked(itemsPerPage).ifEmpty { listOf(emptyList()) }
+
+            chunks.forEachIndexed { pageIdx, rows ->
+                val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIdx + 1).create()
+                val page = pdfDocument.startPage(pageInfo)
+                val canvas: Canvas = page.canvas
+
+                canvas.drawText("Permanence du bureau", pageWidth / 2f, 40f, titlePaint)
+                canvas.drawText(
+                    ellipsizeText("$monthLabel  •  ${summary.totalAssignedDays}/${summary.daysInMonth}", subPaint, 520f),
+                    pageWidth / 2f,
+                    58f,
+                    subPaint
+                )
+
+                val margin = 24f
+                val tableTop = 76f
+                val rowHeight = 22f
+
+                canvas.drawRect(margin, tableTop, pageWidth - margin, tableTop + 24f, headerBg)
+                canvas.drawRect(margin, tableTop, pageWidth - margin, tableTop + 24f, borderPaint)
+
+                if (isRtl) {
+                    canvas.drawText(ellipsizeText("التاريخ / اليوم", headerPaint, 150f), 564f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText("الفرد المناوب", headerPaint, 180f), 400f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText("الرتبة", headerPaint, 110f), 210f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText("النوع", headerPaint, 72f), 96f, tableTop + 16f, headerPaint)
+                } else {
+                    canvas.drawText(ellipsizeText("Date / Jour", headerPaint, 150f), 30f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText("Personnel", headerPaint, 180f), 192f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText("Grade", headerPaint, 110f), 382f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText("Type", headerPaint, 72f), 498f, tableTop + 16f, headerPaint)
+                }
+
+                var y = tableTop + 24f
+                rows.forEach { dayEval ->
+                    if (dayEval.isWeekendDay) {
+                        canvas.drawRect(margin, y, pageWidth - margin, y + rowHeight, weekendRowBg)
+                    }
+                    canvas.drawRect(margin, y, pageWidth - margin, y + rowHeight, borderPaint)
+
+                    val dateText = dayFmt.format(Date(dayEval.dateMillis))
+                    val nameText = dayEval.assignedPersonnel?.getLocalizedName(lang) ?: "-"
+                    val rankText = dayEval.assignedPersonnel?.let { formatRank(it.rank, lang) } ?: "-"
+                    val typeText = if (dayEval.isWeekendDay) {
+                        AppStrings.get("permanence_weekend_badge", lang)
+                    } else {
+                        AppStrings.get("permanence_weekday_badge", lang)
+                    }
+
+                    val textY = y + 14.5f
+                    if (isRtl) {
+                        canvas.drawText(ellipsizeText(dateText, rowPaint, 150f), 564f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(nameText, rowPaint, 180f), 400f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(rankText, rowPaint, 110f), 210f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(typeText, rowPaint, 72f), 96f, textY, rowPaint)
+                    } else {
+                        canvas.drawText(ellipsizeText(dateText, rowPaint, 150f), 30f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(nameText, rowPaint, 180f), 192f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(rankText, rowPaint, 110f), 382f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(typeText, rowPaint, 72f), 498f, textY, rowPaint)
+                    }
+                    y += rowHeight
+                }
+
+                pdfDocument.finishPage(page)
+            }
+
+            val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+            val pdfFile = File(reportsDir, "permanence_du_bureau_${summary.yearMonth}.pdf")
+            FileOutputStream(pdfFile).use { fos ->
+                pdfDocument.writeTo(fos)
+            }
+            return pdfFile
+        } finally {
+            pdfDocument.close()
         }
     }
 }

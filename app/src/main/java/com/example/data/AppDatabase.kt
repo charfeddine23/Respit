@@ -8,13 +8,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Personnel::class, LeaveRecord::class],
-    version = 9,
+    entities = [Personnel::class, LeaveRecord::class, PermanenceAssignment::class],
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun personnelDao(): PersonnelDao
     abstract fun leaveRecordDao(): LeaveRecordDao
+    abstract fun permanenceDao(): PermanenceDao
 
     companion object {
         @Volatile
@@ -89,6 +90,33 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS permanence_assignments (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        yearMonth TEXT NOT NULL,
+                        dayOfMonth INTEGER NOT NULL,
+                        dateMillis INTEGER NOT NULL,
+                        dayOfWeek INTEGER NOT NULL,
+                        isWeekendDay INTEGER NOT NULL,
+                        weekendGroupId TEXT NOT NULL DEFAULT '',
+                        personnelId INTEGER NOT NULL,
+                        isLocked INTEGER NOT NULL DEFAULT 0,
+                        updatedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_permanence_assignments_yearMonth_dayOfMonth ON permanence_assignments (yearMonth, dayOfMonth)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_permanence_assignments_dateMillis ON permanence_assignments (dateMillis)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -96,7 +124,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "personnel_leaves_db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

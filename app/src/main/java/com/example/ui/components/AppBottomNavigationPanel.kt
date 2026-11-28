@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Settings
@@ -102,6 +104,7 @@ import kotlin.math.roundToInt
 enum class AppNavPage {
     DASHBOARD,
     RECORDS,
+    PERMANENCE,
     DATABASE,
     ANALYTICS,
     SETTINGS,
@@ -119,6 +122,7 @@ private data class DockTabSpec(
 private val dockTabs = listOf(
     DockTabSpec(AppNavPage.DASHBOARD, Icons.Filled.GridView, Icons.Outlined.GridView, "nav_dashboard", "bottom_nav_dashboard"),
     DockTabSpec(AppNavPage.RECORDS, Icons.Filled.Group, Icons.Outlined.Group, "nav_records", "bottom_nav_records"),
+    DockTabSpec(AppNavPage.PERMANENCE, Icons.AutoMirrored.Filled.EventNote, Icons.AutoMirrored.Outlined.EventNote, "nav_permanence", "bottom_nav_permanence"),
     DockTabSpec(AppNavPage.DATABASE, Icons.AutoMirrored.Filled.FormatListBulleted, Icons.AutoMirrored.Filled.FormatListBulleted, "nav_database", "bottom_nav_database"),
     DockTabSpec(AppNavPage.SETTINGS, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings", "bottom_nav_settings")
 )
@@ -636,7 +640,7 @@ private fun BottomNavItem(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .padding(horizontal = 3.dp, vertical = 4.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
@@ -689,7 +693,7 @@ private fun BottomNavItem(
 
             Text(
                 text = label,
-                fontSize = 10.5.sp,
+                fontSize = 9.5.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = itemColor,
                 textAlign = TextAlign.Center,

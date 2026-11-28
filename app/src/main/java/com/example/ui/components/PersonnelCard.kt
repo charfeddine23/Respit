@@ -201,7 +201,8 @@ fun PersonnelCard(
     onSwipeDelete: () -> Unit = onDelete,
     onViewHistory: () -> Unit = {},
     onExtendLeave: (() -> Unit)? = null,
-    onQuickAddLeave: (() -> Unit)? = null
+    onQuickAddLeave: (() -> Unit)? = null,
+    isReadOnly: Boolean = false
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
@@ -368,7 +369,11 @@ fun PersonnelCard(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { cardWidthPx = it.width.toFloat() }
-            .pointerInput(personnel.id, currentLang) {
+            .then(
+                if (isReadOnly) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(personnel.id, currentLang) {
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -532,6 +537,8 @@ fun PersonnelCard(
                     }
                 }
             }
+                }
+            )
     ) {
         // Directional Trash Bin Reveal Backdrop (pure GPU-drawn ripple & smooth icon scale, zero frame recomposition lag)
         if (showBackdrop) {
@@ -809,9 +816,13 @@ fun PersonnelCard(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(CircleShape)
-                                        .clickable(
-                                            onClickLabel = AppStrings.get("unpin_action", currentLang),
-                                            onClick = onTogglePin
+                                        .then(
+                                            if (!isReadOnly) {
+                                                Modifier.clickable(
+                                                    onClickLabel = AppStrings.get("unpin_action", currentLang),
+                                                    onClick = onTogglePin
+                                                )
+                                            } else Modifier
                                         )
                                         .testTag("pinned_badge_${personnel.id}"),
                                     contentAlignment = Alignment.Center
@@ -1320,17 +1331,65 @@ fun PersonnelCard(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (!personnel.isReturnedToDuty) {
-                                val extendCallback = onExtendLeave
-                                val canExtendActiveLeave = extendCallback != null &&
-                                    personnel.startDateMillis > 0L &&
-                                    personnel.returnDateMillis > 0L
-                                if (canExtendActiveLeave) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                            if (!isReadOnly) {
+                                if (!personnel.isReturnedToDuty) {
+                                    val extendCallback = onExtendLeave
+                                    val canExtendActiveLeave = extendCallback != null &&
+                                        personnel.startDateMillis > 0L &&
+                                        personnel.returnDateMillis > 0L
+                                    if (canExtendActiveLeave) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            LiquidGlassActionButton(
+                                                text = AppStrings.get("confirm_duty_btn", currentLang),
+                                                icon = Icons.Default.Check,
+                                                onClick = onConfirmDuty,
+                                                isDark = effectiveDark,
+                                                primaryAccent = EmeraldSuccess,
+                                                isPrimary = true,
+                                                modifier = Modifier
+                                                    .weight(1.1f)
+                                                    .testTag("personnel_quick_action_${personnel.id}")
+                                            )
+                                            Surface(
+                                                onClick = extendCallback,
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                                                border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.38f)),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("personnel_extend_btn_${personnel.id}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                                    horizontalArrangement = Arrangement.Center,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.MoreTime,
+                                                        contentDescription = AppStrings.get("extend_leave_btn", currentLang),
+                                                        tint = primaryAccent,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(5.dp))
+                                                    Text(
+                                                        text = AppStrings.get("extend_leave_btn", currentLang),
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = primaryAccent,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
                                         LiquidGlassActionButton(
                                             text = AppStrings.get("confirm_duty_btn", currentLang),
                                             icon = Icons.Default.Check,
@@ -1339,69 +1398,23 @@ fun PersonnelCard(
                                             primaryAccent = EmeraldSuccess,
                                             isPrimary = true,
                                             modifier = Modifier
-                                                .weight(1.1f)
+                                                .fillMaxWidth()
                                                 .testTag("personnel_quick_action_${personnel.id}")
                                         )
-                                        Surface(
-                                            onClick = extendCallback,
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
-                                            border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.38f)),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("personnel_extend_btn_${personnel.id}")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 10.dp, vertical = 12.dp),
-                                                horizontalArrangement = Arrangement.Center,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.MoreTime,
-                                                    contentDescription = AppStrings.get("extend_leave_btn", currentLang),
-                                                    tint = primaryAccent,
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                                Text(
-                                                    text = AppStrings.get("extend_leave_btn", currentLang),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = primaryAccent,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
                                     }
                                 } else {
                                     LiquidGlassActionButton(
-                                        text = AppStrings.get("confirm_duty_btn", currentLang),
-                                        icon = Icons.Default.Check,
-                                        onClick = onConfirmDuty,
+                                        text = AppStrings.get("add_leave_vacation_btn", currentLang),
+                                        icon = Icons.Default.Add,
+                                        onClick = { (onQuickAddLeave ?: onEdit).invoke() },
                                         isDark = effectiveDark,
-                                        primaryAccent = EmeraldSuccess,
+                                        primaryAccent = primaryAccent,
                                         isPrimary = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("personnel_quick_action_${personnel.id}")
                                     )
                                 }
-                            } else {
-                                LiquidGlassActionButton(
-                                    text = AppStrings.get("add_leave_vacation_btn", currentLang),
-                                    icon = Icons.Default.Add,
-                                    onClick = { (onQuickAddLeave ?: onEdit).invoke() },
-                                    isDark = effectiveDark,
-                                    primaryAccent = primaryAccent,
-                                    isPrimary = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("personnel_quick_action_${personnel.id}")
-                                )
                             }
 
                             Row(
@@ -1444,54 +1457,56 @@ fun PersonnelCard(
                                     }
                                 }
 
-                                Surface(
-                                    onClick = onEdit,
-                                    shape = RoundedCornerShape(13.dp),
-                                    color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
-                                    border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.35f)),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                ) {
-                                    Row(
+                                if (!isReadOnly) {
+                                    Surface(
+                                        onClick = onEdit,
+                                        shape = RoundedCornerShape(13.dp),
+                                        color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                                        border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.35f)),
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .weight(1f)
+                                            .height(48.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Edit,
-                                            contentDescription = AppStrings.get("edit", currentLang),
-                                            tint = primaryAccent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = AppStrings.get("edit", currentLang),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = primaryAccent,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = AppStrings.get("edit", currentLang),
+                                                tint = primaryAccent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = AppStrings.get("edit", currentLang),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = primaryAccent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                }
 
-                                Surface(
-                                    onClick = onDelete,
-                                    shape = RoundedCornerShape(13.dp),
-                                    color = RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.08f),
-                                    border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.32f)),
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = AppStrings.get("delete", currentLang),
-                                            tint = RedDanger,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                    Surface(
+                                        onClick = onDelete,
+                                        shape = RoundedCornerShape(13.dp),
+                                        color = RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.08f),
+                                        border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.32f)),
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Delete,
+                                                contentDescription = AppStrings.get("delete", currentLang),
+                                                tint = RedDanger,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

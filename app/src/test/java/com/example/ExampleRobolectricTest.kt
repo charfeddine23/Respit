@@ -784,7 +784,8 @@ class ExampleRobolectricTest {
         AppDatabase.MIGRATION_5_6,
         AppDatabase.MIGRATION_6_7,
         AppDatabase.MIGRATION_7_8,
-        AppDatabase.MIGRATION_8_9
+        AppDatabase.MIGRATION_8_9,
+        AppDatabase.MIGRATION_9_10
       )
       .allowMainThreadQueries()
       .build()
@@ -1170,7 +1171,7 @@ class ExampleRobolectricTest {
     sqliteDb.close()
 
     val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, "test_mig_7_8.db")
-      .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
+      .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
       .allowMainThreadQueries()
       .build()
 
@@ -1253,7 +1254,7 @@ class ExampleRobolectricTest {
     sqliteDb.close()
 
     val repairedDb = Room.databaseBuilder(context, AppDatabase::class.java, "test_mig_8_9_repair.db")
-      .addMigrations(AppDatabase.MIGRATION_8_9)
+      .addMigrations(AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
       .allowMainThreadQueries()
       .build()
 
@@ -1265,6 +1266,80 @@ class ExampleRobolectricTest {
     assertEquals("", leaves[0].personnelNameLatin)
 
     repairedDb.close()
+    dbFile.delete()
+  }
+
+  @Test
+  fun `verify MIGRATION_9_10 creates permanence_assignments table while preserving personnel and leaves`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val dbFile = context.getDatabasePath("test_mig_9_10.db")
+    if (dbFile.exists()) dbFile.delete()
+
+    val sqliteDb = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+    sqliteDb.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS personnel (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        fullName TEXT NOT NULL,
+        fullNameLatin TEXT NOT NULL DEFAULT '',
+        rank TEXT NOT NULL,
+        registrationNumber TEXT NOT NULL,
+        startDateMillis INTEGER NOT NULL,
+        returnDateMillis INTEGER NOT NULL,
+        isReturnedToDuty INTEGER NOT NULL,
+        leaveType TEXT NOT NULL,
+        wilaya TEXT NOT NULL,
+        notes TEXT NOT NULL,
+        addedAtMillis INTEGER NOT NULL DEFAULT 0,
+        isPinned INTEGER NOT NULL DEFAULT 0,
+        pinnedAtMillis INTEGER NOT NULL DEFAULT 0,
+        isDeleted INTEGER NOT NULL DEFAULT 0,
+        deletedAtMillis INTEGER NOT NULL DEFAULT 0
+      )
+      """.trimIndent()
+    )
+    sqliteDb.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS leave_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        personnelId INTEGER NOT NULL,
+        personnelName TEXT NOT NULL,
+        personnelNameLatin TEXT NOT NULL DEFAULT '',
+        rank TEXT NOT NULL,
+        registrationNumber TEXT NOT NULL,
+        leaveType TEXT NOT NULL,
+        startDateMillis INTEGER NOT NULL,
+        returnDateMillis INTEGER NOT NULL,
+        durationDays INTEGER NOT NULL,
+        statusText TEXT NOT NULL,
+        destinationWilaya TEXT NOT NULL,
+        notes TEXT NOT NULL,
+        createdAtMillis INTEGER NOT NULL
+      )
+      """.trimIndent()
+    )
+    sqliteDb.execSQL(
+      """
+      INSERT INTO personnel (fullName, fullNameLatin, rank, registrationNumber, startDateMillis, returnDateMillis, isReturnedToDuty, leaveType, wilaya, notes, addedAtMillis, isPinned, pinnedAtMillis, isDeleted, deletedAtMillis)
+      VALUES ('يوسف بن ناصر', 'Youcef Bennacer', 'عريف أول - Caporal-Chef', 'DZ-9101', 1000, 2000, 1, 'إجازة', '16 - الجزائر - Alger', '', 5000, 0, 0, 0, 0)
+      """.trimIndent()
+    )
+    sqliteDb.version = 9
+    sqliteDb.close()
+
+    val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, "test_mig_9_10.db")
+      .addMigrations(AppDatabase.MIGRATION_9_10)
+      .allowMainThreadQueries()
+      .build()
+
+    val personnel = runBlocking { migratedDb.personnelDao().getAllPersonnel().first() }
+    assertEquals(1, personnel.size)
+    assertEquals("يوسف بن ناصر", personnel[0].fullName)
+
+    val assignments = runBlocking { migratedDb.permanenceDao().getAllAssignments().first() }
+    assertEquals(0, assignments.size)
+
+    migratedDb.close()
     dbFile.delete()
   }
 

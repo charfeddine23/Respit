@@ -321,6 +321,7 @@ fun DashboardQuickActionRow(
     urgentCount: Int,
     currentLang: AppLanguage,
     isDarkMode: Boolean,
+    isReadOnly: Boolean = false,
     onAddPersonnel: () -> Unit,
     onOpenUrgentAlerts: () -> Unit,
     onOpenDatabase: () -> Unit,
@@ -337,58 +338,60 @@ fun DashboardQuickActionRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. Primary Teal Glossy Glass CTA: "+ Add person"
-        val primaryShape = RoundedCornerShape(16.dp)
-        val onPrimary = contrastOnAccent(primaryAccent)
-        val primaryGrad = Brush.verticalGradient(
-            listOf(
-                primaryAccent,
-                primaryAccent.copy(alpha = 0.88f)
+        if (!isReadOnly) {
+            // 1. Primary Teal Glossy Glass CTA: "+ Add person"
+            val primaryShape = RoundedCornerShape(16.dp)
+            val onPrimary = contrastOnAccent(primaryAccent)
+            val primaryGrad = Brush.verticalGradient(
+                listOf(
+                    primaryAccent,
+                    primaryAccent.copy(alpha = 0.88f)
+                )
             )
-        )
-        Box(
-            modifier = Modifier
-                .weight(1.06f)
-                .defaultMinSize(minHeight = 52.dp)
-                .shadow(
-                    elevation = 5.dp,
-                    shape = primaryShape,
-                    clip = false,
-                    ambientColor = primaryAccent.copy(alpha = 0.25f),
-                    spotColor = primaryAccent.copy(alpha = 0.35f)
-                )
-                .clip(primaryShape)
-                .background(primaryGrad)
-                .border(
-                    BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                    primaryShape
-                )
-                .clickable(onClick = onAddPersonnel)
-                .testTag("action_btn_add_personnel"),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                    .weight(1.06f)
+                    .defaultMinSize(minHeight = 52.dp)
+                    .shadow(
+                        elevation = 5.dp,
+                        shape = primaryShape,
+                        clip = false,
+                        ambientColor = primaryAccent.copy(alpha = 0.25f),
+                        spotColor = primaryAccent.copy(alpha = 0.35f)
+                    )
+                    .clip(primaryShape)
+                    .background(primaryGrad)
+                    .border(
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        primaryShape
+                    )
+                    .clickable(onClick = onAddPersonnel)
+                    .testTag("action_btn_add_personnel"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = onPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = AppStrings.get("add_person_btn", currentLang),
-                    color = onPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = onPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = AppStrings.get("add_person_btn", currentLang),
+                        color = onPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 

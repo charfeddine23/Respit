@@ -1,0 +1,2380 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.data.PermanenceDayEvaluation
+import com.example.data.PermanenceMonthSummary
+import com.example.data.PermanenceRankCategory
+import com.example.data.PermanenceRosterAvailability
+import com.example.data.PermanenceRosterMemberStat
+import com.example.data.PermanenceScheduler
+import com.example.data.Personnel
+import com.example.data.formatRank
+import com.example.ui.PersonnelViewModel
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.LocalAnimationsEnabled
+import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.PurpleAccent
+import com.example.ui.theme.RedDanger
+import com.example.ui.theme.RoyalBlueAccent
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
+import com.example.ui.theme.SyncDialogLiquidGlassWindow
+import com.example.ui.theme.VibrantCyan
+import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.liquidGlassDialogShell
+import com.example.ui.theme.liquidGlassPanel
+import com.example.util.AppLanguage
+import com.example.util.AppStrings
+import com.example.util.SyncDialogSecureWindow
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+private enum class PermanenceSubTab {
+    CALENDAR,
+    LIST,
+    ROSTER
+}
+
+private data class PermanenceWeekRow(
+    val weekIndex: Int,
+    val weekdaysByDow: Map<Int, PermanenceDayEvaluation>, // SUNDAY..WEDNESDAY
+    val weekendDays: List<PermanenceDayEvaluation>       // THURSDAY..SATURDAY
+)
+
+@Composable
+fun PermanenceScreen(
+    viewModel: PersonnelViewModel,
+    onBack: () -> Unit,
+    isReadOnly: Boolean = false,
+    topBarClearance: Dp = 0.dp,
+    bottomDockClearance: Dp = 0.dp
+) {
+    BackHandler { onBack() }
+
+    val context = LocalContext.current
+    val currentLang by viewModel.currentLanguage.collectAsState()
+    val isDarkMode by viewModel.isDarkMode.collectAsState()
+    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
+    val animationsEnabled = LocalAnimationsEnabled.current
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+
+    val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+
+    val selectedYearMonth by viewModel.selectedPermanenceYearMonth.collectAsState()
+    val storedSummary by viewModel.permanenceMonthSummary.collectAsState()
+    val allPersonnel by viewModel.allPersonnel.collectAsState()
+    val allLeaves by viewModel.allLeaves.collectAsState()
+    val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsState()
+
+    val summary = remember(
+        storedSummary,
+        isReadOnly,
+        selectedYearMonth,
+        allPersonnel,
+        allLeaves,
+        allPermanenceAssignments
+    ) {
+        if (isReadOnly && storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0) {
+            val previewAssignments = PermanenceScheduler.generateSchedule(
+                yearMonth = selectedYearMonth,
+                allPersonnel = allPersonnel,
+                allLeaves = allLeaves,
+                existingMonthAssignments = emptyList(),
+                historicalAssignments = allPermanenceAssignments,
+                preserveLocked = true
+            )
+            PermanenceScheduler.evaluateMonth(
+                yearMonth = selectedYearMonth,
+                monthAssignments = previewAssignments,
+                allPersonnel = allPersonnel,
+                allLeaves = allLeaves,
+                historicalAssignments = allPermanenceAssignments + previewAssignments
+            )
+        } else {
+            storedSummary
+        }
+    }
+
+    // Automatically generate & persist smart schedule when viewing an unpopulated month as Administrator
+    LaunchedEffect(isReadOnly, selectedYearMonth, storedSummary.eligiblePersonnelCount, storedSummary.totalAssignedDays) {
+        if (!isReadOnly && storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0) {
+            viewModel.ensurePermanenceMonthGenerated(selectedYearMonth)
+        }
+    }
+
+    var activeTab by remember { mutableStateOf(PermanenceSubTab.CALENDAR) }
+    var selectedDayForEdit by remember { mutableStateOf<PermanenceDayEvaluation?>(null) }
+    var showSwapDialog by remember { mutableStateOf(false) }
+    var showRegenChoiceDialog by remember { mutableStateOf(false) }
+
+    val hasLockedDays = remember(summary.dayEvaluations) {
+        summary.dayEvaluations.any { it.assignment?.isLocked == true }
+    }
+
+    val monthTitle = remember(summary.year, summary.monthZeroBased, currentLang) {
+        val locale = when (currentLang) {
+            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+        }
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, summary.year)
+            set(Calendar.MONTH, summary.monthZeroBased)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        SimpleDateFormat("MMMM yyyy", locale).format(cal.time)
+    }
+
+    val weekRows = remember(summary.dayEvaluations) {
+        buildWeekRows(summary.dayEvaluations)
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("permanence_screen"),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val isWide = maxWidth >= 600.dp
+        val maxContentWidth = if (isWide) 980.dp else 680.dp
+        val horizPad = if (isWide) 24.dp else 16.dp
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = maxContentWidth)
+                .testTag("permanence_lazy_column"),
+            contentPadding = PaddingValues(
+                start = horizPad,
+                end = horizPad,
+                top = topBarClearance + 10.dp,
+                bottom = bottomDockClearance + 22.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Header Card: Permanence du bureau
+            item {
+                PermanenceHeaderCard(
+                    currentLang = currentLang,
+                    effectiveDark = effectiveDark,
+                    primaryAccent = primaryAccent,
+                    secondaryAccent = secondaryAccent,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    monthTitle = monthTitle,
+                    onBack = onBack,
+                    onPrevMonth = { viewModel.shiftPermanenceMonth(-1) },
+                    onNextMonth = { viewModel.shiftPermanenceMonth(1) },
+                    onJumpCurrentMonth = { viewModel.resetPermanenceToCurrentMonth() }
+                )
+            }
+
+            // 2. Empty state if no جندي / عريف / عريف أول exist
+            if (summary.eligiblePersonnelCount == 0) {
+                item {
+                    PermanenceEmptyCard(
+                        currentLang = currentLang,
+                        effectiveDark = effectiveDark,
+                        primaryAccent = primaryAccent,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
+                    )
+                }
+            } else {
+                // 3. Action Strip: Smart Fair Distribution + Swap 2 Weekdays + Export PDF
+                item {
+                    PermanenceActionBar(
+                        currentLang = currentLang,
+                        effectiveDark = effectiveDark,
+                        primaryAccent = primaryAccent,
+                        textPrimary = textPrimary,
+                        isReadOnly = isReadOnly,
+                        canSwap = !isReadOnly && summary.dayEvaluations.count { !it.isWeekendDay && it.assignedPersonnel != null } >= 2,
+                        onSmartGenerate = {
+                            if (!isReadOnly) {
+                                if (hasLockedDays) {
+                                    showRegenChoiceDialog = true
+                                } else {
+                                    viewModel.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+                                        if (ok) {
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.get("permanence_generated_toast", currentLang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onOpenSwap = { if (!isReadOnly) showSwapDialog = true },
+                        onExportPdf = { viewModel.exportPermanencePdf(context) }
+                    )
+                }
+
+                // 4. Conflict Warning Banner (if saved schedule collides with newly scheduled leave)
+                if (summary.conflicts.isNotEmpty()) {
+                    item {
+                        PermanenceConflictBanner(
+                            conflictCount = summary.conflicts.size,
+                            currentLang = currentLang,
+                            effectiveDark = effectiveDark,
+                            textPrimary = textPrimary,
+                            isReadOnly = isReadOnly,
+                            onFix = {
+                                if (!isReadOnly) {
+                                    viewModel.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+                                        if (ok) {
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.get("permanence_generated_toast", currentLang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // 5. KPI Summary Strip
+                item {
+                    PermanenceKpiStrip(
+                        summary = summary,
+                        currentLang = currentLang,
+                        effectiveDark = effectiveDark,
+                        primaryAccent = primaryAccent,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
+                    )
+                }
+
+                // 6. Segmented View Switcher: Calendar / List / Roster & Fairness
+                item {
+                    PermanenceViewModeTabs(
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
+                        currentLang = currentLang,
+                        effectiveDark = effectiveDark,
+                        primaryAccent = primaryAccent,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary
+                    )
+                }
+
+                // 7. Active Sub-View Content
+                when (activeTab) {
+                    PermanenceSubTab.CALENDAR -> {
+                        items(weekRows, key = { "week_${summary.yearMonth}_${it.weekIndex}" }) { week ->
+                            PermanenceWeekBlockCard(
+                                week = week,
+                                currentLang = currentLang,
+                                effectiveDark = effectiveDark,
+                                primaryAccent = primaryAccent,
+                                secondaryAccent = secondaryAccent,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                onDayClick = { dayEval -> if (!isReadOnly) selectedDayForEdit = dayEval }
+                            )
+                        }
+                    }
+
+                    PermanenceSubTab.LIST -> {
+                        items(
+                            items = summary.dayEvaluations,
+                            key = { "day_${summary.yearMonth}_${it.dayOfMonth}" }
+                        ) { dayEval ->
+                            PermanenceDailyRowCard(
+                                dayEval = dayEval,
+                                currentLang = currentLang,
+                                effectiveDark = effectiveDark,
+                                primaryAccent = primaryAccent,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                isReadOnly = isReadOnly,
+                                onClick = { if (!isReadOnly) selectedDayForEdit = dayEval },
+                                onToggleLock = { if (!isReadOnly) viewModel.togglePermanenceLock(dayEval.dayOfMonth) }
+                            )
+                        }
+                    }
+
+                    PermanenceSubTab.ROSTER -> {
+                        items(
+                            items = summary.rosterStats,
+                            key = { "roster_${it.personnel.id}" }
+                        ) { stat ->
+                            PermanenceRosterFairnessCard(
+                                stat = stat,
+                                currentLang = currentLang,
+                                effectiveDark = effectiveDark,
+                                primaryAccent = primaryAccent,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                animationsEnabled = animationsEnabled
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Regenerate confirmation when locked days exist
+    if (showRegenChoiceDialog) {
+        PermanenceRegenChoiceDialog(
+            currentLang = currentLang,
+            effectiveDark = effectiveDark,
+            primaryAccent = primaryAccent,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            onKeepLocked = {
+                showRegenChoiceDialog = false
+                viewModel.regeneratePermanenceMonth(preserveLocked = true) { ok ->
+                    if (ok) {
+                        Toast.makeText(context, AppStrings.get("permanence_generated_toast", currentLang), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onFreshAll = {
+                showRegenChoiceDialog = false
+                viewModel.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+                    if (ok) {
+                        Toast.makeText(context, AppStrings.get("permanence_generated_toast", currentLang), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onDismiss = { showRegenChoiceDialog = false }
+        )
+    }
+
+    // Day / Weekend Reassignment & Lock Dialog
+    selectedDayForEdit?.let { dayEval ->
+        val freshDayEval = summary.dayEvaluations.firstOrNull { it.dayOfMonth == dayEval.dayOfMonth } ?: dayEval
+        PermanenceDayEditDialog(
+            dayEval = freshDayEval,
+            summary = summary,
+            allPersonnel = allPersonnel,
+            allLeaves = allLeaves,
+            currentLang = currentLang,
+            effectiveDark = effectiveDark,
+            primaryAccent = primaryAccent,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            onAssignPersonnel = { newId ->
+                viewModel.assignPermanenceDayOrWeekend(freshDayEval.dayOfMonth, newId, lockAfterAssign = true)
+                selectedDayForEdit = null
+            },
+            onToggleLock = {
+                viewModel.togglePermanenceLock(freshDayEval.dayOfMonth)
+            },
+            onDismiss = { selectedDayForEdit = null }
+        )
+    }
+
+    // Swap Two Weekdays Dialog (strictly weekdays Sun-Wed ONLY, never weekends)
+    if (showSwapDialog) {
+        PermanenceSwapWeekdaysDialog(
+            summary = summary,
+            currentLang = currentLang,
+            effectiveDark = effectiveDark,
+            primaryAccent = primaryAccent,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            onConfirmSwap = { dayA, dayB ->
+                viewModel.swapPermanenceWeekdays(dayA, dayB) { ok, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    if (ok) showSwapDialog = false
+                }
+            },
+            onDismiss = { showSwapDialog = false }
+        )
+    }
+}
+
+private fun buildWeekRows(days: List<PermanenceDayEvaluation>): List<PermanenceWeekRow> {
+    if (days.isEmpty()) return emptyList()
+    val rows = mutableListOf<PermanenceWeekRow>()
+    var weekIdx = 1
+    var curWeekdays = mutableMapOf<Int, PermanenceDayEvaluation>()
+    var curWeekends = mutableListOf<PermanenceDayEvaluation>()
+
+    days.forEach { d ->
+        // Start a new week row when Sunday arrives and the current row already has entries
+        if (d.dayOfWeek == Calendar.SUNDAY && (curWeekdays.isNotEmpty() || curWeekends.isNotEmpty())) {
+            rows += PermanenceWeekRow(weekIdx++, curWeekdays.toMap(), curWeekends.toList())
+            curWeekdays = mutableMapOf()
+            curWeekends = mutableListOf()
+        }
+        if (d.isWeekendDay) {
+            curWeekends += d
+        } else {
+            curWeekdays[d.dayOfWeek] = d
+        }
+    }
+
+    if (curWeekdays.isNotEmpty() || curWeekends.isNotEmpty()) {
+        rows += PermanenceWeekRow(weekIdx, curWeekdays.toMap(), curWeekends.toList())
+    }
+    return rows
+}
+
+@Composable
+private fun PermanenceHeaderCard(
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    monthTitle: String,
+    onBack: () -> Unit,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onJumpCurrentMonth: () -> Unit
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = shape,
+                elevation = 5.dp,
+                isDark = effectiveDark,
+                cornerRadius = 24.dp
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("permanence_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = AppStrings.get("back", currentLang),
+                        tint = textPrimary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .liquidGlassPanel(
+                            shape = RoundedCornerShape(14.dp),
+                            cornerRadius = 14.dp,
+                            isDark = effectiveDark,
+                            accent = primaryAccent,
+                            secondaryAccent = secondaryAccent,
+                            isSelected = true,
+                            softTintWhenSelected = true
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = primaryAccent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = AppStrings.get("permanence_title", currentLang),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("permanence_screen_title")
+                    )
+                    Text(
+                        text = AppStrings.get("permanence_subtitle", currentLang),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Month Navigation Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (effectiveDark) Color(0x6613202B) else primaryAccent.copy(alpha = 0.08f)
+                    )
+                    .border(
+                        1.dp,
+                        primaryAccent.copy(alpha = if (effectiveDark) 0.25f else 0.20f),
+                        RoundedCornerShape(16.dp)
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(
+                    onClick = onPrevMonth,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("permanence_prev_month_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = AppStrings.get("permanence_prev_month", currentLang),
+                        tint = primaryAccent
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onJumpCurrentMonth)
+                        .testTag("permanence_month_label"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            tint = primaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = monthTitle.replaceFirstChar { it.uppercase() },
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onNextMonth,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("permanence_next_month_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = AppStrings.get("permanence_next_month", currentLang),
+                        tint = primaryAccent
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceActionBar(
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    isReadOnly: Boolean = false,
+    canSwap: Boolean,
+    onSmartGenerate: () -> Unit,
+    onOpenSwap: () -> Unit,
+    onExportPdf: () -> Unit
+) {
+    val onPrimaryInk = if (effectiveDark) Color(0xFF06121A) else Color.White
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isReadOnly) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.38f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("permanence_readonly_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = EmeraldSuccess,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = AppStrings.get("role_readonly_notice", currentLang),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = EmeraldSuccess,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            Button(
+                onClick = onSmartGenerate,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = primaryAccent,
+                    contentColor = onPrimaryInk
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1.25f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("permanence_smart_generate_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = AppStrings.get("permanence_smart_distribute", currentLang),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                onClick = onOpenSwap,
+                enabled = canSwap,
+                shape = RoundedCornerShape(14.dp),
+                color = if (effectiveDark) Color(0xAA162432) else Color(0xE8FFFFFF),
+                border = BorderStroke(
+                    1.dp,
+                    if (canSwap) primaryAccent.copy(alpha = 0.45f) else textPrimary.copy(alpha = 0.14f)
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("permanence_swap_open_btn")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SwapHoriz,
+                        contentDescription = null,
+                        tint = if (canSwap) primaryAccent else textPrimary.copy(alpha = 0.35f),
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = AppStrings.get("permanence_swap_btn", currentLang),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (canSwap) textPrimary else textPrimary.copy(alpha = 0.35f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Surface(
+            onClick = onExportPdf,
+            shape = RoundedCornerShape(14.dp),
+            color = if (effectiveDark) Color(0xAA162432) else Color(0xE8FFFFFF),
+            border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("permanence_export_pdf_btn")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.PictureAsPdf,
+                    contentDescription = AppStrings.get("permanence_export_pdf", currentLang),
+                    tint = RedDanger,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceConflictBanner(
+    conflictCount: Int,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    textPrimary: Color,
+    isReadOnly: Boolean = false,
+    onFix: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = RedDanger.copy(alpha = if (effectiveDark) 0.18f else 0.10f),
+        border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("permanence_conflict_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = RedDanger,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "${AppStrings.get("permanence_conflict_banner", currentLang)} ($conflictCount)",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            if (!isReadOnly) {
+                Surface(
+                    onClick = onFix,
+                    shape = RoundedCornerShape(12.dp),
+                    color = RedDanger,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = AppStrings.get("permanence_conflict_fix", currentLang),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceKpiStrip(
+    summary: PermanenceMonthSummary,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color
+) {
+    val restDisplay = summary.minRestGapAcrossRoster?.let {
+        "$it ${AppStrings.get("permanence_days_unit", currentLang)}"
+    } ?: "-"
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        PermanenceKpiCard(
+            title = AppStrings.get("permanence_kpi_eligible", currentLang),
+            value = "${summary.availableThisMonthCount}/${summary.eligiblePersonnelCount}",
+            subtitle = if (summary.onLeaveCount > 0) {
+                "${summary.onLeaveCount} ${AppStrings.get("permanence_on_leave_short", currentLang)}"
+            } else {
+                "${summary.totalAssignedDays}/${summary.daysInMonth} ${AppStrings.get("permanence_days_unit", currentLang)}"
+            },
+            accent = primaryAccent,
+            icon = Icons.Default.Group,
+            effectiveDark = effectiveDark,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            modifier = Modifier.weight(1f)
+        )
+
+        PermanenceKpiCard(
+            title = AppStrings.get("permanence_kpi_fairness", currentLang),
+            value = "${summary.fairnessPercentage}%",
+            subtitle = "Δ ${summary.fairnessSpreadDays} ${AppStrings.get("permanence_days_unit", currentLang)}",
+            accent = EmeraldSuccess,
+            icon = Icons.Default.Balance,
+            effectiveDark = effectiveDark,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            modifier = Modifier.weight(1f)
+        )
+
+        PermanenceKpiCard(
+            title = AppStrings.get("permanence_kpi_min_rest", currentLang),
+            value = restDisplay,
+            subtitle = "${summary.totalWeekendBlocks} ${AppStrings.get("permanence_weekends_unit", currentLang)}",
+            accent = AmberWarning,
+            icon = Icons.Default.Schedule,
+            effectiveDark = effectiveDark,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun PermanenceKpiCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    accent: Color,
+    icon: ImageVector,
+    effectiveDark: Boolean,
+    textPrimary: Color,
+    textSecondary: Color,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier.liquidGlass(
+            shape = shape,
+            elevation = 3.dp,
+            isDark = effectiveDark,
+            cornerRadius = 18.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = title,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = value,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = textPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = subtitle,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermanenceViewModeTabs(
+    activeTab: PermanenceSubTab,
+    onSelectTab: (PermanenceSubTab) -> Unit,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color
+) {
+    val tabs = listOf(
+        Triple(PermanenceSubTab.CALENDAR, Icons.Default.CalendarMonth, "permanence_view_calendar"),
+        Triple(PermanenceSubTab.LIST, Icons.AutoMirrored.Filled.ViewList, "permanence_view_list"),
+        Triple(PermanenceSubTab.ROSTER, Icons.Default.Balance, "permanence_view_roster")
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = RoundedCornerShape(18.dp),
+                elevation = 2.dp,
+                isDark = effectiveDark,
+                cornerRadius = 18.dp
+            )
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        tabs.forEach { (tab, icon, labelKey) ->
+            val selected = activeTab == tab
+            Surface(
+                onClick = { onSelectTab(tab) },
+                shape = RoundedCornerShape(13.dp),
+                color = if (selected) {
+                    primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
+                } else Color.Transparent,
+                border = if (selected) {
+                    BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f))
+                } else null,
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("permanence_tab_${tab.name.lowercase()}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (selected) primaryAccent else textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = AppStrings.get(labelKey, currentLang),
+                        fontSize = 11.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) textPrimary else textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceWeekBlockCard(
+    week: PermanenceWeekRow,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    onDayClick: (PermanenceDayEvaluation) -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    val weekdayColumns = listOf(
+        Calendar.SUNDAY,
+        Calendar.MONDAY,
+        Calendar.TUESDAY,
+        Calendar.WEDNESDAY
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = shape,
+                elevation = 3.dp,
+                isDark = effectiveDark,
+                cornerRadius = 22.dp
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Weekdays Grid Row: Sun | Mon | Tue | Wed
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                weekdayColumns.forEach { dow ->
+                    val cell = week.weekdaysByDow[dow]
+                    if (cell != null) {
+                        PermanenceWeekdayMiniCell(
+                            dayEval = cell,
+                            currentLang = currentLang,
+                            effectiveDark = effectiveDark,
+                            primaryAccent = primaryAccent,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onClick = { onDayClick(cell) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(86.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (effectiveDark) Color(0x221E293B) else Color(0x18CBD5E1)
+                                )
+                        )
+                    }
+                }
+            }
+
+            // Unified Weekend Span Card (Thursday + Friday + Saturday — SAME person!)
+            if (week.weekendDays.isNotEmpty()) {
+                val rep = week.weekendDays.first()
+                val person = rep.assignedPersonnel
+                val anyConflict = week.weekendDays.any { it.hasLeaveConflict }
+                val anyLocked = week.weekendDays.any { it.assignment?.isLocked == true }
+                val weekendAccent = if (anyConflict) RedDanger else AmberWarning
+                val dayNumbersLabel = week.weekendDays.joinToString(" • ") {
+                    "${shortWeekdayLabel(it.dayOfWeek, currentLang)} ${it.dayOfMonth}"
+                }
+
+                Surface(
+                    onClick = { onDayClick(rep) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = weekendAccent.copy(alpha = if (effectiveDark) 0.15f else 0.09f),
+                    border = BorderStroke(
+                        1.2.dp,
+                        weekendAccent.copy(alpha = if (anyConflict) 0.7f else 0.42f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 64.dp)
+                        .testTag("permanence_weekend_card_${rep.dayOfMonth}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(weekendAccent.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (anyConflict) Icons.Default.Warning else Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = weekendAccent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = AppStrings.get("permanence_weekend_badge", currentLang),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = weekendAccent
+                                )
+                                Text(
+                                    text = "($dayNumbersLabel)",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Text(
+                                text = person?.getLocalizedName(currentLang)
+                                    ?: AppStrings.get("permanence_unassigned", currentLang),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (person != null) textPrimary else RedDanger,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (person != null) {
+                                Text(
+                                    text = formatRank(person.rank, currentLang),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = secondaryAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (anyLocked) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = AppStrings.get("permanence_locked_label", currentLang),
+                                    tint = weekendAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            rep.restGapFromPreviousShiftDays?.let { gap ->
+                                Text(
+                                    text = "${AppStrings.get("permanence_rest_gap_label", currentLang)} $gap${AppStrings.get("permanence_days_unit", currentLang)}",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (gap <= 1) RedDanger else EmeraldSuccess
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceWeekdayMiniCell(
+    dayEval: PermanenceDayEvaluation,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val person = dayEval.assignedPersonnel
+    val hasConflict = dayEval.hasLeaveConflict
+    val isLocked = dayEval.assignment?.isLocked == true
+    val borderColor = when {
+        hasConflict -> RedDanger.copy(alpha = 0.7f)
+        isLocked -> primaryAccent.copy(alpha = 0.6f)
+        else -> if (effectiveDark) Color(0xFF283B4D) else Color(0xFFD5E4E3)
+    }
+    val cellBg = when {
+        hasConflict -> RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.08f)
+        else -> if (effectiveDark) Color(0x8813202B) else Color(0xDDF8FCFC)
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = cellBg,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .defaultMinSize(minHeight = 86.dp)
+            .testTag("permanence_day_cell_${dayEval.dayOfMonth}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = shortWeekdayLabel(dayEval.dayOfWeek, currentLang),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primaryAccent,
+                    maxLines = 1
+                )
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${dayEval.dayOfMonth}",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = primaryAccent
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = person?.getLocalizedName(currentLang) ?: "-",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (hasConflict) RedDanger else textPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 13.sp
+            )
+
+            Spacer(modifier = Modifier.height(3.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (isLocked) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = primaryAccent,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+                if (hasConflict) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = RedDanger,
+                        modifier = Modifier.size(11.dp)
+                    )
+                } else {
+                    Text(
+                        text = person?.let { compactRankBadge(it.rank, currentLang) } ?: "",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceDailyRowCard(
+    dayEval: PermanenceDayEvaluation,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    isReadOnly: Boolean = false,
+    onClick: () -> Unit,
+    onToggleLock: () -> Unit
+) {
+    val person = dayEval.assignedPersonnel
+    val isLocked = dayEval.assignment?.isLocked == true
+    val accent = when {
+        dayEval.hasLeaveConflict -> RedDanger
+        dayEval.isWeekendDay -> AmberWarning
+        else -> primaryAccent
+    }
+    val dayFmt = remember(currentLang) {
+        val locale = when (currentLang) {
+            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+        }
+        SimpleDateFormat("EEEE dd MMM", locale)
+    }
+
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = shape,
+                elevation = 2.dp,
+                isDark = effectiveDark,
+                cornerRadius = 18.dp
+            )
+            .then(if (!isReadOnly) Modifier.clickable(onClick = onClick) else Modifier)
+            .testTag("permanence_list_row_${dayEval.dayOfMonth}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${dayEval.dayOfMonth}",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = dayFmt.format(Date(dayEval.dateMillis)),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textSecondary
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = accent.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = if (dayEval.isWeekendDay) {
+                                AppStrings.get("permanence_weekend_badge", currentLang)
+                            } else {
+                                AppStrings.get("permanence_weekday_badge", currentLang)
+                            },
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = person?.getLocalizedName(currentLang)
+                        ?: AppStrings.get("permanence_unassigned", currentLang),
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (dayEval.hasLeaveConflict || person == null) RedDanger else textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (person != null) {
+                        Text(
+                            text = formatRank(person.rank, currentLang),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = textSecondary
+                        )
+                    }
+                    dayEval.restGapFromPreviousShiftDays?.let { gap ->
+                        Text(
+                            text = "• ${AppStrings.get("permanence_rest_gap_label", currentLang)}: $gap ${AppStrings.get("permanence_days_unit", currentLang)}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (gap <= 1) RedDanger else EmeraldSuccess
+                        )
+                    }
+                    if (dayEval.hasLeaveConflict) {
+                        Text(
+                            text = "• ${AppStrings.get("permanence_conflict_day_badge", currentLang)}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = RedDanger
+                        )
+                    }
+                }
+            }
+
+            if (!isReadOnly && dayEval.assignment != null) {
+                IconButton(
+                    onClick = onToggleLock,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                        contentDescription = AppStrings.get(
+                            if (isLocked) "permanence_unlock_toggle" else "permanence_lock_toggle",
+                            currentLang
+                        ),
+                        tint = if (isLocked) accent else textSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceRosterFairnessCard(
+    stat: PermanenceRosterMemberStat,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    animationsEnabled: Boolean
+) {
+    val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val statusColor = when (stat.availability) {
+        PermanenceRosterAvailability.AVAILABLE_ALL_MONTH -> EmeraldSuccess
+        PermanenceRosterAvailability.PARTIAL_LEAVE -> AmberWarning
+        PermanenceRosterAvailability.ON_LEAVE_FULL_MONTH -> RedDanger
+    }
+    val statusText = when (stat.availability) {
+        PermanenceRosterAvailability.AVAILABLE_ALL_MONTH ->
+            AppStrings.get("permanence_present_badge", currentLang)
+        PermanenceRosterAvailability.PARTIAL_LEAVE -> {
+            val ret = stat.activeLeaveReturnMillis?.let { dateFmt.format(Date(it)) } ?: ""
+            if (ret.isNotBlank()) {
+                "${AppStrings.get("permanence_leave_until", currentLang)} $ret • ${AppStrings.get("permanence_partial_leave_badge", currentLang)}"
+            } else {
+                AppStrings.get("permanence_partial_leave_badge", currentLang)
+            }
+        }
+        PermanenceRosterAvailability.ON_LEAVE_FULL_MONTH ->
+            AppStrings.get("permanence_full_leave_badge", currentLang)
+    }
+
+    val target = stat.fairTargetDays.coerceAtLeast(1.0)
+    val rawProgress = (stat.totalDaysCount / target).toFloat().coerceIn(0f, 1.25f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress.coerceIn(0f, 1f),
+        animationSpec = tween(if (animationsEnabled) 450 else 0),
+        label = "permanenceFairnessBar"
+    )
+
+    val rankColor = when (stat.rankCategory) {
+        PermanenceRankCategory.MASTER_CORPORAL -> PurpleAccent
+        PermanenceRankCategory.CORPORAL -> RoyalBlueAccent
+        PermanenceRankCategory.SOLDIER -> primaryAccent
+    }
+
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = shape,
+                elevation = 3.dp,
+                isDark = effectiveDark,
+                cornerRadius = 20.dp
+            )
+            .testTag("permanence_roster_card_${stat.personnel.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stat.personnel.getLocalizedName(currentLang),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = formatRank(stat.personnel.rank, currentLang),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = rankColor
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f)
+                ) {
+                    Text(
+                        text = "${stat.totalDaysCount} ${AppStrings.get("permanence_days_unit", currentLang)}",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = primaryAccent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            // Availability status pill (explicitly proving programmed leave personnel are retained!)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = statusColor.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.35f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (stat.availability == PermanenceRosterAvailability.AVAILABLE_ALL_MONTH) {
+                            Icons.Default.CheckCircle
+                        } else Icons.Default.Schedule,
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = statusText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor
+                    )
+                }
+            }
+
+            // Fairness Progress Bar + Breakdown
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                color = if (abs(stat.totalDaysCount - stat.fairTargetDays) <= 1.1) EmeraldSuccess else AmberWarning,
+                trackColor = textSecondary.copy(alpha = 0.16f),
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(CircleShape)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${AppStrings.get("permanence_weekday_badge", currentLang)}: ${stat.weekdayCount} • ${AppStrings.get("permanence_weekends_unit", currentLang)}: ${stat.weekendBlocksCount}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = textSecondary
+                )
+                val targetFormatted = String.format(Locale.US, "%.1f", stat.fairTargetDays)
+                val restTxt = stat.minRestGapDays?.let {
+                    " • ${AppStrings.get("permanence_rest_gap_label", currentLang)}: $it${AppStrings.get("permanence_days_unit", currentLang)}"
+                } ?: ""
+                Text(
+                    text = "${AppStrings.get("permanence_fair_target_label", currentLang)} $targetFormatted$restTxt",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primaryAccent
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceEmptyCard(
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = RoundedCornerShape(24.dp),
+                elevation = 3.dp,
+                isDark = effectiveDark,
+                cornerRadius = 24.dp
+            )
+            .testTag("permanence_empty_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(primaryAccent.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = null,
+                    tint = primaryAccent,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Text(
+                text = AppStrings.get("permanence_empty_title", currentLang),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = AppStrings.get("permanence_empty_desc", currentLang),
+                fontSize = 13.sp,
+                color = textSecondary,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermanenceRegenChoiceDialog(
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    isNoScreenshotEnabled: Boolean,
+    onKeepLocked: () -> Unit,
+    onFreshAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
+        SyncDialogLiquidGlassWindow()
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp)
+                    .widthIn(max = 420.dp)
+                    .liquidGlassDialogShell(isDark = effectiveDark, cornerRadius = 24.dp)
+                    .padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = AppStrings.get("permanence_smart_distribute", currentLang),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textPrimary
+                    )
+                    Text(
+                        text = AppStrings.get("permanence_subtitle", currentLang),
+                        fontSize = 12.sp,
+                        color = textSecondary
+                    )
+                    Button(
+                        onClick = onKeepLocked,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(AppStrings.get("permanence_regen_keep_locks", currentLang), fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onFreshAll,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(
+                            text = AppStrings.get("permanence_regen_fresh", currentLang),
+                            color = textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(AppStrings.get("cancel", currentLang), color = textSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceDayEditDialog(
+    dayEval: PermanenceDayEvaluation,
+    summary: PermanenceMonthSummary,
+    allPersonnel: List<Personnel>,
+    allLeaves: List<com.example.data.LeaveRecord>,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    isNoScreenshotEnabled: Boolean,
+    onAssignPersonnel: (Long) -> Unit,
+    onToggleLock: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val dateFmt = remember(currentLang) {
+        val locale = when (currentLang) {
+            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+        }
+        SimpleDateFormat("EEEE dd MMMM yyyy", locale)
+    }
+    val isLocked = dayEval.assignment?.isLocked == true
+
+    // Determine target date millis to check leave & close-shift proximity
+    val groupDayEvals = remember(dayEval, summary.dayEvaluations) {
+        if (dayEval.isWeekendDay && dayEval.weekendGroupId.isNotBlank()) {
+            summary.dayEvaluations.filter { it.weekendGroupId == dayEval.weekendGroupId }
+        } else listOf(dayEval)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
+        SyncDialogLiquidGlassWindow()
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp)
+                    .widthIn(max = 460.dp)
+                    .liquidGlassDialogShell(isDark = effectiveDark, cornerRadius = 26.dp)
+                    .padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = AppStrings.get("permanence_day_sheet_title", currentLang),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary
+                            )
+                            Text(
+                                text = dateFmt.format(Date(dayEval.dateMillis)),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = primaryAccent
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = AppStrings.get("close", currentLang),
+                                tint = textSecondary
+                            )
+                        }
+                    }
+
+                    if (dayEval.isWeekendDay) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = AmberWarning.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                            border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = AppStrings.get("permanence_weekend_unit_note", currentLang),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textPrimary,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    if (dayEval.assignment != null) {
+                        OutlinedButton(
+                            onClick = onToggleLock,
+                            shape = RoundedCornerShape(13.dp),
+                            border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = AppStrings.get(
+                                    if (isLocked) "permanence_unlock_toggle" else "permanence_lock_toggle",
+                                    currentLang
+                                ),
+                                color = textPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = AppStrings.get("permanence_pick_replacement", currentLang),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 310.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        summary.rosterStats.forEach { stat ->
+                            val pid = stat.personnel.id
+                            val personObj = allPersonnel.firstOrNull { it.id == pid } ?: stat.personnel
+                            val onLeaveDuringUnit = groupDayEvals.any { d ->
+                                PermanenceScheduler.isOnLeaveOnDay(personObj, d.dateMillis, allLeaves)
+                            }
+                            val closeToAnotherShift = summary.dayEvaluations.any { other ->
+                                other.assignedPersonnel?.id == pid &&
+                                    groupDayEvals.none { it.dayOfMonth == other.dayOfMonth } &&
+                                    groupDayEvals.minOf { abs(it.dayOfMonth - other.dayOfMonth) } <= 2
+                            }
+                            val isSelectedNow = dayEval.assignedPersonnel?.id == pid
+
+                            Surface(
+                                onClick = { if (!onLeaveDuringUnit) onAssignPersonnel(pid) },
+                                enabled = !onLeaveDuringUnit,
+                                shape = RoundedCornerShape(14.dp),
+                                color = when {
+                                    isSelectedNow -> primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.13f)
+                                    onLeaveDuringUnit -> RedDanger.copy(alpha = 0.08f)
+                                    else -> if (effectiveDark) Color(0x8813202B) else Color(0xFFF8FAFC)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        isSelectedNow -> primaryAccent
+                                        onLeaveDuringUnit -> RedDanger.copy(alpha = 0.35f)
+                                        closeToAnotherShift -> AmberWarning.copy(alpha = 0.55f)
+                                        else -> textSecondary.copy(alpha = 0.22f)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stat.personnel.getLocalizedName(currentLang),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (onLeaveDuringUnit) textSecondary else textPrimary
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = formatRank(stat.personnel.rank, currentLang),
+                                                fontSize = 11.sp,
+                                                color = primaryAccent
+                                            )
+                                            if (onLeaveDuringUnit) {
+                                                Text(
+                                                    text = "• ${AppStrings.get("permanence_on_leave_short", currentLang)}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = RedDanger
+                                                )
+                                            } else if (closeToAnotherShift) {
+                                                Text(
+                                                    text = "• ${AppStrings.get("permanence_close_proximity_warn", currentLang)}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = AmberWarning
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Text(
+                                        text = "${stat.totalDaysCount} ${AppStrings.get("permanence_days_unit", currentLang)}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isSelectedNow) primaryAccent else textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermanenceSwapWeekdaysDialog(
+    summary: PermanenceMonthSummary,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    isNoScreenshotEnabled: Boolean,
+    onConfirmSwap: (Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    // Strictly regular weekdays (Sun-Wed) ONLY — NEVER weekends!
+    val swappableDays = remember(summary.dayEvaluations) {
+        summary.dayEvaluations.filter { !it.isWeekendDay && it.assignedPersonnel != null }
+    }
+    var dayA by remember(swappableDays) { mutableIntStateOf(swappableDays.firstOrNull()?.dayOfMonth ?: -1) }
+    var dayB by remember(swappableDays) {
+        val firstPid = swappableDays.firstOrNull()?.assignedPersonnel?.id
+        mutableIntStateOf(
+            swappableDays.firstOrNull { it.assignedPersonnel?.id != firstPid }?.dayOfMonth
+                ?: swappableDays.getOrNull(1)?.dayOfMonth
+                ?: -1
+        )
+    }
+    var pickingForSlot by remember { mutableIntStateOf(0) } // 0 = Slot A, 1 = Slot B
+
+    val dayFmt = remember(currentLang) {
+        val locale = when (currentLang) {
+            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+        }
+        SimpleDateFormat("EEE dd", locale)
+    }
+
+    val evalA = swappableDays.firstOrNull { it.dayOfMonth == dayA }
+    val evalB = swappableDays.firstOrNull { it.dayOfMonth == dayB }
+    val canConfirm = evalA != null && evalB != null &&
+        dayA != dayB &&
+        evalA.assignedPersonnel?.id != evalB.assignedPersonnel?.id
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
+        SyncDialogLiquidGlassWindow()
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp)
+                    .widthIn(max = 460.dp)
+                    .liquidGlassDialogShell(isDark = effectiveDark, cornerRadius = 26.dp)
+                    .padding(18.dp)
+                    .testTag("permanence_swap_dialog")
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = AppStrings.get("permanence_swap_dialog_title", currentLang),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = AppStrings.get("close", currentLang),
+                                tint = textSecondary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = AppStrings.get("permanence_swap_dialog_desc", currentLang),
+                        fontSize = 12.sp,
+                        color = textSecondary
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SwapSlotChip(
+                            title = AppStrings.get("permanence_swap_day_a", currentLang),
+                            dayLabel = evalA?.let { "${dayFmt.format(Date(it.dateMillis))} • ${it.assignedPersonnel?.getLocalizedName(currentLang)}" } ?: "-",
+                            isActiveSlot = pickingForSlot == 0,
+                            effectiveDark = effectiveDark,
+                            primaryAccent = primaryAccent,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onClick = { pickingForSlot = 0 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SwapSlotChip(
+                            title = AppStrings.get("permanence_swap_day_b", currentLang),
+                            dayLabel = evalB?.let { "${dayFmt.format(Date(it.dateMillis))} • ${it.assignedPersonnel?.getLocalizedName(currentLang)}" } ?: "-",
+                            isActiveSlot = pickingForSlot == 1,
+                            effectiveDark = effectiveDark,
+                            primaryAccent = AmberWarning,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onClick = { pickingForSlot = 1 },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        swappableDays.forEach { d ->
+                            val isA = d.dayOfMonth == dayA
+                            val isB = d.dayOfMonth == dayB
+                            val chipAccent = when {
+                                isA -> primaryAccent
+                                isB -> AmberWarning
+                                else -> textSecondary
+                            }
+                            Surface(
+                                onClick = {
+                                    if (pickingForSlot == 0) dayA = d.dayOfMonth else dayB = d.dayOfMonth
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isA || isB) {
+                                    chipAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f)
+                                } else {
+                                    if (effectiveDark) Color(0x8813202B) else Color(0xFFF8FAFC)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isA || isB) chipAccent else textSecondary.copy(alpha = 0.2f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = dayFmt.format(Date(d.dateMillis)),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isA || isB) chipAccent else textSecondary
+                                    )
+                                    Text(
+                                        text = d.assignedPersonnel?.getLocalizedName(currentLang) ?: "-",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { onConfirmSwap(dayA, dayB) },
+                        enabled = canConfirm,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("permanence_swap_confirm_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = AppStrings.get("permanence_swap_confirm", currentLang),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwapSlotChip(
+    title: String,
+    dayLabel: String,
+    isActiveSlot: Boolean,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (isActiveSlot) {
+            primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f)
+        } else {
+            if (effectiveDark) Color(0x8813202B) else Color(0xFFF1F5F9)
+        },
+        border = BorderStroke(
+            1.2.dp,
+            if (isActiveSlot) primaryAccent else textSecondary.copy(alpha = 0.25f)
+        ),
+        modifier = modifier.defaultMinSize(minHeight = 64.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = primaryAccent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = dayLabel,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun shortWeekdayLabel(dayOfWeek: Int, lang: AppLanguage): String {
+    return when (lang) {
+        AppLanguage.ARABIC -> when (dayOfWeek) {
+            Calendar.SUNDAY -> "أحد"
+            Calendar.MONDAY -> "إثنين"
+            Calendar.TUESDAY -> "ثلاثاء"
+            Calendar.WEDNESDAY -> "أربعاء"
+            Calendar.THURSDAY -> "خميس"
+            Calendar.FRIDAY -> "جمعة"
+            Calendar.SATURDAY -> "سبت"
+            else -> ""
+        }
+        AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> when (dayOfWeek) {
+            Calendar.SUNDAY -> "Dim"
+            Calendar.MONDAY -> "Lun"
+            Calendar.TUESDAY -> "Mar"
+            Calendar.WEDNESDAY -> "Mer"
+            Calendar.THURSDAY -> "Jeu"
+            Calendar.FRIDAY -> "Ven"
+            Calendar.SATURDAY -> "Sam"
+            else -> ""
+        }
+        AppLanguage.ENGLISH -> when (dayOfWeek) {
+            Calendar.SUNDAY -> "Sun"
+            Calendar.MONDAY -> "Mon"
+            Calendar.TUESDAY -> "Tue"
+            Calendar.WEDNESDAY -> "Wed"
+            Calendar.THURSDAY -> "Thu"
+            Calendar.FRIDAY -> "Fri"
+            Calendar.SATURDAY -> "Sat"
+            else -> ""
+        }
+    }
+}
+
+private fun compactRankBadge(rawRank: String, lang: AppLanguage): String {
+    return when (PermanenceScheduler.classifyEligibleRank(rawRank)) {
+        PermanenceRankCategory.MASTER_CORPORAL -> when (lang) {
+            AppLanguage.ARABIC -> "ع.أول"
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> "C/C"
+            AppLanguage.ENGLISH -> "MCpl"
+        }
+        PermanenceRankCategory.CORPORAL -> when (lang) {
+            AppLanguage.ARABIC -> "عريف"
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> "Cap."
+            AppLanguage.ENGLISH -> "Cpl"
+        }
+        PermanenceRankCategory.SOLDIER -> when (lang) {
+            AppLanguage.ARABIC -> "جندي"
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> "Sol."
+            AppLanguage.ENGLISH -> "Sld"
+        }
+        null -> ""
+    }
+}

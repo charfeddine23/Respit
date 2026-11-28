@@ -30,13 +30,14 @@ data class RestorableSettings(
 data class ParsedFullBackup(
     val personnelList: List<Personnel>,
     val leaveRecords: List<LeaveRecord>,
-    val settings: RestorableSettings?
+    val settings: RestorableSettings?,
+    val permanenceAssignments: List<PermanenceAssignment> = emptyList()
 )
 
 object FullBackupCodec {
 
     private const val BACKUP_FORMAT_VERSION = 2
-    private const val DB_SCHEMA_VERSION = 9
+    private const val DB_SCHEMA_VERSION = 10
 
     fun exportFullBackupJson(
         personnelList: List<Personnel>,
@@ -56,7 +57,8 @@ object FullBackupCodec {
         pinnedNotificationIds: Set<String>,
         dismissedNotificationIds: Set<String>,
         recentSearches: List<String>,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        permanenceAssignments: List<PermanenceAssignment> = emptyList()
     ): String {
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val dateTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
@@ -205,6 +207,25 @@ object FullBackupCodec {
         }
         root.put("leaveRecords", leavesArray)
 
+        // 6. Permanence du bureau Monthly Assignments
+        val permArray = JSONArray()
+        permanenceAssignments.forEach { pa ->
+            permArray.put(
+                JSONObject().apply {
+                    put("yearMonth", pa.yearMonth)
+                    put("dayOfMonth", pa.dayOfMonth)
+                    put("dateMillis", pa.dateMillis)
+                    put("dayOfWeek", pa.dayOfWeek)
+                    put("isWeekendDay", pa.isWeekendDay)
+                    put("weekendGroupId", pa.weekendGroupId)
+                    put("personnelId", pa.personnelId)
+                    put("isLocked", pa.isLocked)
+                    put("updatedAtMillis", pa.updatedAtMillis)
+                }
+            )
+        }
+        root.put("permanenceAssignments", permArray)
+
         return root.toString(2)
     }
 
@@ -218,6 +239,7 @@ object FullBackupCodec {
 
         var personnelArray = JSONArray()
         var leavesArray = JSONArray()
+        var permanenceArray = JSONArray()
         var settings: RestorableSettings? = null
 
         if (trimmed.startsWith("{")) {
@@ -229,6 +251,9 @@ object FullBackupCodec {
             leavesArray = rootObj.optJSONArray("leaveRecords")
                 ?: rootObj.optJSONArray("leave_records")
                 ?: rootObj.optJSONArray("leaves")
+                ?: JSONArray()
+            permanenceArray = rootObj.optJSONArray("permanenceAssignments")
+                ?: rootObj.optJSONArray("permanence_assignments")
                 ?: JSONArray()
             rootObj.optJSONObject("settings")?.let { sObj ->
                 settings = RestorableSettings(
@@ -384,10 +409,35 @@ object FullBackupCodec {
             )
         }
 
+        val importedPermanence = mutableListOf<PermanenceAssignment>()
+        for (i in 0 until permanenceArray.length()) {
+            val obj = permanenceArray.getJSONObject(i)
+            val ym = obj.optString("yearMonth", "")
+            val dom = obj.optInt("dayOfMonth", 0)
+            val pid = obj.optLong("personnelId", 0L)
+            if (ym.isNotBlank() && dom in 1..31 && pid > 0L) {
+                importedPermanence.add(
+                    PermanenceAssignment(
+                        id = 0L,
+                        yearMonth = ym,
+                        dayOfMonth = dom,
+                        dateMillis = obj.optLong("dateMillis", 0L),
+                        dayOfWeek = obj.optInt("dayOfWeek", 1),
+                        isWeekendDay = obj.optBoolean("isWeekendDay", false),
+                        weekendGroupId = obj.optString("weekendGroupId", ""),
+                        personnelId = pid,
+                        isLocked = obj.optBoolean("isLocked", false),
+                        updatedAtMillis = obj.optLong("updatedAtMillis", fallbackNowMillis)
+                    )
+                )
+            }
+        }
+
         return ParsedFullBackup(
             personnelList = importedPersonnel,
             leaveRecords = importedLeaves,
-            settings = settings
+            settings = settings,
+            permanenceAssignments = importedPermanence
         )
     }
 }

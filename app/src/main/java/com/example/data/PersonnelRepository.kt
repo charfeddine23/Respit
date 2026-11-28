@@ -1,10 +1,12 @@
 package com.example.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 class PersonnelRepository(
     private val personnelDao: PersonnelDao,
-    private val leaveRecordDao: LeaveRecordDao
+    private val leaveRecordDao: LeaveRecordDao,
+    private val permanenceDao: PermanenceDao? = null
 ) {
     // Flow streams for reactive UI
     val allPersonnel: Flow<List<Personnel>> = personnelDao.getAllPersonnel()
@@ -13,6 +15,8 @@ class PersonnelRepository(
     val allLeaves: Flow<List<LeaveRecord>> = leaveRecordDao.getAllLeaves()
     val personnelCount: Flow<Int> = personnelDao.getPersonnelCount()
     val leavesCount: Flow<Int> = leaveRecordDao.getLeavesCount()
+    val allPermanenceAssignments: Flow<List<PermanenceAssignment>> =
+        permanenceDao?.getAllAssignments() ?: flowOf(emptyList())
 
     // --- Personnel Operations ---
     suspend fun insert(personnel: Personnel): Long {
@@ -96,12 +100,34 @@ class PersonnelRepository(
         leaveRecordDao.update(leave)
     }
 
+    // --- Permanence du bureau Operations ---
+    suspend fun getPermanenceForMonthOnce(yearMonth: String): List<PermanenceAssignment> {
+        return permanenceDao?.getAssignmentsForMonthOnce(yearMonth) ?: emptyList()
+    }
+
+    suspend fun getAllPermanenceOnce(): List<PermanenceAssignment> {
+        return permanenceDao?.getAllAssignmentsOnce() ?: emptyList()
+    }
+
+    suspend fun replaceMonthPermanence(yearMonth: String, assignments: List<PermanenceAssignment>) {
+        permanenceDao?.replaceMonthAssignments(yearMonth, assignments)
+    }
+
+    suspend fun upsertPermanenceAll(assignments: List<PermanenceAssignment>) {
+        permanenceDao?.upsertAll(assignments)
+    }
+
+    suspend fun clearAllPermanence() {
+        permanenceDao?.clearAll()
+    }
+
     // --- Synchronous/Bulk Maintenance (Never deletes leave_records) ---
     suspend fun clearAndReset(
         samplePersonnel: List<Personnel>,
         sampleLeaves: List<LeaveRecord> = emptyList()
     ) {
         personnelDao.clearAll()
+        permanenceDao?.clearAll()
         personnelDao.insertAll(samplePersonnel)
         if (sampleLeaves.isNotEmpty()) {
             leaveRecordDao.insertAll(sampleLeaves)

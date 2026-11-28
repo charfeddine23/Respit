@@ -120,6 +120,7 @@ fun NotificationScreen(
     viewModel: PersonnelViewModel,
     onBack: () -> Unit,
     onSelectPersonnel: ((Long) -> Unit)? = null,
+    isReadOnly: Boolean = false,
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -284,7 +285,7 @@ fun NotificationScreen(
                             modifier = Modifier.testTag("notifications_refresh_button")
                         )
 
-                        if (notifications.isNotEmpty()) {
+                        if (!isReadOnly && notifications.isNotEmpty()) {
                             Spacer(modifier = Modifier.width(6.dp))
                             TactileCircleActionButton(
                                 icon = Icons.Default.ClearAll,
@@ -498,7 +499,7 @@ fun NotificationScreen(
                                             textAlign = TextAlign.Center
                                         )
 
-                                        if (dismissedIds.isNotEmpty()) {
+                                        if (!isReadOnly && dismissedIds.isNotEmpty()) {
                                             Spacer(modifier = Modifier.height(4.dp))
                                             com.example.ui.components.LiquidGlassActionButton(
                                                 text = "${AppStrings.get("restore_dismissed_btn", currentLang)} (${dismissedIds.size})",
@@ -540,18 +541,21 @@ fun NotificationScreen(
                                         isDark = effectiveDark,
                                         currentLang = currentLang,
                                         haptic = haptic,
+                                        isReadOnly = isReadOnly,
                                         onCardClick = { selectedNotificationForPopup = notification },
-                                        onTogglePin = { viewModel.togglePinNotification(notification.id) },
+                                        onTogglePin = { if (!isReadOnly) viewModel.togglePinNotification(notification.id) },
                                         onDismiss = {
-                                            viewModel.dismissNotification(notification.id)
-                                            Toast.makeText(
-                                                context,
-                                                AppStrings.get("dismiss_notification_toast", currentLang),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            if (!isReadOnly) {
+                                                viewModel.dismissNotification(notification.id)
+                                                Toast.makeText(
+                                                    context,
+                                                    AppStrings.get("dismiss_notification_toast", currentLang),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                         },
                                         onSelectPersonnel = {
-                                            if (notification.personnelId != null && onSelectPersonnel != null) {
+                                            if (!isReadOnly && notification.personnelId != null && onSelectPersonnel != null) {
                                                 onSelectPersonnel(notification.personnelId)
                                                 onBack()
                                             }
@@ -578,13 +582,16 @@ fun NotificationScreen(
             isDarkMode = effectiveDark,
             animationsEnabled = isDynamicAnimationsEnabled,
             isNoScreenshotEnabled = isNoScreenshotEnabled,
+            isReadOnly = isReadOnly,
             currentLang = currentLang,
             haptic = haptic,
             onTogglePin = {
-                viewModel.togglePinNotification(activePopupNotification.id)
-                selectedNotificationForPopup = activePopupNotification.copy(isPinned = !activePopupNotification.isPinned)
+                if (!isReadOnly) {
+                    viewModel.togglePinNotification(activePopupNotification.id)
+                    selectedNotificationForPopup = activePopupNotification.copy(isPinned = !activePopupNotification.isPinned)
+                }
             },
-            onConfirmDuty = if (linkedPersonnel != null && !linkedPersonnel.isReturnedToDuty) {
+            onConfirmDuty = if (!isReadOnly && linkedPersonnel != null && !linkedPersonnel.isReturnedToDuty) {
                 {
                     viewModel.confirmReturnToDuty(linkedPersonnel.id)
                     selectedNotificationForPopup = null
@@ -595,7 +602,7 @@ fun NotificationScreen(
                     ).show()
                 }
             } else null,
-            onEditRecord = if (linkedPersonnel != null && onSelectPersonnel != null) {
+            onEditRecord = if (!isReadOnly && linkedPersonnel != null && onSelectPersonnel != null) {
                 {
                     selectedNotificationForPopup = null
                     onSelectPersonnel(linkedPersonnel.id)
@@ -865,6 +872,7 @@ private fun NotificationCard(
     isDark: Boolean,
     currentLang: AppLanguage,
     haptic: HapticFeedback,
+    isReadOnly: Boolean = false,
     onCardClick: () -> Unit,
     onTogglePin: () -> Unit,
     onDismiss: () -> Unit,
@@ -1048,67 +1056,69 @@ private fun NotificationCard(
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onTogglePin()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.Transparent,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .liquidGlassPanel(
-                                    shape = RoundedCornerShape(12.dp),
-                                    cornerRadius = 12.dp,
-                                    isDark = effectiveDark,
-                                    accent = AmberWarning,
-                                    secondaryAccent = AmberWarning,
-                                    isSelected = notification.isPinned,
-                                    softTintWhenSelected = true
-                                )
-                                .testTag("pin_btn_${notification.id}")
+                    if (!isReadOnly) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    imageVector = if (notification.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                    contentDescription = if (notification.isPinned) AppStrings.get("unpin_action", currentLang) else AppStrings.get("pin_action", currentLang),
-                                    tint = if (notification.isPinned) AmberWarning else textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTogglePin()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.Transparent,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .liquidGlassPanel(
+                                        shape = RoundedCornerShape(12.dp),
+                                        cornerRadius = 12.dp,
+                                        isDark = effectiveDark,
+                                        accent = AmberWarning,
+                                        secondaryAccent = AmberWarning,
+                                        isSelected = notification.isPinned,
+                                        softTintWhenSelected = true
+                                    )
+                                    .testTag("pin_btn_${notification.id}")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = if (notification.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                                        contentDescription = if (notification.isPinned) AppStrings.get("unpin_action", currentLang) else AppStrings.get("pin_action", currentLang),
+                                        tint = if (notification.isPinned) AmberWarning else textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
-                        }
 
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onDismiss()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.Transparent,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .liquidGlassPanel(
-                                    shape = RoundedCornerShape(12.dp),
-                                    cornerRadius = 12.dp,
-                                    isDark = effectiveDark,
-                                    accent = RedDanger,
-                                    secondaryAccent = RedDanger,
-                                    isSelected = true,
-                                    softTintWhenSelected = true
-                                )
-                                .testTag("dismiss_btn_${notification.id}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = AppStrings.get("dismiss_action", currentLang),
-                                    tint = RedDanger,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDismiss()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.Transparent,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .liquidGlassPanel(
+                                        shape = RoundedCornerShape(12.dp),
+                                        cornerRadius = 12.dp,
+                                        isDark = effectiveDark,
+                                        accent = RedDanger,
+                                        secondaryAccent = RedDanger,
+                                        isSelected = true,
+                                        softTintWhenSelected = true
+                                    )
+                                    .testTag("dismiss_btn_${notification.id}")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = AppStrings.get("dismiss_action", currentLang),
+                                        tint = RedDanger,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1244,6 +1254,7 @@ private fun NotificationDetailPopup(
     isDarkMode: Boolean,
     animationsEnabled: Boolean = true,
     isNoScreenshotEnabled: Boolean = false,
+    isReadOnly: Boolean = false,
     currentLang: AppLanguage,
     haptic: HapticFeedback,
     onTogglePin: () -> Unit,
@@ -1358,32 +1369,34 @@ private fun NotificationDetailPopup(
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onTogglePin()
-                                        },
-                                        shape = CircleShape,
-                                        color = Color.Transparent,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .liquidGlassPanel(
-                                                shape = CircleShape,
-                                                cornerRadius = 24.dp,
-                                                isDark = effectiveDark,
-                                                accent = AmberWarning,
-                                                secondaryAccent = AmberWarning,
-                                                isSelected = notification.isPinned,
-                                                softTintWhenSelected = true
-                                            )
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                            Icon(
-                                                imageVector = if (notification.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                                contentDescription = AppStrings.get(if (notification.isPinned) "unpin_action" else "pin_action", currentLang),
-                                                tint = if (notification.isPinned) AmberWarning else textSecondary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                    if (!isReadOnly) {
+                                        Surface(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onTogglePin()
+                                            },
+                                            shape = CircleShape,
+                                            color = Color.Transparent,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .liquidGlassPanel(
+                                                    shape = CircleShape,
+                                                    cornerRadius = 24.dp,
+                                                    isDark = effectiveDark,
+                                                    accent = AmberWarning,
+                                                    secondaryAccent = AmberWarning,
+                                                    isSelected = notification.isPinned,
+                                                    softTintWhenSelected = true
+                                                )
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                Icon(
+                                                    imageVector = if (notification.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                                                    contentDescription = AppStrings.get(if (notification.isPinned) "unpin_action" else "pin_action", currentLang),
+                                                    tint = if (notification.isPinned) AmberWarning else textSecondary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
                                         }
                                     }
 

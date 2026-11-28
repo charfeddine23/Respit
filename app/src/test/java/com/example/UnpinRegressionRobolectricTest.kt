@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -84,7 +85,9 @@ class UnpinRegressionRobolectricTest {
       )
     }
 
-    ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+    val launchIntent = Intent(context, MainActivity::class.java)
+      .putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, "ADMINISTRATOR")
+    ActivityScenario.launch<MainActivity>(launchIntent).use { scenario ->
       composeTestRule.waitForIdle()
       assertEquals(Lifecycle.State.RESUMED, scenario.state)
 

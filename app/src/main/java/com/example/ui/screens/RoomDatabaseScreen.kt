@@ -127,6 +127,7 @@ import kotlinx.coroutines.withContext
 fun RoomDatabaseScreen(
     viewModel: PersonnelViewModel,
     onBack: () -> Unit,
+    isReadOnly: Boolean = false,
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -386,8 +387,9 @@ fun RoomDatabaseScreen(
                                 currentLang = currentLang,
                                 personnelCount = personnelCount,
                                 leavesCount = leavesCount,
+                                isReadOnly = isReadOnly,
                                 onClearData = {
-                                    showClearDialog = true
+                                    if (!isReadOnly) showClearDialog = true
                                 },
                                 onExportExcel = {
                                     excelExportLauncher.launch(ExcelXlsxExporter.defaultFileName())
@@ -501,9 +503,12 @@ fun RoomDatabaseScreen(
                                             personnel = person,
                                             isDarkMode = effectiveDark,
                                             currentLang = currentLang,
+                                            isReadOnly = isReadOnly,
                                             onDelete = {
-                                                viewModel.deletePersonnelFromRoom(person)
-                                                Toast.makeText(context, AppStrings.get("delete_success", currentLang), Toast.LENGTH_SHORT).show()
+                                                if (!isReadOnly) {
+                                                    viewModel.deletePersonnelFromRoom(person)
+                                                    Toast.makeText(context, AppStrings.get("delete_success", currentLang), Toast.LENGTH_SHORT).show()
+                                                }
                                             }
                                         )
                                     }
@@ -582,6 +587,7 @@ private fun RoomDatabaseHeaderCard(
     currentLang: AppLanguage,
     personnelCount: Int,
     leavesCount: Int,
+    isReadOnly: Boolean = false,
     onClearData: () -> Unit,
     onExportExcel: () -> Unit
 ) {
@@ -650,62 +656,64 @@ private fun RoomDatabaseHeaderCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onClearData()
-                        },
-                        interactionSource = clearInteraction,
-                        shape = buttonShape,
-                        color = Color.Transparent,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .graphicsLayer {
-                                scaleX = clearScale
-                                scaleY = clearScale
-                            }
-                            .liquidGlassPanel(
-                                shape = buttonShape,
-                                cornerRadius = buttonRadius,
-                                isDark = effectiveDark,
-                                accent = themePrimary,
-                                secondaryAccent = themeSecondary,
-                                isSelected = true,
-                                softTintWhenSelected = true
-                            )
-                            .testTag("room_clear_tables_btn")
-                    ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides contentLayoutDir) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteSweep,
-                                    contentDescription = null,
-                                    tint = themePrimary,
-                                    modifier = Modifier.size(16.dp)
+                    if (!isReadOnly) {
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onClearData()
+                            },
+                            interactionSource = clearInteraction,
+                            shape = buttonShape,
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .graphicsLayer {
+                                    scaleX = clearScale
+                                    scaleY = clearScale
+                                }
+                                .liquidGlassPanel(
+                                    shape = buttonShape,
+                                    cornerRadius = buttonRadius,
+                                    isDark = effectiveDark,
+                                    accent = themePrimary,
+                                    secondaryAccent = themeSecondary,
+                                    isSelected = true,
+                                    softTintWhenSelected = true
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = AppStrings.get("room_clear_btn", currentLang),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = themePrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Icon(
-                                    imageVector = Icons.Default.Fingerprint,
-                                    contentDescription = null,
-                                    tint = themeSecondary,
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                .testTag("room_clear_tables_btn")
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides contentLayoutDir) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = themePrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = AppStrings.get("room_clear_btn", currentLang),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = themePrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Fingerprint,
+                                        contentDescription = null,
+                                        tint = themeSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -943,6 +951,7 @@ private fun RoomPersonnelRowCard(
     personnel: Personnel,
     isDarkMode: Boolean,
     currentLang: AppLanguage,
+    isReadOnly: Boolean = false,
     onDelete: () -> Unit
 ) {
     val preset = LocalThemePreset.current
@@ -1049,29 +1058,31 @@ private fun RoomPersonnelRowCard(
                 )
             }
 
-            Surface(
-                onClick = onDelete,
-                shape = CircleShape,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .size(48.dp)
-                    .liquidGlassPanel(
-                        shape = CircleShape,
-                        cornerRadius = 24.dp,
-                        isDark = effectiveDark,
-                        accent = RedDanger,
-                        secondaryAccent = RedDanger,
-                        isSelected = true,
-                        softTintWhenSelected = true
-                    )
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = AppStrings.get("delete", currentLang),
-                        tint = RedDanger,
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (!isReadOnly) {
+                Surface(
+                    onClick = onDelete,
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .liquidGlassPanel(
+                            shape = CircleShape,
+                            cornerRadius = 24.dp,
+                            isDark = effectiveDark,
+                            accent = RedDanger,
+                            secondaryAccent = RedDanger,
+                            isSelected = true,
+                            softTintWhenSelected = true
+                        )
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = AppStrings.get("delete", currentLang),
+                            tint = RedDanger,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1281,11 +1292,11 @@ private fun RoomDiagnosticsCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             DiagnosticRow(AppStrings.get("room_diag_db_file", currentLang), "personnel_leaves_db", textPrimary, textSecondary)
-            DiagnosticRow(AppStrings.get("room_diag_version", currentLang), "9 (WAL Mode)", textPrimary, textSecondary)
+            DiagnosticRow(AppStrings.get("room_diag_version", currentLang), "10 (WAL Mode)", textPrimary, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_orm", currentLang), "AndroidX Room 2.7.0 (KSP)", textPrimary, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_concurrency", currentLang), "Coroutines & Flow (IO)", textPrimary, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_pattern", currentLang), "Repository Pattern", textPrimary, textSecondary)
-            DiagnosticRow(AppStrings.get("room_diag_tables", currentLang), "personnel, leave_records", textPrimary, textSecondary)
+            DiagnosticRow(AppStrings.get("room_diag_tables", currentLang), "personnel, leave_records, permanence_assignments", textPrimary, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_personnel_rows", currentLang), "$personnelCount $recUnit", EmeraldSuccess, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_leaves_rows", currentLang), "$leavesCount $recUnit", accent, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_sandbox", currentLang), AppStrings.get("room_diag_sandbox_val", currentLang), textPrimary, textSecondary)
