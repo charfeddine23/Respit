@@ -621,6 +621,9 @@ object AppStrings {
         "permanence_order_saved_toast" to "تم حفظ الترتيب وتحديث جدول الخفارة بنجاح",
         "permanence_move_up" to "تحريك للأعلى",
         "permanence_move_down" to "تحريك للأسفل",
+        "permanence_start_date_badge" to "بداية التسجيل: 1 ديسمبر 2026",
+        "permanence_archived_readonly" to "شهر منقضٍ محفوظ للأبد — لا يمكن تعديله بعد دخول الشهر الجديد",
+        "permanence_archived_chip" to "محفوظ للأبد",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "بوابة الدخول إلى النظام",
@@ -631,6 +634,9 @@ object AppStrings {
         "role_admin_title" to "مسؤول النظام (Administrator)",
         "role_admin_desc" to "صلاحية كاملة لإضافة وتعديل وحذف الأفراد، الإجازات، النسخ الاحتياطي وتعديل جدول الخفارة.",
         "role_admin_btn" to "الدخول كـ Administrator",
+        "role_admin_saved_badge" to "محفوظ في النظام",
+        "role_admin_saved_btn" to "دخول مباشر كـ Administrator",
+        "role_admin_once_hint" to "يُطلب الرقم السري مرة واحدة فقط عند التثبيت ثم يُحفظ في النظام",
         "role_admin_password_label" to "الرقم السري للمسؤول",
         "role_admin_password_hint" to "أدخل الرقم السري لفتح جميع الصلاحيات",
         "role_admin_unlock_btn" to "تأكيد الدخول كمسؤول",
@@ -1240,6 +1246,9 @@ object AppStrings {
         "permanence_order_saved_toast" to "Ordre enregistré et planning mis à jour",
         "permanence_move_up" to "Monter",
         "permanence_move_down" to "Descendre",
+        "permanence_start_date_badge" to "Début d'enregistrement : 1 déc. 2026",
+        "permanence_archived_readonly" to "Mois écoulé archivé à vie — modification impossible",
+        "permanence_archived_chip" to "Archivé à vie",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Portail d'accès",
@@ -1250,6 +1259,9 @@ object AppStrings {
         "role_admin_title" to "Administrateur (Administrator)",
         "role_admin_desc" to "Accès complet pour ajouter, modifier, supprimer, restaurer et gérer la permanence du bureau.",
         "role_admin_btn" to "Entrer en tant qu'Administrator",
+        "role_admin_saved_badge" to "Enregistré dans le système",
+        "role_admin_saved_btn" to "Entrer directement (Admin mémorisé)",
+        "role_admin_once_hint" to "Le mot de passe n'est demandé qu'une seule fois à l'installation",
         "role_admin_password_label" to "Mot de passe administrateur",
         "role_admin_password_hint" to "Saisissez le mot de passe requis",
         "role_admin_unlock_btn" to "Déverrouiller l'accès Admin",
@@ -1860,6 +1872,9 @@ object AppStrings {
         "permanence_order_saved_toast" to "Rotation order saved and schedule updated",
         "permanence_move_up" to "Move up",
         "permanence_move_down" to "Move down",
+        "permanence_start_date_badge" to "Recording starts: Dec 1, 2026",
+        "permanence_archived_readonly" to "Past month archived forever — cannot be modified",
+        "permanence_archived_chip" to "Archived forever",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Access Portal",
@@ -1870,6 +1885,9 @@ object AppStrings {
         "role_admin_title" to "Administrator",
         "role_admin_desc" to "Full control to add, edit, delete records, manage backups, and modify Permanence du bureau.",
         "role_admin_btn" to "Continue as Administrator",
+        "role_admin_saved_badge" to "Saved in system",
+        "role_admin_saved_btn" to "Enter Directly as Administrator",
+        "role_admin_once_hint" to "Password is requested once at setup and saved by the system",
         "role_admin_password_label" to "Administrator Password",
         "role_admin_password_hint" to "Enter administrator password",
         "role_admin_unlock_btn" to "Unlock Administrator",
@@ -2478,6 +2496,9 @@ object AppStrings {
         "permanence_order_saved_toast" to "Amizzwer yettwasekles, ahil yettwasnifel",
         "permanence_move_up" to "Sali",
         "permanence_move_down" to "Sider",
+        "permanence_start_date_badge" to "Tazwara n usekles : 1 Dujember 2026",
+        "permanence_archived_readonly" to "Ayyur iɛeddan yettwaḥrez i lebda — ur yettbeddil ara",
+        "permanence_archived_chip" to "Yettwaḥrez i lebda",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Tawwurt n unekcum",
@@ -2488,6 +2509,9 @@ object AppStrings {
         "role_admin_title" to "Anedbal (Administrator)",
         "role_admin_desc" to "Azref ummid i tmerna, abeddel, tukksa d usefrek n tɛessast.",
         "role_admin_btn" to "Kcem s Administrator",
+        "role_admin_saved_badge" to "Yettwaḥrez deg unagraw",
+        "role_admin_saved_btn" to "Kcem srid s Administrator",
+        "role_admin_once_hint" to "Awal uffir yettwaḥwaj yiwen n tikkelt kan deg usbeddi",
         "role_admin_password_label" to "Awal uffir n unedbal",
         "role_admin_password_hint" to "Sekcem awal uffir",
         "role_admin_unlock_btn" to "Ldi azref n unedbal",

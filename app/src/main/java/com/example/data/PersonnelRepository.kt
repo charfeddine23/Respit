@@ -121,6 +121,14 @@ class PersonnelRepository(
         permanenceDao?.clearAll()
     }
 
+    suspend fun sealPastPermanenceMonths(currentYearMonth: String) {
+        permanenceDao?.sealPastMonths(currentYearMonth)
+    }
+
+    suspend fun deletePermanenceBeforeStartMonth(startYearMonth: String) {
+        permanenceDao?.deleteBeforeStartMonth(startYearMonth)
+    }
+
     // --- Synchronous/Bulk Maintenance (Never deletes leave_records) ---
     suspend fun clearAndReset(
         samplePersonnel: List<Personnel>,

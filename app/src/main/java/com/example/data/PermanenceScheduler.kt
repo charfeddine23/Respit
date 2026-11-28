@@ -71,8 +71,13 @@ data class PermanenceMonthSummary(
     val minRestGapAcrossRoster: Int?,
     val dayEvaluations: List<PermanenceDayEvaluation>,
     val rosterStats: List<PermanenceRosterMemberStat>,
-    val conflicts: List<PermanenceScheduleConflict>
-)
+    val conflicts: List<PermanenceScheduleConflict>,
+    val isBeforeStartMonth: Boolean = false,
+    val isArchivedMonth: Boolean = false
+) {
+    val isReadOnlyMonth: Boolean
+        get() = isBeforeStartMonth || isArchivedMonth
+}
 
 private data class DutyBlock(
     val id: String,
@@ -94,6 +99,7 @@ private data class DutyBlock(
 object PermanenceScheduler {
 
     private const val DAY_MS = 86_400_000L
+    const val PERMANENCE_START_YEAR_MONTH = "2026-12"
 
     private fun normalizeArabicText(raw: String): String {
         return raw.trim()
@@ -172,6 +178,53 @@ object PermanenceScheduler {
             add(Calendar.MONTH, deltaMonths)
         }
         return formatYearMonth(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH))
+    }
+
+    fun compareYearMonths(a: String, b: String): Int {
+        val (yA, mA) = parseYearMonth(a)
+        val (yB, mB) = parseYearMonth(b)
+        return (yA * 12 + mA).compareTo(yB * 12 + mB)
+    }
+
+    fun currentYearMonth(todayMillis: Long = System.currentTimeMillis()): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = todayMillis }
+        return formatYearMonth(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH))
+    }
+
+    fun defaultActiveYearMonth(todayMillis: Long = System.currentTimeMillis()): String {
+        val current = currentYearMonth(todayMillis)
+        return if (compareYearMonths(current, PERMANENCE_START_YEAR_MONTH) < 0) {
+            PERMANENCE_START_YEAR_MONTH
+        } else current
+    }
+
+    fun clampToMinStartMonth(yearMonth: String): String {
+        return if (compareYearMonths(yearMonth, PERMANENCE_START_YEAR_MONTH) < 0) {
+            PERMANENCE_START_YEAR_MONTH
+        } else yearMonth
+    }
+
+    fun isBeforeStartMonth(yearMonth: String): Boolean {
+        return compareYearMonths(yearMonth, PERMANENCE_START_YEAR_MONTH) < 0
+    }
+
+    fun isArchivedMonth(
+        yearMonth: String,
+        todayMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (isBeforeStartMonth(yearMonth)) return false
+        return compareYearMonths(yearMonth, currentYearMonth(todayMillis)) < 0
+    }
+
+    fun monthsBetweenInclusive(startYm: String, endYm: String): List<String> {
+        if (compareYearMonths(startYm, endYm) > 0) return emptyList()
+        val list = mutableListOf<String>()
+        var cursor = startYm
+        while (compareYearMonths(cursor, endYm) <= 0) {
+            list += cursor
+            cursor = shiftYearMonth(cursor, 1)
+        }
+        return list
     }
 
     fun isWeekendDayOfWeek(dayOfWeek: Int): Boolean {
@@ -389,6 +442,8 @@ object PermanenceScheduler {
         todayMillis: Long = System.currentTimeMillis(),
         customOrderIds: List<Long> = emptyList()
     ): List<PermanenceAssignment> {
+        if (isBeforeStartMonth(yearMonth)) return emptyList()
+
         val eligible = sortEligibleByCustomOrder(
             eligible = allPersonnel.filter { isEligibleForPermanence(it) },
             customOrderIds = customOrderIds
@@ -1121,7 +1176,9 @@ object PermanenceScheduler {
             minRestGapAcrossRoster = globalMinGap,
             dayEvaluations = dayEvaluations,
             rosterStats = rosterStats,
-            conflicts = conflicts
+            conflicts = conflicts,
+            isBeforeStartMonth = isBeforeStartMonth(yearMonth),
+            isArchivedMonth = isArchivedMonth(yearMonth, todayMillis)
         )
     }
 }

@@ -50,6 +50,8 @@ class PermanenceAndRoleGateTest {
         }
         SettingsManager(context).apply {
             permanenceCustomOrderIds = emptyList()
+            isAdminPasswordVerified = false
+            savedAccessRole = ""
             language = "ar"
         }
     }
@@ -153,12 +155,12 @@ class PermanenceAndRoleGateTest {
         assertFalse(PermanenceScheduler.isEligibleForPermanence(roster[7])) // نقيب excluded
 
         val assignments = PermanenceScheduler.generateSchedule(
-            yearMonth = "2026-06",
+            yearMonth = "2026-12",
             allPersonnel = roster,
             allLeaves = emptyList(),
-            todayMillis = dateMillis(2026, Calendar.JUNE, 1)
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1)
         )
-        assertEquals(30, assignments.size)
+        assertEquals(31, assignments.size)
         val assignedIds = assignments.map { it.personnelId }.toSet()
         assertFalse(assignedIds.contains(7L))
         assertFalse(assignedIds.contains(8L))
@@ -169,10 +171,10 @@ class PermanenceAndRoleGateTest {
     fun `permanence assigns same person to Thu-Fri-Sat weekend avoids Tuesday clustering and maximizes fairness`() {
         val roster = sampleRosterWithMixedRanks().filter { it.id <= 6L }
         val assignments = PermanenceScheduler.generateSchedule(
-            yearMonth = "2026-06", // 30 days across 6 eligible personnel -> 5 days each
+            yearMonth = "2027-06", // 30 days across 6 eligible personnel -> 5 days each
             allPersonnel = roster,
             allLeaves = emptyList(),
-            todayMillis = dateMillis(2026, Calendar.JUNE, 1)
+            todayMillis = dateMillis(2027, Calendar.JUNE, 1)
         )
         assertEquals(30, assignments.size)
 
@@ -223,12 +225,12 @@ class PermanenceAndRoleGateTest {
 
         // 4. Ultra-fairness across 6 eligible people over 30 days -> spread <= 1 day
         val summary = PermanenceScheduler.evaluateMonth(
-            yearMonth = "2026-06",
+            yearMonth = "2027-06",
             monthAssignments = assignments,
             allPersonnel = roster,
             allLeaves = emptyList(),
             historicalAssignments = assignments,
-            todayMillis = dateMillis(2026, Calendar.JUNE, 1)
+            todayMillis = dateMillis(2027, Calendar.JUNE, 1)
         )
         assertTrue("Expected fairness spread <= 1 day, got ${summary.fairnessSpreadDays}", summary.fairnessSpreadDays <= 1)
         assertTrue("Expected zero conflicts, got ${summary.conflicts.size}", summary.conflicts.isEmpty())
@@ -236,8 +238,8 @@ class PermanenceAndRoleGateTest {
 
     @Test
     fun `permanence keeps person with programmed leave on roster and automatically resumes upon return`() {
-        val leaveStart = dateMillis(2026, Calendar.MAY, 5)
-        val leaveReturn = dateMillis(2026, Calendar.MAY, 18) // back on duty May 18 onward
+        val leaveStart = dateMillis(2027, Calendar.MAY, 5)
+        val leaveReturn = dateMillis(2027, Calendar.MAY, 18) // back on duty May 18 onward
 
         val roster = listOf(
             Personnel(
@@ -292,10 +294,10 @@ class PermanenceAndRoleGateTest {
         )
 
         val assignments = PermanenceScheduler.generateSchedule(
-            yearMonth = "2026-05",
+            yearMonth = "2027-05",
             allPersonnel = roster,
             allLeaves = leaves,
-            todayMillis = dateMillis(2026, Calendar.MAY, 1)
+            todayMillis = dateMillis(2027, Calendar.MAY, 1)
         )
 
         val person10Days = assignments.filter { it.personnelId == 10L }.map { it.dayOfMonth }
@@ -305,12 +307,12 @@ class PermanenceAndRoleGateTest {
         assertTrue("Returning member must resume permanence after May 18", person10Days.any { it >= 18 })
 
         val summary = PermanenceScheduler.evaluateMonth(
-            yearMonth = "2026-05",
+            yearMonth = "2027-05",
             monthAssignments = assignments,
             allPersonnel = roster,
             allLeaves = leaves,
             historicalAssignments = assignments,
-            todayMillis = dateMillis(2026, Calendar.MAY, 1)
+            todayMillis = dateMillis(2027, Calendar.MAY, 1)
         )
         assertEquals(4, summary.rosterStats.size)
         assertTrue(summary.rosterStats.any { it.personnel.id == 10L })
@@ -336,7 +338,7 @@ class PermanenceAndRoleGateTest {
 
         val vm = PersonnelViewModel(context)
         assertTrue(vm.authenticateAdministrator("charfeddine23a"))
-        vm.selectPermanenceMonth("2026-06")
+        vm.selectPermanenceMonth("2026-12")
 
         var genOk = false
         var genDone = false
@@ -351,7 +353,7 @@ class PermanenceAndRoleGateTest {
         }
         assertTrue(genOk)
 
-        val monthRows = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-06") }
+        val monthRows = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
         val weekdays = monthRows.filter { !it.isWeekendDay }
         val dayA = weekdays.first()
         val dayB = weekdays.first { it.personnelId != dayA.personnelId }
@@ -370,7 +372,7 @@ class PermanenceAndRoleGateTest {
             Thread.sleep(40)
         }
         assertTrue("Weekday swap must succeed", weekdaySwapOk)
-        val afterWeekdaySwap = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-06") }
+        val afterWeekdaySwap = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
         assertEquals(dayB.personnelId, afterWeekdaySwap.first { it.dayOfMonth == dayA.dayOfMonth }.personnelId)
         assertEquals(dayA.personnelId, afterWeekdaySwap.first { it.dayOfMonth == dayB.dayOfMonth }.personnelId)
 
@@ -388,7 +390,7 @@ class PermanenceAndRoleGateTest {
             Thread.sleep(40)
         }
         assertFalse("Weekend days must NEVER be swapped", weekendSwapOk)
-        val afterBlockedSwap = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-06") }
+        val afterBlockedSwap = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
         assertEquals(weekendDay.personnelId, afterBlockedSwap.first { it.dayOfMonth == weekendDay.dayOfMonth }.personnelId)
     }
 
@@ -550,8 +552,20 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("permanence_order_dialog").assertDoesNotExist()
-            val savedOrder = com.example.data.SettingsManager(context).permanenceCustomOrderIds
+            val savedOrder = SettingsManager(context).permanenceCustomOrderIds
             assertEquals(listOf(2L, 1L), savedOrder)
+
+            // 6. Switch Role -> Admin badge is remembered; clicking Admin button unlocks directly WITHOUT password prompt
+            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("role_admin_saved_badge", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("role_admin_password_field").assertDoesNotExist()
+            composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("dashboard_fab").assertIsDisplayed()
         }
     }
 
@@ -560,46 +574,177 @@ class PermanenceAndRoleGateTest {
         val roster = sampleRosterWithMixedRanks().filter { it.id <= 6L }
         val customOrder = listOf(6L, 4L, 2L, 5L, 3L, 1L)
 
-        // June 2026 starts Monday June 1 and has 4 weekend blocks: June 4-6, June 11-13, June 18-20, June 25-27
-        val juneAssignments = PermanenceScheduler.generateSchedule(
-            yearMonth = "2026-06",
+        // Dec 2026 (starts Tuesday Dec 1) has weekend blocks: Dec 3-5, Dec 10-12, Dec 17-19, Dec 24-26, Dec 31 (carries to Jan 1-2)
+        val decAssignments = PermanenceScheduler.generateSchedule(
+            yearMonth = "2026-12",
             allPersonnel = roster,
             allLeaves = emptyList(),
-            todayMillis = dateMillis(2026, Calendar.JUNE, 1),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
             customOrderIds = customOrder
         )
 
-        val juneWeekendOwners = juneAssignments
+        val decWeekendOwners = decAssignments
             .filter { it.isWeekendDay }
             .groupBy { it.weekendGroupId }
             .entries
             .sortedBy { it.value.minOf { row -> row.dayOfMonth } }
             .map { it.value.first().personnelId }
 
-        assertEquals(listOf(6L, 4L, 2L, 5L), juneWeekendOwners)
+        assertEquals(listOf(6L, 4L, 2L, 5L, 3L), decWeekendOwners)
 
-        // First weekdays (Mon 1, Tue 2, Wed 3): since person 6 has Thu-Sat (4-6), 6 is avoided on Tue/Wed; order starts with 6 on Mon 1, then 4 on Tue 2, then 2 on Wed 3!
-        val juneByDay = juneAssignments.associateBy { it.dayOfMonth }
-        assertNotEquals(juneByDay[4]?.personnelId, juneByDay[2]?.personnelId) // Tue != Thu weekend
-        assertNotEquals(juneByDay[4]?.personnelId, juneByDay[3]?.personnelId) // Wed != Thu weekend
+        val decByDay = decAssignments.associateBy { it.dayOfMonth }
+        assertNotEquals(decByDay[3]?.personnelId, decByDay[1]?.personnelId) // Tue Dec 1 != Thu Dec 3 weekend
+        assertNotEquals(decByDay[3]?.personnelId, decByDay[2]?.personnelId) // Wed Dec 2 != Thu Dec 3 weekend
 
-        // Continuing into July 2026: weekend rotation picks up cleanly at index 4 -> 3L, 1L, then wraps 6L, 4L!
-        val julyAssignments = PermanenceScheduler.generateSchedule(
-            yearMonth = "2026-07",
+        // Continuing into Jan 2027: Jan 1-2 carries Dec 31's owner (3L), then subsequent weekends continue in exact order (1L, 6L, 4L, 2L)!
+        val janAssignments = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-01",
             allPersonnel = roster,
             allLeaves = emptyList(),
-            historicalAssignments = juneAssignments,
-            todayMillis = dateMillis(2026, Calendar.JULY, 1),
+            historicalAssignments = decAssignments,
+            todayMillis = dateMillis(2027, Calendar.JANUARY, 1),
             customOrderIds = customOrder
         )
 
-        val julyWeekendOwners = julyAssignments
+        val janWeekendOwners = janAssignments
             .filter { it.isWeekendDay }
             .groupBy { it.weekendGroupId }
             .entries
             .sortedBy { it.value.minOf { row -> row.dayOfMonth } }
             .map { it.value.first().personnelId }
 
-        assertEquals(listOf(3L, 1L, 6L, 4L, 2L), julyWeekendOwners)
+        assertEquals(listOf(3L, 1L, 6L, 4L, 2L), janWeekendOwners)
+    }
+
+    @Test
+    fun `permanence starts at Dec 1 2026 and permanently archives past months when a new month enters`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(
+                Personnel(id = 1L, fullName = "عادل جندي", rank = "جندي - Djoundi / Soldat", registrationNumber = "DZ-801", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+            db.personnelDao().insert(
+                Personnel(id = 2L, fullName = "رضا عريف", rank = "عريف - Caporal", registrationNumber = "DZ-802", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+            db.personnelDao().insert(
+                Personnel(id = 3L, fullName = "منير عريف أول", rank = "عريف أول - Caporal-Chef", registrationNumber = "DZ-803", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+        }
+
+        val roster = runBlocking(Dispatchers.IO) { db.personnelDao().getAllPersonnel().first() }
+        // Months prior to Dec 1, 2026 must NEVER be generated
+        assertTrue(PermanenceScheduler.generateSchedule("2026-11", roster, emptyList()).isEmpty())
+        assertEquals("2026-12", PermanenceScheduler.defaultActiveYearMonth(dateMillis(2026, Calendar.NOVEMBER, 28)))
+
+        val vm = PersonnelViewModel(context)
+        assertTrue(vm.authenticateAdministrator("charfeddine23a"))
+        // Navigating earlier than Dec 2026 clamps cleanly at 2026-12
+        vm.selectPermanenceMonth("2026-10")
+        assertEquals("2026-12", vm.selectedPermanenceYearMonth.value)
+        vm.shiftPermanenceMonth(-1)
+        assertEquals("2026-12", vm.selectedPermanenceYearMonth.value)
+
+        // Generate Dec 2026 while in Dec 2026 (not yet archived)
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 15))
+        var genDone = false
+        var genOk = false
+        vm.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+            genOk = ok
+            genDone = true
+        }
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (genDone) return@repeat
+            Thread.sleep(40)
+        }
+        assertTrue(genOk)
+
+        val decBeforeArchive = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+        assertEquals(31, decBeforeArchive.size)
+
+        // Advance calendar to Feb 2027 (Jan 2027 entered & passed, Dec 2026 & Jan 2027 must both be archived & locked forever!)
+        var sealDone = false
+        vm.refreshDateSensitiveState(dateMillis(2027, Calendar.FEBRUARY, 2))
+        vm.sealCompletedPastPermanenceMonths(dateMillis(2027, Calendar.FEBRUARY, 2)) { sealDone = true }
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (sealDone) return@repeat
+            Thread.sleep(40)
+        }
+
+        val decAfterArchive = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+        val janAutoRecorded = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2027-01") }
+        assertEquals(31, decAfterArchive.size)
+        assertTrue("All Dec 2026 rows must be locked forever", decAfterArchive.all { it.isLocked })
+        assertEquals(decBeforeArchive.map { it.personnelId }, decAfterArchive.map { it.personnelId })
+        assertEquals("Jan 2027 must be auto-recorded upon entering Feb 2027", 31, janAutoRecorded.size)
+        assertTrue("All Jan 2027 rows must be locked forever", janAutoRecorded.all { it.isLocked })
+
+        // Attempt to regenerate, swap, or unlock archived Dec 2026 -> ALL must be strictly blocked!
+        vm.selectPermanenceMonth("2026-12")
+        assertTrue(vm.isPermanenceMonthSealedOrBeforeStart("2026-12", dateMillis(2027, Calendar.FEBRUARY, 2)))
+        var regenArchivedOk = true
+        var regenArchivedDone = false
+        vm.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+            regenArchivedOk = ok
+            regenArchivedDone = true
+        }
+        repeat(30) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (regenArchivedDone) return@repeat
+            Thread.sleep(25)
+        }
+        assertFalse("Archived month cannot be regenerated", regenArchivedOk)
+
+        val decWeekdays = decAfterArchive.filter { !it.isWeekendDay }
+        val day1 = decWeekdays[0]
+        val day2 = decWeekdays.first { it.personnelId != day1.personnelId }
+        var swapArchivedOk = true
+        var swapArchivedDone = false
+        vm.swapPermanenceWeekdays(day1.dayOfMonth, day2.dayOfMonth) { ok, _ ->
+            swapArchivedOk = ok
+            swapArchivedDone = true
+        }
+        repeat(30) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (swapArchivedDone) return@repeat
+            Thread.sleep(25)
+        }
+        assertFalse("Archived month cannot be swapped", swapArchivedOk)
+
+        val decUnchanged = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+        assertEquals(decAfterArchive.map { it.personnelId }, decUnchanged.map { it.personnelId })
+    }
+
+    @Test
+    fun `administrator password is verified once and automatically remembered across restarts`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+
+        // 1. Fresh install: starts UNSELECTED and password not yet saved
+        val vmFirstLaunch = PersonnelViewModel(context)
+        assertEquals(AppAccessRole.UNSELECTED, vmFirstLaunch.currentAccessRole.value)
+        assertFalse(vmFirstLaunch.isAdminPasswordSaved.value)
+        assertFalse(vmFirstLaunch.enterSavedAdministrator())
+
+        // 2. Verify once with charfeddine23a
+        assertTrue(vmFirstLaunch.authenticateAdministrator("charfeddine23a"))
+        assertTrue(vmFirstLaunch.isAdminPasswordSaved.value)
+        assertEquals(AppAccessRole.ADMINISTRATOR, vmFirstLaunch.currentAccessRole.value)
+
+        // 3. Simulate reopening app (new ViewModel instance): automatically opens in ADMINISTRATOR with NO prompt
+        val vmSecondLaunch = PersonnelViewModel(context)
+        assertEquals(AppAccessRole.ADMINISTRATOR, vmSecondLaunch.currentAccessRole.value)
+        assertTrue(vmSecondLaunch.isAdminPasswordSaved.value)
+
+        // 4. Even after explicitly switching to RoleGate or User, password stays remembered for instant Admin re-entry
+        vmSecondLaunch.selectUserRole()
+        assertEquals(AppAccessRole.USER, vmSecondLaunch.currentAccessRole.value)
+        vmSecondLaunch.switchAccessRole()
+        assertEquals(AppAccessRole.UNSELECTED, vmSecondLaunch.currentAccessRole.value)
+        assertTrue(vmSecondLaunch.isAdminPasswordSaved.value)
+        assertTrue(vmSecondLaunch.enterSavedAdministrator())
+        assertEquals(AppAccessRole.ADMINISTRATOR, vmSecondLaunch.currentAccessRole.value)
     }
 }

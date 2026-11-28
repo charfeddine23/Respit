@@ -172,7 +172,9 @@ fun PermanenceScreen(
         allPermanenceAssignments,
         customOrderIds
     ) {
-        if (isReadOnly && storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0) {
+        if (isReadOnly && !PermanenceScheduler.isBeforeStartMonth(selectedYearMonth) &&
+            storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0
+        ) {
             val previewAssignments = PermanenceScheduler.generateSchedule(
                 yearMonth = selectedYearMonth,
                 allPersonnel = allPersonnel,
@@ -195,9 +197,20 @@ fun PermanenceScreen(
         }
     }
 
-    // Automatically generate & persist smart schedule when viewing an unpopulated month as Administrator
+    val isArchivedMonth = summary.isArchivedMonth
+    val isEditingLocked = isReadOnly || summary.isReadOnlyMonth
+    val canPrevMonth = remember(selectedYearMonth) {
+        PermanenceScheduler.compareYearMonths(
+            selectedYearMonth,
+            PermanenceScheduler.PERMANENCE_START_YEAR_MONTH
+        ) > 0
+    }
+
+    // Automatically generate & persist smart schedule when viewing an unpopulated month from Dec 2026 onward as Administrator
     LaunchedEffect(isReadOnly, selectedYearMonth, storedSummary.eligiblePersonnelCount, storedSummary.totalAssignedDays) {
-        if (!isReadOnly && storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0) {
+        if (!isReadOnly && !PermanenceScheduler.isBeforeStartMonth(selectedYearMonth) &&
+            storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0
+        ) {
             viewModel.ensurePermanenceMonthGenerated(selectedYearMonth)
         }
     }
@@ -263,6 +276,8 @@ fun PermanenceScreen(
                     textPrimary = textPrimary,
                     textSecondary = textSecondary,
                     monthTitle = monthTitle,
+                    canPrevMonth = canPrevMonth,
+                    isArchivedMonth = isArchivedMonth,
                     onBack = onBack,
                     onPrevMonth = { viewModel.shiftPermanenceMonth(-1) },
                     onNextMonth = { viewModel.shiftPermanenceMonth(1) },
@@ -289,10 +304,11 @@ fun PermanenceScreen(
                         effectiveDark = effectiveDark,
                         primaryAccent = primaryAccent,
                         textPrimary = textPrimary,
-                        isReadOnly = isReadOnly,
-                        canSwap = !isReadOnly && summary.dayEvaluations.count { !it.isWeekendDay && it.assignedPersonnel != null } >= 2,
+                        isReadOnly = isEditingLocked,
+                        isArchivedMonth = isArchivedMonth,
+                        canSwap = !isEditingLocked && summary.dayEvaluations.count { !it.isWeekendDay && it.assignedPersonnel != null } >= 2,
                         onSmartGenerate = {
-                            if (!isReadOnly) {
+                            if (!isEditingLocked) {
                                 if (hasLockedDays) {
                                     showRegenChoiceDialog = true
                                 } else {
@@ -308,8 +324,8 @@ fun PermanenceScreen(
                                 }
                             }
                         },
-                        onOpenOrder = { if (!isReadOnly) showOrderDialog = true },
-                        onOpenSwap = { if (!isReadOnly) showSwapDialog = true },
+                        onOpenOrder = { if (!isEditingLocked) showOrderDialog = true },
+                        onOpenSwap = { if (!isEditingLocked) showSwapDialog = true },
                         onExportPdf = { viewModel.exportPermanencePdf(context) }
                     )
                 }
@@ -322,9 +338,9 @@ fun PermanenceScreen(
                             currentLang = currentLang,
                             effectiveDark = effectiveDark,
                             textPrimary = textPrimary,
-                            isReadOnly = isReadOnly,
+                            isReadOnly = isEditingLocked,
                             onFix = {
-                                if (!isReadOnly) {
+                                if (!isEditingLocked) {
                                     viewModel.regeneratePermanenceMonth(preserveLocked = false) { ok ->
                                         if (ok) {
                                             Toast.makeText(
@@ -377,7 +393,7 @@ fun PermanenceScreen(
                                 secondaryAccent = secondaryAccent,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                onDayClick = { dayEval -> if (!isReadOnly) selectedDayForEdit = dayEval }
+                                onDayClick = { dayEval -> if (!isEditingLocked) selectedDayForEdit = dayEval }
                             )
                         }
                     }
@@ -394,9 +410,9 @@ fun PermanenceScreen(
                                 primaryAccent = primaryAccent,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                isReadOnly = isReadOnly,
-                                onClick = { if (!isReadOnly) selectedDayForEdit = dayEval },
-                                onToggleLock = { if (!isReadOnly) viewModel.togglePermanenceLock(dayEval.dayOfMonth) }
+                                isReadOnly = isEditingLocked,
+                                onClick = { if (!isEditingLocked) selectedDayForEdit = dayEval },
+                                onToggleLock = { if (!isEditingLocked) viewModel.togglePermanenceLock(dayEval.dayOfMonth) }
                             )
                         }
                     }
@@ -497,7 +513,7 @@ fun PermanenceScreen(
     }
 
     // Custom Rotation Order Dialog (applied across BOTH regular weekdays & weekends)
-    if (showOrderDialog && !isReadOnly) {
+    if (showOrderDialog && !isEditingLocked) {
         PermanenceOrderDialog(
             eligiblePersonnel = allPersonnel.filter { PermanenceScheduler.isEligibleForPermanence(it) },
             currentOrderIds = customOrderIds,
@@ -565,6 +581,8 @@ private fun PermanenceHeaderCard(
     textPrimary: Color,
     textSecondary: Color,
     monthTitle: String,
+    canPrevMonth: Boolean,
+    isArchivedMonth: Boolean,
     onBack: () -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -645,6 +663,17 @@ private fun PermanenceHeaderCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = AppStrings.get(
+                            if (isArchivedMonth) "permanence_archived_chip" else "permanence_start_date_badge",
+                            currentLang
+                        ),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isArchivedMonth) AmberWarning else primaryAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -667,6 +696,7 @@ private fun PermanenceHeaderCard(
             ) {
                 IconButton(
                     onClick = onPrevMonth,
+                    enabled = canPrevMonth,
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("permanence_prev_month_btn")
@@ -674,7 +704,7 @@ private fun PermanenceHeaderCard(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = AppStrings.get("permanence_prev_month", currentLang),
-                        tint = primaryAccent
+                        tint = if (canPrevMonth) primaryAccent else primaryAccent.copy(alpha = 0.28f)
                     )
                 }
 
@@ -732,6 +762,7 @@ private fun PermanenceActionBar(
     primaryAccent: Color,
     textPrimary: Color,
     isReadOnly: Boolean = false,
+    isArchivedMonth: Boolean = false,
     canSwap: Boolean,
     onSmartGenerate: () -> Unit,
     onOpenOrder: () -> Unit,
@@ -740,6 +771,7 @@ private fun PermanenceActionBar(
 ) {
     val onPrimaryInk = if (effectiveDark) Color(0xFF06121A) else Color.White
     if (isReadOnly) {
+        val bannerAccent = if (isArchivedMonth) AmberWarning else EmeraldSuccess
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -747,12 +779,12 @@ private fun PermanenceActionBar(
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
-                border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.38f)),
+                color = bannerAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                border = BorderStroke(1.dp, bannerAccent.copy(alpha = 0.42f)),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("permanence_readonly_banner")
+                    .testTag(if (isArchivedMonth) "permanence_archived_banner" else "permanence_readonly_banner")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -762,14 +794,17 @@ private fun PermanenceActionBar(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = EmeraldSuccess,
+                        tint = bannerAccent,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = AppStrings.get("role_readonly_notice", currentLang),
+                        text = AppStrings.get(
+                            if (isArchivedMonth) "permanence_archived_readonly" else "role_readonly_notice",
+                            currentLang
+                        ),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = EmeraldSuccess,
+                        color = bannerAccent,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )

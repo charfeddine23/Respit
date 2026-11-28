@@ -36,6 +36,8 @@ class SettingsManager(context: Context) {
         private const val KEY_LAST_THEME_ENGINE_ID = "pref_last_theme_engine_id"
         private const val KEY_FIT_TO_SCREEN = "pref_fit_to_screen_enabled"
         private const val KEY_PERMANENCE_ORDER_IDS = "pref_permanence_custom_order_ids"
+        private const val KEY_ADMIN_PASSWORD_VERIFIED = "pref_admin_password_verified"
+        private const val KEY_SAVED_ACCESS_ROLE = "pref_saved_access_role"
         const val DEFAULT_DUTY_THRESHOLD = 45
     }
 
@@ -193,5 +195,13 @@ class SettingsManager(context: Context) {
             value.distinct().filter { it > 0L }.forEach { array.put(it) }
             prefs.edit { putString(KEY_PERMANENCE_ORDER_IDS, array.toString()) }
         }
+
+    var isAdminPasswordVerified: Boolean
+        get() = safeGetBoolean(KEY_ADMIN_PASSWORD_VERIFIED, false)
+        set(value) = prefs.edit { putBoolean(KEY_ADMIN_PASSWORD_VERIFIED, value) }
+
+    var savedAccessRole: String
+        get() = safeGetString(KEY_SAVED_ACCESS_ROLE, "") ?: ""
+        set(value) = prefs.edit { putString(KEY_SAVED_ACCESS_ROLE, value) }
 }
 

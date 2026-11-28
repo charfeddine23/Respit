@@ -96,8 +96,10 @@ fun RoleGateScreen(
     currentLang: AppLanguage,
     isDarkMode: Boolean,
     animationsEnabled: Boolean = true,
+    isAdminPasswordSaved: Boolean = false,
     onLanguageChange: (AppLanguage) -> Unit,
     onSelectUser: () -> Unit,
+    onQuickAdminEnter: () -> Unit = {},
     onAttemptAdminUnlock: (String) -> Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -405,7 +407,11 @@ fun RoleGateScreen(
                                         softTintWhenSelected = true
                                     )
                                     .clickable {
-                                        showAdminPasswordBox = true
+                                        if (isAdminPasswordSaved) {
+                                            onQuickAdminEnter()
+                                        } else {
+                                            showAdminPasswordBox = true
+                                        }
                                     }
                                     .padding(16.dp)
                                     .testTag("role_admin_card")
@@ -433,16 +439,41 @@ fun RoleGateScreen(
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = AppStrings.get("role_admin_title", currentLang),
+                                                    color = textPrimary,
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (isAdminPasswordSaved) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50.dp),
+                                                        color = EmeraldSuccess.copy(alpha = 0.18f),
+                                                        modifier = Modifier.testTag("role_admin_saved_badge")
+                                                    ) {
+                                                        Text(
+                                                            text = AppStrings.get("role_admin_saved_badge", currentLang),
+                                                            color = EmeraldSuccess,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
-                                                text = AppStrings.get("role_admin_title", currentLang),
-                                                color = textPrimary,
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = AppStrings.get("role_admin_desc", currentLang),
+                                                text = if (isAdminPasswordSaved) {
+                                                    AppStrings.get("role_admin_desc", currentLang)
+                                                } else {
+                                                    "${AppStrings.get("role_admin_desc", currentLang)}\n${AppStrings.get("role_admin_once_hint", currentLang)}"
+                                                },
                                                 color = textSecondary,
                                                 fontSize = 12.sp,
                                                 lineHeight = 17.sp
@@ -450,13 +481,19 @@ fun RoleGateScreen(
                                         }
                                     }
 
-                                    if (!showAdminPasswordBox) {
+                                    if (isAdminPasswordSaved || !showAdminPasswordBox) {
                                         Button(
-                                            onClick = { showAdminPasswordBox = true },
+                                            onClick = {
+                                                if (isAdminPasswordSaved) {
+                                                    onQuickAdminEnter()
+                                                } else {
+                                                    showAdminPasswordBox = true
+                                                }
+                                            },
                                             shape = RoundedCornerShape(14.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = secondaryAccent,
-                                                contentColor = contrastOnAccent(secondaryAccent)
+                                                containerColor = if (isAdminPasswordSaved) EmeraldSuccess else secondaryAccent,
+                                                contentColor = contrastOnAccent(if (isAdminPasswordSaved) EmeraldSuccess else secondaryAccent)
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -464,13 +501,16 @@ fun RoleGateScreen(
                                                 .testTag("role_admin_expand_btn")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.Key,
+                                                imageVector = if (isAdminPasswordSaved) Icons.Default.LockOpen else Icons.Default.Key,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.size(8.dp))
                                             Text(
-                                                text = AppStrings.get("role_admin_btn", currentLang),
+                                                text = AppStrings.get(
+                                                    if (isAdminPasswordSaved) "role_admin_saved_btn" else "role_admin_btn",
+                                                    currentLang
+                                                ),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 13.5.sp
                                             )
@@ -478,7 +518,7 @@ fun RoleGateScreen(
                                     }
 
                                     AnimatedVisibility(
-                                        visible = showAdminPasswordBox,
+                                        visible = !isAdminPasswordSaved && showAdminPasswordBox,
                                         enter = expandVertically() + fadeIn(),
                                         exit = shrinkVertically() + fadeOut()
                                     ) {

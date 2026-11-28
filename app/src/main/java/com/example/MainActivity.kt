@@ -326,6 +326,7 @@ fun LeaveTrackerMainApp(
 ) {
     val context = LocalContext.current
     val currentAccessRole by viewModel.currentAccessRole.collectAsState()
+    val isAdminPasswordSaved by viewModel.isAdminPasswordSaved.collectAsState()
     val isReadOnlyUser = currentAccessRole == AppAccessRole.USER
     val isLocked by viewModel.isLocked.collectAsState()
     val currentThemeMode by viewModel.currentThemeMode.collectAsState()
@@ -345,8 +346,10 @@ fun LeaveTrackerMainApp(
             currentLang = currentLang,
             isDarkMode = isDarkMode,
             animationsEnabled = isDynamicAnimationsEnabled,
+            isAdminPasswordSaved = isAdminPasswordSaved,
             onLanguageChange = { viewModel.setLanguage(it) },
             onSelectUser = { viewModel.selectUserRole() },
+            onQuickAdminEnter = { viewModel.enterSavedAdministrator() },
             onAttemptAdminUnlock = { password -> viewModel.authenticateAdministrator(password) }
         )
         return
