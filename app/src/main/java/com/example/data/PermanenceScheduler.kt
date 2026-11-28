@@ -5,8 +5,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 enum class PermanenceRankCategory {
     SOLDIER,
@@ -422,15 +420,19 @@ object PermanenceScheduler {
     }
 
     /**
-     * Generates an ultra-fair monthly Permanence du bureau schedule:
-     * 1. Eligible ranks strictly limited to Soldier (جندي), Corporal (عريف), Master Corporal (عريف أول).
-     * 2. Follows [customOrderIds] (or default ID order) across BOTH weekends and weekdays.
-     * 3. Weekends (Thu+Fri+Sat): 1 person per week strictly in rotation order ("كل سمانة واحد بالترتيب"),
-     *    never swapped or reordered out of sequence.
-     * 4. Programmed leaves exclude the person only during [start, return) — never deleted from roster;
-     *    re-enters automatically upon returning.
-     * 5. Weekdays follow the defined order while avoiding close clustering (e.g. Tue before Thu-Fri-Sat)
-     *    and optimizing fairness via weekday-only swaps.
+     * Finalized Permanence du bureau scheduling engine:
+     * 1. Core `dutyOrder` Scheduling:
+     *    - Eligible ranks strictly limited to Soldier (جندي), Corporal (عريف), Master Corporal (عريف أول).
+     *    - Weekend blocks (Thu+Fri+Sat) follow `dutyOrder` strictly in sequence, one person per week.
+     *    - Regular weekdays (Sun-Wed) follow `dutyOrder` as the baseline priority sequence.
+     *    - Unavailable personnel (on leave or ineligible) are excluded automatically without counting as a swap.
+     * 2. Conflict Prevention & One-Day Temporary Swap (المقايضة المؤقتة ليوم واحد):
+     *    - If the next candidate in `dutyOrder` has a duty too close to the target date (e.g. Tue before Thu-Fri-Sat)
+     *      or would work consecutive/back-to-back shifts, trigger a one-day temporary swap with the next eligible
+     *      safe candidate, preserving the base `dutyOrder` flow and placing the deferred member into priority payback.
+     * 3. Edge-Case Fallback Rule (الحماية ضد الحالات الحدية):
+     *    - When no candidate meets the ideal rest gap (e.g. small roster or heavy overlapping leaves), pick the
+     *      available candidate with the longest rest period since their last shift, preventing empty days or loops.
      */
     fun generateSchedule(
         yearMonth: String,
@@ -448,7 +450,6 @@ object PermanenceScheduler {
             eligible = allPersonnel.filter { isEligibleForPermanence(it) },
             customOrderIds = customOrderIds
         )
-
         if (eligible.isEmpty()) return emptyList()
 
         val (year, monthZeroBased) = parseYearMonth(yearMonth)
@@ -466,14 +467,16 @@ object PermanenceScheduler {
         val todayStart = Personnel.toStartOfDay(todayMillis)
 
         // Prior historical assignments strictly before this month
-        val priorHistory = historicalAssignments.filter { it.dateMillis < monthStartMillis }
-        val prevMonthTail = priorHistory.filter { it.dateMillis >= monthStartMillis - 4 * DAY_MS }
+        val priorHistory = historicalAssignments
+            .filter { it.dateMillis < monthStartMillis }
+            .sortedWith(compareBy<PermanenceAssignment> { it.dateMillis }.thenBy { it.dayOfMonth })
+        val prevMonthTail = priorHistory.filter { it.dateMillis >= monthStartMillis - 10 * DAY_MS }
 
         val blocks = buildMonthBlocks(year, monthZeroBased, prevMonthTail)
         val eligibleIds = eligible.map { it.id }.toSet()
         val eligibleById = eligible.associateBy { it.id }
 
-        // Precompute daily availability per eligible person
+        // Precompute daily availability per eligible person (leave excludes ONLY [startDay, returnDay))
         val availableDaysSetByPerson = eligible.associate { p ->
             val set = HashSet<Int>()
             for (d in 1..daysInMonth) {
@@ -485,15 +488,14 @@ object PermanenceScheduler {
             p.id to set
         }
 
-        val activePool = eligible.filter { (availableDaysSetByPerson[it.id]?.size ?: 0) > 0 }
-        if (activePool.isEmpty()) return emptyList()
-        val orderIndexById = activePool.withIndex().associate { (index, p) -> p.id to index }
+        // Keep full eligible `dutyOrder` sequence; skip unavailable members dynamically on a given day
+        if (availableDaysSetByPerson.values.all { it.isEmpty() }) return emptyList()
+        val dutyOrder = eligible
+        val orderIndexById = dutyOrder.withIndex().associate { (index, p) -> p.id to index }
 
-        // Precompute block availability
         fun isPersonAvailableForBlock(personId: Long, block: DutyBlock): Boolean {
             val daySet = availableDaysSetByPerson[personId] ?: return false
-            if (!block.days.all { it in daySet }) return false
-            return true
+            return block.days.all { it in daySet }
         }
 
         fun isPersonAlsoAvailableNextMonth(personId: Long, block: DutyBlock): Boolean {
@@ -504,49 +506,7 @@ object PermanenceScheduler {
             }
         }
 
-        // Historical cumulative counts (to ensure cross-month fairness)
-        val histTotalDays = mutableMapOf<Long, Int>()
-        val histWeekendBlocks = mutableMapOf<Long, Int>()
-        val histLastDutyMillis = mutableMapOf<Long, Long>()
-        val priorMonthCount = priorHistory.map { it.yearMonth }.distinct().size.coerceAtLeast(1)
-
-        priorHistory.groupBy { it.personnelId }.forEach { (pid, list) ->
-            if (pid in eligibleIds) {
-                histTotalDays[pid] = list.size
-                val wkCount = list.filter { it.isWeekendDay }
-                    .map { it.weekendGroupId.ifBlank { it.dateMillis.toString() } }
-                    .distinct()
-                    .size
-                histWeekendBlocks[pid] = wkCount
-                histLastDutyMillis[pid] = list.maxOf { it.dateMillis }
-            }
-        }
-
-        val avgHistDays = if (activePool.isNotEmpty()) {
-            activePool.sumOf { histTotalDays[it.id] ?: 0 }.toDouble() / activePool.size
-        } else 0.0
-        val avgHistWeekends = if (activePool.isNotEmpty()) {
-            activePool.sumOf { histWeekendBlocks[it.id] ?: 0 }.toDouble() / activePool.size
-        } else 0.0
-
-        // Fair proportional targets for THIS month based on days present
-        val totalAvailableSum = activePool.sumOf { availableDaysSetByPerson[it.id]?.size ?: 0 }
-            .coerceAtLeast(1)
-        val fairDaysTarget = activePool.associate { p ->
-            val avail = availableDaysSetByPerson[p.id]?.size ?: 0
-            p.id to (daysInMonth.toDouble() * avail.toDouble() / totalAvailableSum.toDouble())
-        }
-
-        val weekendBlocks = blocks.filter { it.isWeekend }
-        val availWeekendCounts = activePool.associate { p ->
-            p.id to weekendBlocks.count { isPersonAvailableForBlock(p.id, it) }
-        }
-        val totalAvailWeekendsSum = availWeekendCounts.values.sum().coerceAtLeast(1)
-        val fairWeekendsTarget = activePool.associate { p ->
-            p.id to (weekendBlocks.size.toDouble() * (availWeekendCounts[p.id] ?: 0).toDouble() / totalAvailWeekendsSum.toDouble())
-        }
-
-        // Map existing locked assignments
+        // Map existing locked assignments first (preserving weekend unity)
         val lockedByDay = if (preserveLocked) {
             existingMonthAssignments
                 .filter { it.isLocked && it.personnelId in eligibleIds }
@@ -556,7 +516,6 @@ object PermanenceScheduler {
         val blockAssignments = arrayOfNulls<Long>(blocks.size)
         val blockLocked = BooleanArray(blocks.size)
 
-        // Apply locked days first (preserving Thu-Fri-Sat unity if any day of a weekend is locked)
         for (i in blocks.indices) {
             val block = blocks[i]
             val lockedDay = block.days.firstNotNullOfOrNull { d -> lockedByDay[d] }
@@ -566,7 +525,6 @@ object PermanenceScheduler {
             }
         }
 
-        // Helper: collect all occupied day millis intervals (prior month tail + assigned blocks) for rest calculation
         fun restGapBetweenMillis(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Int {
             return if (aEnd < bStart) {
                 ((bStart - aEnd) / DAY_MS).toInt() - 1
@@ -577,14 +535,18 @@ object PermanenceScheduler {
             }
         }
 
-        fun minRestGapForCandidate(personId: Long, targetIdx: Int): Int {
+        // Returns Pair(minRestGapDays, touchesWeekendAtMinOrCloseGap)
+        fun analyzeRestProximity(personId: Long, targetIdx: Int): Pair<Int, Boolean> {
             val target = blocks[targetIdx]
             var bestMinGap = 999
+            var closeToWeekend = false
 
-            // Check prior month's tail days so Dec 1 doesn't clash with Nov 28-30
-            prevMonthTail.filter { it.personnelId == personId }.forEach { prev ->
-                val gap = restGapBetweenMillis(prev.dateMillis, prev.dateMillis, target.startMillis, target.endMillis)
-                if (gap < bestMinGap) bestMinGap = gap
+            prevMonthTail.forEach { prev ->
+                if (prev.personnelId == personId) {
+                    val gap = restGapBetweenMillis(prev.dateMillis, prev.dateMillis, target.startMillis, target.endMillis)
+                    if (gap < bestMinGap) bestMinGap = gap
+                    if (prev.isWeekendDay && gap <= 2) closeToWeekend = true
+                }
             }
 
             for (i in blocks.indices) {
@@ -592,12 +554,40 @@ object PermanenceScheduler {
                 val other = blocks[i]
                 val gap = restGapBetweenMillis(other.startMillis, other.endMillis, target.startMillis, target.endMillis)
                 if (gap < bestMinGap) bestMinGap = gap
+                if (other.isWeekend && gap <= 2) closeToWeekend = true
             }
-            return bestMinGap
+
+            return bestMinGap to closeToWeekend
         }
 
-        // Helper: current assigned day & weekend counts
-        fun countAssignedDays(personId: Long): Int {
+        fun elapsedDaysSinceLastShiftBefore(personId: Long, targetStartMillis: Long): Int {
+            var latestEndMillis: Long? = null
+
+            for (prev in priorHistory) {
+                if (prev.personnelId == personId && prev.dateMillis < targetStartMillis) {
+                    if (latestEndMillis == null || prev.dateMillis > latestEndMillis) {
+                        latestEndMillis = prev.dateMillis
+                    }
+                }
+            }
+
+            for (i in blocks.indices) {
+                if (blockAssignments[i] == personId && blocks[i].endMillis < targetStartMillis) {
+                    val endMs = blocks[i].endMillis
+                    if (latestEndMillis == null || endMs > latestEndMillis) {
+                        latestEndMillis = endMs
+                    }
+                }
+            }
+
+            return if (latestEndMillis == null) {
+                10_000
+            } else {
+                ((targetStartMillis - latestEndMillis) / DAY_MS).toInt().coerceAtLeast(0)
+            }
+        }
+
+        fun countAssignedDaysInMonth(personId: Long): Int {
             var sum = 0
             for (i in blocks.indices) {
                 if (blockAssignments[i] == personId) sum += blocks[i].length
@@ -605,26 +595,16 @@ object PermanenceScheduler {
             return sum
         }
 
-        fun countAssignedWeekends(personId: Long): Int {
-            var sum = 0
-            for (i in blocks.indices) {
-                if (blocks[i].isWeekend && blockAssignments[i] == personId) sum++
-            }
-            return sum
-        }
-
         // =========================================================================
-        // STAGE 1: Assign Weekend Blocks (Thu+Fri+Sat) strictly IN ORDER, one per week
-        // Rule: "في ايام نهاية الاسبوع خلي ماتبدلش بين الافراد خليهم بالترتيب كل سمانة واحد"
-        // Rule: "لكن في ايام نهاية الاسبوع لاتعكس بين الافراد ابدا"
+        // STAGE 1: Weekend Blocks (Thu+Fri+Sat) strictly following `dutyOrder`
+        // One person per weekend in exact order; unavailable members are skipped cleanly
+        // without swaps. Cross-month Thu -> Fri/Sat continuation stays with same member.
         // =========================================================================
         val lastPriorWeekendPid = priorHistory
-            .filter { it.isWeekendDay }
-            .sortedWith(compareBy<PermanenceAssignment> { it.dateMillis }.thenBy { it.dayOfMonth })
-            .lastOrNull()
+            .lastOrNull { it.isWeekendDay }
             ?.personnelId
         var weekendCursor = if (lastPriorWeekendPid != null && orderIndexById.containsKey(lastPriorWeekendPid)) {
-            ((orderIndexById[lastPriorWeekendPid] ?: 0) + 1) % activePool.size
+            ((orderIndexById[lastPriorWeekendPid] ?: 0) + 1) % dutyOrder.size
         } else {
             0
         }
@@ -633,292 +613,168 @@ object PermanenceScheduler {
         for (idx in weekendIndices) {
             val block = blocks[idx]
 
-            // Respect manually locked weekend assignments while keeping rotation pointer advancing cleanly
             if (blockLocked[idx]) {
                 val lockedPid = blockAssignments[idx]
                 if (lockedPid != null) {
                     orderIndexById[lockedPid]?.let { lockedIdx ->
-                        weekendCursor = (lockedIdx + 1) % activePool.size
+                        weekendCursor = (lockedIdx + 1) % dutyOrder.size
                     }
                 }
                 continue
             }
 
-            // 1. Honor cross-month Thursday -> Friday/Saturday continuity when available
+            // Cross-month continuity: Friday/Saturday belong to Thursday's assignee from previous month
             val carryId = block.carryCandidatePersonnelId
             if (carryId != null && carryId in eligibleIds && isPersonAvailableForBlock(carryId, block)) {
                 blockAssignments[idx] = carryId
                 orderIndexById[carryId]?.let { carryOrderIdx ->
-                    weekendCursor = (carryOrderIdx + 1) % activePool.size
+                    weekendCursor = (carryOrderIdx + 1) % dutyOrder.size
                 }
                 continue
             }
 
-            // 2. Pick the next available person strictly in cyclic rotation order
             var chosenPid: Long? = null
             var chosenOrderIdx = weekendCursor
-            for (offset in 0 until activePool.size) {
-                val candidateIdx = (weekendCursor + offset) % activePool.size
-                val candidate = activePool[candidateIdx]
-                if (isPersonAvailableForBlock(candidate.id, block)) {
-                    chosenPid = candidate.id
-                    chosenOrderIdx = candidateIdx
+
+            // Prefer candidate available on both this month's weekend days and any next-month spillover days
+            for (offset in 0 until dutyOrder.size) {
+                val candIdx = (weekendCursor + offset) % dutyOrder.size
+                val cand = dutyOrder[candIdx]
+                if (isPersonAvailableForBlock(cand.id, block) && isPersonAlsoAvailableNextMonth(cand.id, block)) {
+                    chosenPid = cand.id
+                    chosenOrderIdx = candIdx
                     break
+                }
+            }
+
+            // Fallback within month's weekend days if nobody can cover next-month lookahead
+            if (chosenPid == null) {
+                for (offset in 0 until dutyOrder.size) {
+                    val candIdx = (weekendCursor + offset) % dutyOrder.size
+                    val cand = dutyOrder[candIdx]
+                    if (isPersonAvailableForBlock(cand.id, block)) {
+                        chosenPid = cand.id
+                        chosenOrderIdx = candIdx
+                        break
+                    }
                 }
             }
 
             if (chosenPid != null) {
                 blockAssignments[idx] = chosenPid
-                weekendCursor = (chosenOrderIdx + 1) % activePool.size
+                weekendCursor = (chosenOrderIdx + 1) % dutyOrder.size
             }
         }
 
         // =========================================================================
-        // STAGE 2: Assign Regular Weekdays (Sun, Mon, Tue, Wed) based on the same order
-        // while strongly avoiding close clusters (no Tue before Thu-Fri-Sat weekend!)
+        // STAGE 2: Regular Weekdays (Sun-Wed) using `dutyOrder` + One-Day Temporary Swap
+        // + Longest-Rest-Period Fallback
         // =========================================================================
         val lastPriorWeekdayPid = priorHistory
-            .filter { !it.isWeekendDay }
-            .sortedWith(compareBy<PermanenceAssignment> { it.dateMillis }.thenBy { it.dayOfMonth })
-            .lastOrNull()
+            .lastOrNull { !it.isWeekendDay }
             ?.personnelId
         var weekdayCursor = if (lastPriorWeekdayPid != null && orderIndexById.containsKey(lastPriorWeekdayPid)) {
-            ((orderIndexById[lastPriorWeekdayPid] ?: 0) + 1) % activePool.size
+            ((orderIndexById[lastPriorWeekdayPid] ?: 0) + 1) % dutyOrder.size
         } else {
             0
         }
 
+        // FIFO queue of candidates deferred due to a proximity/consecutive-shift conflict (never for leave!)
+        val deferredQueue = mutableListOf<Long>()
+
         val unlockedWeekdayIndices = blocks.indices.filter { !blocks[it].isWeekend && !blockLocked[it] }
         for (idx in unlockedWeekdayIndices) {
             val block = blocks[idx]
-            val candidates = activePool.filter { isPersonAvailableForBlock(it.id, block) }
-            if (candidates.isEmpty()) continue
+            val availableToday = dutyOrder.filter { isPersonAvailableForBlock(it.id, block) }
+            if (availableToday.isEmpty()) continue
 
-            val scored = candidates.map { person ->
-                val pid = person.id
-                val curDays = countAssignedDays(pid)
-                val targetDays = (fairDaysTarget[pid] ?: 1.0).coerceAtLeast(0.5)
-                val histDaySurplus = (histTotalDays[pid] ?: 0) - avgHistDays
-
-                val minGap = minRestGapForCandidate(pid, idx)
-                val nearWeekend = blocks.indices.any { bIdx ->
-                    blocks[bIdx].isWeekend &&
-                        blockAssignments[bIdx] == pid &&
-                        restGapBetweenMillis(blocks[bIdx].startMillis, blocks[bIdx].endMillis, block.startMillis, block.endMillis) <= 2
-                }
-
-                // Strong spacing penalty: NEVER Tue before Thu-Fri-Sat (gap=1) or close clusters!
-                val spacingPenalty = when {
-                    minGap <= 0 -> 800_000.0
-                    minGap == 1 && nearWeekend -> 450_000.0
-                    minGap == 1 -> 150_000.0
-                    minGap == 2 && nearWeekend -> 85_000.0
-                    minGap == 2 -> 16_000.0
-                    minGap == 3 -> 2_500.0
-                    else -> max(0, 6 - minGap) * 180.0
-                }
-
-                val orderIdx = orderIndexById[pid] ?: 0
-                val cyclicStep = (orderIdx - weekdayCursor + activePool.size) % activePool.size
-                val orderPenalty = cyclicStep * 4_000.0
-
-                val dayBalanceScore = ((curDays + 1 + 0.25 * histDaySurplus) - targetDays) * 5_500.0
-                val returnGrace = if (isExactReturnDay(person, block.startMillis, allLeaves)) 450.0 else 0.0
-                val spreadBonus = -min(minGap, 10) * 110.0
-
-                val totalScore = spacingPenalty + orderPenalty + dayBalanceScore + returnGrace + spreadBonus
-                Triple(pid, orderIdx, totalScore)
+            val availableIdsToday = availableToday.map { it.id }.toSet()
+            val idealRestGap = when {
+                availableToday.size >= 4 -> 2
+                availableToday.size == 3 -> 1
+                else -> 1
             }
 
-            val winner = scored.minByOrNull { it.third }
-            if (winner != null) {
-                blockAssignments[idx] = winner.first
-                weekdayCursor = (winner.second + 1) % activePool.size
-            }
-        }
-
-        // =========================================================================
-        // STAGE 3: Global Pairwise Swap Optimization — WEEKDAYS ONLY!
-        // Rule: "اذا تطلب الامر اعكس بين شخصين لتحقيق العدل"
-        // Rule: "لكن في ايام نهاية الاسبوع لاتعكس بين الافراد ابدا"
-        // =========================================================================
-        val swappableWeekdayIndices = blocks.indices.filter { !blocks[it].isWeekend && !blockLocked[it] }
-
-        fun evaluateGlobalScheduleLoss(): Double {
-            val dayCounts = mutableMapOf<Long, Int>()
-            val shiftIntervalsByPerson = mutableMapOf<Long, MutableList<Triple<Long, Long, Boolean>>>()
-
-            activePool.forEach { p ->
-                dayCounts[p.id] = 0
-                shiftIntervalsByPerson[p.id] = mutableListOf()
+            fun hasSchedulingConflict(personId: Long): Boolean {
+                val (minGap, closeToWeekend) = analyzeRestProximity(personId, idx)
+                // Always prevent back-to-back shifts (gap <= 0) and Tuesday-before / Sunday-Monday-after weekend (gap <= 1 near weekend)
+                if (minGap <= 0) return true
+                if (closeToWeekend && minGap < 2) return true
+                return minGap < idealRestGap
             }
 
-            // Include prior month tail so Dec 1-3 spacing is optimized seamlessly
-            prevMonthTail.forEach { prev ->
-                if (prev.personnelId in eligibleIds) {
-                    shiftIntervalsByPerson.getOrPut(prev.personnelId) { mutableListOf() }
-                        .add(Triple(prev.dateMillis, prev.dateMillis, prev.isWeekendDay))
-                }
+            var chosenPid: Long? = null
+            var chosenFromPayback = false
+
+            // 1. Priority payback: check if a previously deferred person is available today and now safely rested
+            val paybackPid = deferredQueue.firstOrNull { dPid ->
+                dPid in availableIdsToday && !hasSchedulingConflict(dPid)
+            }
+            if (paybackPid != null) {
+                chosenPid = paybackPid
+                deferredQueue.remove(paybackPid)
+                chosenFromPayback = true
             }
 
-            var unassignedPenalty = 0.0
-            for (i in blocks.indices) {
-                val pid = blockAssignments[i]
-                if (pid == null) {
-                    unassignedPenalty += 2_000_000.0
-                } else {
-                    dayCounts[pid] = (dayCounts[pid] ?: 0) + blocks[i].length
-                    shiftIntervalsByPerson.getOrPut(pid) { mutableListOf() }
-                        .add(Triple(blocks[i].startMillis, blocks[i].endMillis, blocks[i].isWeekend))
-                }
-            }
+            // 2. Normal `dutyOrder` walk starting from `weekdayCursor`:
+            //    - Unavailable members are excluded naturally WITHOUT entering `deferredQueue`.
+            //    - Available members with a proximity/back-to-back conflict trigger a 1-day temporary swap
+            //      (queued for later priority payback) while picking the next safe candidate in `dutyOrder`.
+            if (chosenPid == null) {
+                val newlyDeferred = mutableListOf<Long>()
+                for (offset in 0 until dutyOrder.size) {
+                    val candIdx = (weekdayCursor + offset) % dutyOrder.size
+                    val cand = dutyOrder[candIdx]
+                    if (cand.id !in availableIdsToday) continue
 
-            // 1. Fairness loss: minimize variance & max-min spread relative to availability-weighted quota
-            var fairnessLoss = 0.0
-            val deviations = activePool.map { p ->
-                val actual = (dayCounts[p.id] ?: 0).toDouble()
-                val target = fairDaysTarget[p.id] ?: 0.0
-                val histAdj = 0.22 * ((histTotalDays[p.id] ?: 0) - avgHistDays) / priorMonthCount.toDouble()
-                (actual + histAdj) - target
-            }
-            for (dev in deviations) {
-                fairnessLoss += dev * dev * 18_000.0
-            }
-            if (deviations.isNotEmpty()) {
-                val spread = (deviations.max() - deviations.min())
-                fairnessLoss += spread * spread * 28_000.0
-            }
-
-            // 2. Spacing & anti-clumping loss across every person's shifts
-            var spacingLoss = 0.0
-            var returnGraceLoss = 0.0
-            for (p in activePool) {
-                val shifts = shiftIntervalsByPerson[p.id]?.sortedBy { it.first } ?: continue
-                val availSpanDays = (availableDaysSetByPerson[p.id]?.size ?: daysInMonth).toDouble()
-                val shiftCount = shifts.count { it.first >= monthStartMillis }.coerceAtLeast(1)
-                val idealStride = (availSpanDays / shiftCount.toDouble()).coerceAtLeast(2.0)
-
-                for (k in 0 until shifts.size - 1) {
-                    val s1 = shifts[k]
-                    val s2 = shifts[k + 1]
-                    // Ignore pairs entirely in previous month
-                    if (s2.second < monthStartMillis) continue
-                    val gap = ((s2.first - s1.second) / DAY_MS).toInt() - 1
-                    val touchesWeekend = s1.third || s2.third
-
-                    spacingLoss += when {
-                        gap <= 0 -> 1_200_000.0
-                        gap == 1 && touchesWeekend -> 450_000.0
-                        gap == 1 -> 150_000.0
-                        gap == 2 && touchesWeekend -> 95_000.0
-                        gap == 2 -> 22_000.0
-                        gap == 3 && touchesWeekend -> 12_000.0
-                        gap == 3 -> 3_200.0
-                        else -> 0.0
+                    if (!hasSchedulingConflict(cand.id)) {
+                        chosenPid = cand.id
+                        break
+                    } else {
+                        newlyDeferred += cand.id
                     }
+                }
 
-                    // Even-spread encouragement: reward uniform spacing across the month
-                    val center1 = (s1.first + s1.second) / 2.0
-                    val center2 = (s2.first + s2.second) / 2.0
-                    val centerDistDays = (center2 - center1) / DAY_MS.toDouble()
-                    if (centerDistDays < idealStride * 0.65) {
-                        val deficit = (idealStride * 0.65) - centerDistDays
-                        spacingLoss += deficit * deficit * 650.0
+                if (chosenPid != null) {
+                    newlyDeferred.forEach { dId ->
+                        if (dId !in deferredQueue) deferredQueue += dId
                     }
                 }
             }
 
-            var orderFlowLoss = 0.0
-            if (activePool.size >= 2) {
-                var prevWdOrderIdx: Int? = null
-                for (i in blocks.indices) {
-                    if (blocks[i].isWeekend) continue
-                    val pid = blockAssignments[i] ?: continue
-                    val curIdx = orderIndexById[pid] ?: continue
-                    if (prevWdOrderIdx != null) {
-                        val step = (curIdx - prevWdOrderIdx + activePool.size) % activePool.size
-                        orderFlowLoss += when {
-                            step == 1 -> 0.0
-                            step == 0 -> 800.0
-                            step <= activePool.size / 2 -> (step - 1) * 180.0
-                            else -> 650.0
+            // 3. Edge-case Fallback Rule (الحماية ضد الحالات الحدية):
+            //    No available candidate met the ideal rest gap -> pick the available candidate with the
+            //    longest rest period since their last shift (never back-to-back if any non-consecutive exists).
+            if (chosenPid == null) {
+                val fallbackWinner = availableToday.maxWithOrNull(
+                    compareBy<Personnel> { p ->
+                        val (minGap, closeToWk) = analyzeRestProximity(p.id, idx)
+                        when {
+                            minGap >= 1 && !closeToWk -> 2
+                            minGap >= 1 -> 1
+                            else -> 0
                         }
+                    }.thenBy { p ->
+                        analyzeRestProximity(p.id, idx).first
+                    }.thenBy { p ->
+                        elapsedDaysSinceLastShiftBefore(p.id, block.startMillis)
+                    }.thenByDescending { p ->
+                        countAssignedDaysInMonth(p.id)
+                    }.thenByDescending { p ->
+                        val idxInOrder = orderIndexById[p.id] ?: 0
+                        (idxInOrder - weekdayCursor + dutyOrder.size) % dutyOrder.size
                     }
-                    prevWdOrderIdx = curIdx
-                }
+                )
+                chosenPid = fallbackWinner?.id
             }
 
-            for (i in blocks.indices) {
-                val pid = blockAssignments[i] ?: continue
-                val p = eligibleById[pid] ?: continue
-                if (!blocks[i].isWeekend && isExactReturnDay(p, blocks[i].startMillis, allLeaves)) {
-                    returnGraceLoss += 350.0
-                }
-            }
-
-            return unassignedPenalty + fairnessLoss + spacingLoss + orderFlowLoss + returnGraceLoss
-        }
-
-        if (swappableWeekdayIndices.isNotEmpty() && activePool.size >= 2) {
-            var currentLoss = evaluateGlobalScheduleLoss()
-            var improved = true
-            var iterations = 0
-
-            while (improved && iterations < 120) {
-                improved = false
-                iterations++
-
-                // A. Try pairwise swaps between two unlocked weekdays ("اعكس بين شخصين")
-                for (a in 0 until swappableWeekdayIndices.size) {
-                    val idxA = swappableWeekdayIndices[a]
-                    val pidA = blockAssignments[idxA] ?: continue
-                    val blockA = blocks[idxA]
-
-                    for (b in a + 1 until swappableWeekdayIndices.size) {
-                        val idxB = swappableWeekdayIndices[b]
-                        val pidB = blockAssignments[idxB] ?: continue
-                        if (pidA == pidB) continue
-                        val blockB = blocks[idxB]
-
-                        if (!isPersonAvailableForBlock(pidB, blockA) ||
-                            !isPersonAvailableForBlock(pidA, blockB)
-                        ) continue
-
-                        blockAssignments[idxA] = pidB
-                        blockAssignments[idxB] = pidA
-                        val nextLoss = evaluateGlobalScheduleLoss()
-                        if (nextLoss + 0.01 < currentLoss) {
-                            currentLoss = nextLoss
-                            improved = true
-                            break
-                        } else {
-                            blockAssignments[idxA] = pidA
-                            blockAssignments[idxB] = pidB
-                        }
+            if (chosenPid != null) {
+                blockAssignments[idx] = chosenPid
+                deferredQueue.remove(chosenPid)
+                if (!chosenFromPayback || dutyOrder[weekdayCursor].id == chosenPid) {
+                    orderIndexById[chosenPid]?.let { chosenOrderIdx ->
+                        weekdayCursor = (chosenOrderIdx + 1) % dutyOrder.size
                     }
-                    if (improved) break
-                }
-
-                if (improved) continue
-
-                // B. Try single-weekday reassignment to a fairer/more-rested colleague
-                for (idx in swappableWeekdayIndices) {
-                    val block = blocks[idx]
-                    val oldPid = blockAssignments[idx]
-                    var bestNewPid = oldPid
-                    for (candidate in activePool) {
-                        if (candidate.id == oldPid) continue
-                        if (!isPersonAvailableForBlock(candidate.id, block)) continue
-                        blockAssignments[idx] = candidate.id
-                        val nextLoss = evaluateGlobalScheduleLoss()
-                        if (nextLoss + 0.01 < currentLoss) {
-                            currentLoss = nextLoss
-                            bestNewPid = candidate.id
-                            improved = true
-                        }
-                    }
-                    blockAssignments[idx] = bestNewPid
-                    if (improved) break
                 }
             }
         }

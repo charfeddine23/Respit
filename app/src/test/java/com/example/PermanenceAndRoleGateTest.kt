@@ -223,7 +223,7 @@ class PermanenceAndRoleGateTest {
             }
         }
 
-        // 4. Ultra-fairness across 6 eligible people over 30 days -> spread <= 1 day
+        // 4. Balanced weekday rotation across 6 eligible people & generous rest gaps under strict dutyOrder weekends
         val summary = PermanenceScheduler.evaluateMonth(
             yearMonth = "2027-06",
             monthAssignments = assignments,
@@ -232,7 +232,9 @@ class PermanenceAndRoleGateTest {
             historicalAssignments = assignments,
             todayMillis = dateMillis(2027, Calendar.JUNE, 1)
         )
-        assertTrue("Expected fairness spread <= 1 day, got ${summary.fairnessSpreadDays}", summary.fairnessSpreadDays <= 1)
+        val weekdayCounts = summary.rosterStats.map { it.weekdayCount }
+        val weekdaySpread = (weekdayCounts.maxOrNull() ?: 0) - (weekdayCounts.minOrNull() ?: 0)
+        assertTrue("Expected balanced weekday spread <= 1, got $weekdaySpread ($weekdayCounts)", weekdaySpread <= 1)
         assertTrue("Expected zero conflicts, got ${summary.conflicts.size}", summary.conflicts.isEmpty())
     }
 
@@ -746,5 +748,69 @@ class PermanenceAndRoleGateTest {
         assertTrue(vmSecondLaunch.isAdminPasswordSaved.value)
         assertTrue(vmSecondLaunch.enterSavedAdministrator())
         assertEquals(AppAccessRole.ADMINISTRATOR, vmSecondLaunch.currentAccessRole.value)
+    }
+
+    @Test
+    fun `permanence triggers one-day temporary swap for weekend conflict and gives deferred person priority payback`() {
+        val roster = sampleRosterWithMixedRanks().filter { it.id <= 6L }
+        val customOrder = listOf(1L, 2L, 3L, 4L, 5L, 6L)
+
+        // Dec 2026 starts Tuesday Dec 1.
+        // Weekend 1 (Dec 3-5) goes to 1L.
+        // On Tuesday Dec 1, 1L is first in weekday dutyOrder but conflicts with Dec 3-5 ->
+        // 2L temporarily takes Dec 1 (one-day swap), base dutyOrder continues (3L on Dec 2, 4L on Dec 6, 5L on Dec 7),
+        // and 1L receives priority payback on Dec 8 once safely rested!
+        val dec = PermanenceScheduler.generateSchedule(
+            yearMonth = "2026-12",
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = customOrder
+        ).associateBy { it.dayOfMonth }
+
+        assertEquals(1L, dec[3]?.personnelId)
+        assertEquals(1L, dec[4]?.personnelId)
+        assertEquals(1L, dec[5]?.personnelId)
+
+        assertEquals(2L, dec[1]?.personnelId) // Temporary 1-day swap
+        assertEquals(3L, dec[2]?.personnelId) // Preserved dutyOrder sequence
+        assertEquals(4L, dec[6]?.personnelId)
+        assertEquals(5L, dec[7]?.personnelId)
+        assertEquals(1L, dec[8]?.personnelId) // Priority payback for deferred member 1L
+        assertEquals(6L, dec[9]?.personnelId) // Resumes base dutyOrder with 6L
+    }
+
+    @Test
+    fun `permanence fallback rule fills constrained roster with longest-rest deterministic choices and zero empty days`() {
+        // Only 2 eligible personnel available in Jan 2027 (others absent for full month)
+        val janStart = dateMillis(2027, Calendar.JANUARY, 1)
+        val febStart = dateMillis(2027, Calendar.FEBRUARY, 1)
+        val roster = listOf(
+            Personnel(id = 1L, fullName = "الأول", rank = "جندي - Djoundi / Soldat", registrationNumber = "F-1", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true),
+            Personnel(id = 2L, fullName = "الثاني", rank = "عريف - Caporal", registrationNumber = "F-2", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true),
+            Personnel(id = 3L, fullName = "غائب", rank = "عريف أول - Caporal-Chef", registrationNumber = "F-3", startDateMillis = janStart, returnDateMillis = febStart, isReturnedToDuty = false)
+        )
+        val leaves = listOf(
+            LeaveRecord(id = 99L, personnelId = 3L, personnelName = "غائب", rank = "عريف أول - Caporal-Chef", registrationNumber = "F-3", leaveType = "عطلة", startDateMillis = janStart, returnDateMillis = febStart, durationDays = 31L)
+        )
+
+        val run1 = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-01",
+            allPersonnel = roster,
+            allLeaves = leaves,
+            todayMillis = janStart,
+            customOrderIds = listOf(1L, 2L, 3L)
+        )
+        val run2 = PermanenceScheduler.generateSchedule(
+            yearMonth = "2027-01",
+            allPersonnel = roster,
+            allLeaves = leaves,
+            todayMillis = janStart,
+            customOrderIds = listOf(1L, 2L, 3L)
+        )
+
+        assertEquals(31, run1.size)
+        assertTrue(run1.none { it.personnelId == 3L })
+        assertEquals(run1.map { it.personnelId }, run2.map { it.personnelId })
     }
 }
