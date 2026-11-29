@@ -152,6 +152,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isAdminPasswordSaved = MutableStateFlow(settingsManager.isAdminPasswordVerified)
     val isAdminPasswordSaved: StateFlow<Boolean> = _isAdminPasswordSaved.asStateFlow()
 
+    private val _signedInUserEmail = MutableStateFlow<String?>(null)
+    val signedInUserEmail: StateFlow<String?> = _signedInUserEmail.asStateFlow()
+
+    val wasUserRoleSaved: Boolean
+        get() = settingsManager.savedAccessRole == AppAccessRole.USER.name
+
+    val wasAdminRoleSaved: Boolean
+        get() = settingsManager.savedAccessRole == AppAccessRole.ADMINISTRATOR.name
+
     val currentAccessRole = MutableStateFlow(
         if (settingsManager.isAdminPasswordVerified &&
             settingsManager.savedAccessRole == AppAccessRole.ADMINISTRATOR.name
@@ -164,9 +173,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val isReadOnlyUser: Boolean
         get() = currentAccessRole.value == AppAccessRole.USER
 
-    fun selectUserRole() {
+    fun selectUserRole(email: String? = null) {
+        _signedInUserEmail.value = email
         settingsManager.savedAccessRole = AppAccessRole.USER.name
         currentAccessRole.value = AppAccessRole.USER
+    }
+
+    fun updateSignedInUserEmail(email: String?) {
+        _signedInUserEmail.value = email
     }
 
     fun authenticateAdministrator(password: String): Boolean {
@@ -175,6 +189,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         val expected = ADMIN_PASSWORD_SHA256_BYTES
         val matches = MessageDigest.isEqual(digest, expected)
         if (matches) {
+            _signedInUserEmail.value = null
             settingsManager.isAdminPasswordVerified = true
             settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
             _isAdminPasswordSaved.value = true
@@ -184,8 +199,25 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         return matches
     }
 
+    fun enterAuthenticatedAdministrator(email: String? = null) {
+        _signedInUserEmail.value = email
+        settingsManager.isAdminPasswordVerified = true
+        settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
+        _isAdminPasswordSaved.value = true
+        currentAccessRole.value = AppAccessRole.ADMINISTRATOR
+        triggerAutoPermanenceSync()
+    }
+
+    fun enterGuestAdministrator() {
+        _signedInUserEmail.value = null
+        settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
+        currentAccessRole.value = AppAccessRole.ADMINISTRATOR
+        triggerAutoPermanenceSync()
+    }
+
     fun enterSavedAdministrator(): Boolean {
         if (!settingsManager.isAdminPasswordVerified) return false
+        _signedInUserEmail.value = null
         settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
         _isAdminPasswordSaved.value = true
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
@@ -194,6 +226,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun switchAccessRole() {
+        _signedInUserEmail.value = null
         settingsManager.savedAccessRole = ""
         currentAccessRole.value = AppAccessRole.UNSELECTED
     }

@@ -139,6 +139,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.util.Patterns
+import androidx.credentials.CredentialManager
+import com.example.auth.UserAuthHelper
 import com.example.data.AppThemeMode
 import com.example.data.LeaveStatus
 import com.example.data.Personnel
@@ -146,9 +149,13 @@ import com.example.data.formatRank
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.SortOption
+import com.google.firebase.auth.FirebaseAuth
 import androidx.fragment.app.FragmentActivity
 import com.example.ui.components.AddEditPersonnelDialog
 import com.example.ui.components.AddNewLeaveDialog
+import com.example.ui.components.AdminLoginScreen
+import com.example.ui.components.AdminRegisterScreen
+import com.example.ui.components.AdminWelcomeScreen
 import com.example.ui.components.AppBottomNavigationPanel
 import com.example.ui.components.PersonnelLeaveHistoryDialog
 import com.example.ui.components.AppNavPage
@@ -166,6 +173,7 @@ import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.components.StatisticsSection
 import com.example.ui.components.TopBarFadeToBlurOverlay
 import com.example.ui.components.TrashBinDialog
+import com.example.ui.components.UserLoginScreen
 import com.example.ui.screens.AnalyticsDashboardScreen
 import com.example.ui.screens.NotificationScreen
 import com.example.ui.screens.PermanenceScreen
@@ -320,6 +328,14 @@ class MainActivity : FragmentActivity() {
     }
 }
 
+private enum class AuthPortalStep {
+    ROLE_GATE,
+    USER_LOGIN,
+    ADMIN_WELCOME,
+    ADMIN_LOGIN,
+    ADMIN_REGISTER
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LeaveTrackerMainApp(
@@ -327,9 +343,20 @@ fun LeaveTrackerMainApp(
     openNotificationsSignal: Int = 0
 ) {
     val context = LocalContext.current
+    val authScope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
     val currentAccessRole by viewModel.currentAccessRole.collectAsState()
     val isAdminPasswordSaved by viewModel.isAdminPasswordSaved.collectAsState()
+    val signedInUserEmail by viewModel.signedInUserEmail.collectAsState()
     val isReadOnlyUser = currentAccessRole == AppAccessRole.USER
+
+    var authStep by rememberSaveable { mutableStateOf(AuthPortalStep.ROLE_GATE) }
+    var isEmailAuthLoading by remember { mutableStateOf(false) }
+    var isGoogleAuthLoading by remember { mutableStateOf(false) }
+    var authErrorMessage by remember { mutableStateOf<String?>(null) }
+    var authInfoMessage by remember { mutableStateOf<String?>(null) }
+    var firebaseUserEmail by remember { mutableStateOf(UserAuthHelper.currentSignedInEmail()) }
+
     val isLocked by viewModel.isLocked.collectAsState()
     val currentThemeMode by viewModel.currentThemeMode.collectAsState()
     val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsState()
@@ -343,17 +370,373 @@ fun LeaveTrackerMainApp(
     val isFitToScreenEnabled by viewModel.isFitToScreenEnabled.collectAsState()
     val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
 
-    if (currentAccessRole == AppAccessRole.UNSELECTED) {
-        RoleGateScreen(
-            currentLang = currentLang,
-            isDarkMode = isDarkMode,
-            animationsEnabled = isDynamicAnimationsEnabled,
-            isAdminPasswordSaved = isAdminPasswordSaved,
-            onLanguageChange = { viewModel.setLanguage(it) },
-            onSelectUser = { viewModel.selectUserRole() },
-            onQuickAdminEnter = { viewModel.enterSavedAdministrator() },
-            onAttemptAdminUnlock = { password -> viewModel.authenticateAdministrator(password) }
+    fun clearAuthFeedback() {
+        authErrorMessage = null
+        authInfoMessage = null
+        isEmailAuthLoading = false
+        isGoogleAuthLoading = false
+    }
+
+    fun mapFirebaseAuthError(errorCode: String?, message: String?): String {
+        return when (errorCode) {
+            "ERROR_OPERATION_NOT_ALLOWED" -> AppStrings.get("user_login_provider_disabled", currentLang)
+            "ERROR_WEAK_PASSWORD" -> AppStrings.get("admin_weak_password", currentLang)
+            "ERROR_EMAIL_ALREADY_IN_USE" -> AppStrings.get("admin_email_in_use", currentLang)
+            "ERROR_INVALID_EMAIL" -> AppStrings.get("user_login_invalid_email", currentLang)
+            "ERROR_INVALID_CREDENTIAL",
+            "ERROR_WRONG_PASSWORD",
+            "ERROR_USER_NOT_FOUND" -> AppStrings.get("user_login_auth_error", currentLang)
+            else -> message?.takeIf { it.isNotBlank() } ?: AppStrings.get("user_login_auth_error", currentLang)
+        }
+    }
+
+    fun validateLoginInputs(email: String, password: String): String? {
+        val trimmed = email.trim()
+        if (trimmed.isEmpty()) return AppStrings.get("user_login_empty_email", currentLang)
+        if (!Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
+            return AppStrings.get("user_login_invalid_email", currentLang)
+        }
+        if (password.isEmpty()) return AppStrings.get("user_login_empty_password", currentLang)
+        return null
+    }
+
+    fun launchAdminGoogleSignIn() {
+        isGoogleAuthLoading = true
+        authErrorMessage = null
+        authInfoMessage = null
+        UserAuthHelper.attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            scope = authScope,
+            onAuthSuccess = { email ->
+                isGoogleAuthLoading = false
+                firebaseUserEmail = email
+                viewModel.enterAuthenticatedAdministrator(email)
+            },
+            onUnauthenticated = {
+                UserAuthHelper.onGoogleSignInClicked(
+                    context = context,
+                    credentialManager = credentialManager,
+                    scope = authScope,
+                    onAuthSuccess = { email ->
+                        isGoogleAuthLoading = false
+                        firebaseUserEmail = email
+                        viewModel.enterAuthenticatedAdministrator(email)
+                    },
+                    onAuthError = { msg ->
+                        isGoogleAuthLoading = false
+                        authErrorMessage = msg?.takeIf { it.isNotBlank() }
+                            ?: AppStrings.get("role_user_auth_error", currentLang)
+                    },
+                    onAuthCancelled = {
+                        isGoogleAuthLoading = false
+                    }
+                )
+            }
         )
+    }
+
+    DisposableEffect(Unit) {
+        val firebaseAuth = UserAuthHelper.authInstanceOrNull()
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            val email = auth.currentUser?.email
+            firebaseUserEmail = email
+            viewModel.updateSignedInUserEmail(email)
+        }
+        firebaseAuth?.addAuthStateListener(listener)
+        onDispose {
+            firebaseAuth?.removeAuthStateListener(listener)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (currentAccessRole == AppAccessRole.UNSELECTED && UserAuthHelper.isSignedIn()) {
+            val email = UserAuthHelper.currentSignedInEmail()
+            firebaseUserEmail = email
+            if (viewModel.wasUserRoleSaved) {
+                viewModel.selectUserRole(email)
+            } else if (viewModel.wasAdminRoleSaved) {
+                viewModel.enterAuthenticatedAdministrator(email)
+            }
+        }
+    }
+
+    val handleSwitchRole: () -> Unit = {
+        clearAuthFeedback()
+        authStep = AuthPortalStep.ROLE_GATE
+        if (UserAuthHelper.isSignedIn()) {
+            UserAuthHelper.signOut(
+                credentialManager = credentialManager,
+                scope = authScope,
+                onSignOutComplete = {
+                    firebaseUserEmail = null
+                    viewModel.switchAccessRole()
+                }
+            )
+        } else {
+            viewModel.switchAccessRole()
+        }
+    }
+
+    if (currentAccessRole == AppAccessRole.UNSELECTED) {
+        when (authStep) {
+            AuthPortalStep.ROLE_GATE -> {
+                RoleGateScreen(
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    animationsEnabled = isDynamicAnimationsEnabled,
+                    isAdminPasswordSaved = isAdminPasswordSaved,
+                    onLanguageChange = { viewModel.setLanguage(it) },
+                    onSelectUser = {
+                        clearAuthFeedback()
+                        if (UserAuthHelper.isSignedIn()) {
+                            viewModel.selectUserRole(UserAuthHelper.currentSignedInEmail())
+                        } else {
+                            authStep = AuthPortalStep.USER_LOGIN
+                        }
+                    },
+                    onOpenAdminPortal = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ADMIN_WELCOME
+                    },
+                    onQuickAdminEnter = { viewModel.enterSavedAdministrator() },
+                    onAttemptAdminUnlock = { password -> viewModel.authenticateAdministrator(password) }
+                )
+            }
+            AuthPortalStep.USER_LOGIN -> {
+                UserLoginScreen(
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    animationsEnabled = isDynamicAnimationsEnabled,
+                    isSigningIn = isEmailAuthLoading,
+                    errorMessage = authErrorMessage,
+                    infoMessage = authInfoMessage,
+                    onBack = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ROLE_GATE
+                    },
+                    onToggleTheme = { viewModel.toggleTheme() },
+                    onLanguageChange = { viewModel.setLanguage(it) },
+                    onSignIn = { email, password ->
+                        val validationError = validateLoginInputs(email, password)
+                        if (validationError != null) {
+                            authErrorMessage = validationError
+                            authInfoMessage = null
+                        } else {
+                            isEmailAuthLoading = true
+                            authErrorMessage = null
+                            authInfoMessage = null
+                            UserAuthHelper.signInWithEmail(
+                                email = email,
+                                password = password,
+                                scope = authScope,
+                                onSuccess = { signedEmail ->
+                                    isEmailAuthLoading = false
+                                    firebaseUserEmail = signedEmail
+                                    viewModel.selectUserRole(signedEmail)
+                                },
+                                onError = { code, msg ->
+                                    isEmailAuthLoading = false
+                                    authErrorMessage = mapFirebaseAuthError(code, msg)
+                                }
+                            )
+                        }
+                    },
+                    onForgotPassword = { email ->
+                        val trimmed = email.trim()
+                        if (trimmed.isEmpty()) {
+                            authErrorMessage = AppStrings.get("user_login_empty_email", currentLang)
+                            authInfoMessage = null
+                        } else if (!Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
+                            authErrorMessage = AppStrings.get("user_login_invalid_email", currentLang)
+                            authInfoMessage = null
+                        } else {
+                            isEmailAuthLoading = true
+                            authErrorMessage = null
+                            authInfoMessage = null
+                            UserAuthHelper.sendPasswordReset(
+                                email = trimmed,
+                                scope = authScope,
+                                onSuccess = {
+                                    isEmailAuthLoading = false
+                                    authInfoMessage = AppStrings.get("user_login_reset_sent", currentLang)
+                                },
+                                onError = { code, msg ->
+                                    isEmailAuthLoading = false
+                                    authErrorMessage = if (code == "ERROR_OPERATION_NOT_ALLOWED") {
+                                        AppStrings.get("user_login_provider_disabled", currentLang)
+                                    } else {
+                                        msg?.takeIf { it.isNotBlank() }
+                                            ?: AppStrings.get("user_login_reset_error", currentLang)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                )
+            }
+            AuthPortalStep.ADMIN_WELCOME -> {
+                AdminWelcomeScreen(
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    animationsEnabled = isDynamicAnimationsEnabled,
+                    isGoogleSigningIn = isGoogleAuthLoading,
+                    errorMessage = authErrorMessage,
+                    onBack = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ROLE_GATE
+                    },
+                    onToggleTheme = { viewModel.toggleTheme() },
+                    onLanguageChange = { viewModel.setLanguage(it) },
+                    onRegisterNow = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ADMIN_REGISTER
+                    },
+                    onHaveAccount = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ADMIN_LOGIN
+                    },
+                    onContinueWithGoogle = { launchAdminGoogleSignIn() },
+                    onGuestMode = {
+                        clearAuthFeedback()
+                        viewModel.enterGuestAdministrator()
+                    }
+                )
+            }
+            AuthPortalStep.ADMIN_LOGIN -> {
+                AdminLoginScreen(
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    animationsEnabled = isDynamicAnimationsEnabled,
+                    isSigningIn = isEmailAuthLoading,
+                    isGoogleSigningIn = isGoogleAuthLoading,
+                    errorMessage = authErrorMessage,
+                    infoMessage = authInfoMessage,
+                    onBack = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ADMIN_WELCOME
+                    },
+                    onToggleTheme = { viewModel.toggleTheme() },
+                    onLanguageChange = { viewModel.setLanguage(it) },
+                    onSignIn = { email, password ->
+                        val validationError = validateLoginInputs(email, password)
+                        if (validationError != null) {
+                            authErrorMessage = validationError
+                            authInfoMessage = null
+                        } else {
+                            isEmailAuthLoading = true
+                            authErrorMessage = null
+                            authInfoMessage = null
+                            UserAuthHelper.signInWithEmail(
+                                email = email,
+                                password = password,
+                                scope = authScope,
+                                onSuccess = { signedEmail ->
+                                    isEmailAuthLoading = false
+                                    firebaseUserEmail = signedEmail
+                                    viewModel.enterAuthenticatedAdministrator(signedEmail)
+                                },
+                                onError = { code, msg ->
+                                    isEmailAuthLoading = false
+                                    authErrorMessage = mapFirebaseAuthError(code, msg)
+                                }
+                            )
+                        }
+                    },
+                    onForgotPassword = { email ->
+                        val trimmed = email.trim()
+                        if (trimmed.isEmpty()) {
+                            authErrorMessage = AppStrings.get("user_login_empty_email", currentLang)
+                            authInfoMessage = null
+                        } else if (!Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
+                            authErrorMessage = AppStrings.get("user_login_invalid_email", currentLang)
+                            authInfoMessage = null
+                        } else {
+                            isEmailAuthLoading = true
+                            authErrorMessage = null
+                            authInfoMessage = null
+                            UserAuthHelper.sendPasswordReset(
+                                email = trimmed,
+                                scope = authScope,
+                                onSuccess = {
+                                    isEmailAuthLoading = false
+                                    authInfoMessage = AppStrings.get("user_login_reset_sent", currentLang)
+                                },
+                                onError = { code, msg ->
+                                    isEmailAuthLoading = false
+                                    authErrorMessage = if (code == "ERROR_OPERATION_NOT_ALLOWED") {
+                                        AppStrings.get("user_login_provider_disabled", currentLang)
+                                    } else {
+                                        msg?.takeIf { it.isNotBlank() }
+                                            ?: AppStrings.get("user_login_reset_error", currentLang)
+                                    }
+                                }
+                            )
+                        }
+                    },
+                    onNavigateToRegister = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ADMIN_REGISTER
+                    },
+                    onContinueWithGoogle = { launchAdminGoogleSignIn() },
+                    onGuestMode = {
+                        clearAuthFeedback()
+                        viewModel.enterGuestAdministrator()
+                    }
+                )
+            }
+            AuthPortalStep.ADMIN_REGISTER -> {
+                AdminRegisterScreen(
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    animationsEnabled = isDynamicAnimationsEnabled,
+                    isRegistering = isEmailAuthLoading,
+                    isGoogleSigningIn = isGoogleAuthLoading,
+                    errorMessage = authErrorMessage,
+                    onBack = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ADMIN_WELCOME
+                    },
+                    onToggleTheme = { viewModel.toggleTheme() },
+                    onLanguageChange = { viewModel.setLanguage(it) },
+                    onRegister = { email, password, confirmPassword ->
+                        val baseValidation = validateLoginInputs(email, password)
+                        when {
+                            baseValidation != null -> authErrorMessage = baseValidation
+                            password.length < 6 -> authErrorMessage = AppStrings.get("admin_weak_password", currentLang)
+                            password != confirmPassword -> authErrorMessage = AppStrings.get("admin_password_mismatch", currentLang)
+                            else -> {
+                                isEmailAuthLoading = true
+                                authErrorMessage = null
+                                UserAuthHelper.registerWithEmail(
+                                    email = email,
+                                    password = password,
+                                    scope = authScope,
+                                    onSuccess = { signedEmail ->
+                                        isEmailAuthLoading = false
+                                        firebaseUserEmail = signedEmail
+                                        viewModel.enterAuthenticatedAdministrator(signedEmail)
+                                    },
+                                    onError = { code, msg ->
+                                        isEmailAuthLoading = false
+                                        authErrorMessage = mapFirebaseAuthError(code, msg)
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    onNavigateToLogin = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.ADMIN_LOGIN
+                    },
+                    onContinueWithGoogle = { launchAdminGoogleSignIn() },
+                    onGuestMode = {
+                        clearAuthFeedback()
+                        viewModel.enterGuestAdministrator()
+                    }
+                )
+            }
+        }
         return
     }
 
@@ -1116,7 +1499,8 @@ fun LeaveTrackerMainApp(
                                                     availableUpdateVersion = (appUpdateState as? AppUpdateState.UpdateAvailable)?.versionName,
                                                     isFullScreenPage = true,
                                                     isReadOnly = isReadOnlyUser,
-                                                    onSwitchRole = { viewModel.switchAccessRole() },
+                                                    signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
+                                                    onSwitchRole = handleSwitchRole,
                                                     topBarClearance = topBarClearance,
                                                     bottomDockClearance = bottomDockClearance
                                                 )
@@ -1243,7 +1627,7 @@ fun LeaveTrackerMainApp(
                                                                 isSelected = true,
                                                                 softTintWhenSelected = true
                                                             )
-                                                            .clickable { viewModel.switchAccessRole() }
+                                                            .clickable { handleSwitchRole() }
                                                             .padding(horizontal = 11.dp, vertical = 5.dp)
                                                             .testTag("dashboard_role_pill"),
                                                         contentAlignment = Alignment.Center

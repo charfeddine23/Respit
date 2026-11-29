@@ -187,6 +187,7 @@ fun SideNavigationDrawerContent(
     availableUpdateVersion: String? = null,
     isFullScreenPage: Boolean = false,
     isReadOnly: Boolean = false,
+    signedInUserEmail: String? = null,
     onSwitchRole: () -> Unit = {},
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
@@ -338,10 +339,14 @@ fun SideNavigationDrawerContent(
                         icon = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
                         iconTint = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent,
                         title = AppStrings.get("role_switch_title", currentLang),
-                        subtitle = AppStrings.get(
-                            if (isReadOnly) "role_user_badge" else "role_admin_badge",
-                            currentLang
-                        ),
+                        subtitle = if (isReadOnly && !signedInUserEmail.isNullOrBlank()) {
+                            "${AppStrings.get("role_user_badge", currentLang)} • $signedInUserEmail"
+                        } else {
+                            AppStrings.get(
+                                if (isReadOnly) "role_user_badge" else "role_admin_badge",
+                                currentLang
+                            )
+                        },
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = onSwitchRole,

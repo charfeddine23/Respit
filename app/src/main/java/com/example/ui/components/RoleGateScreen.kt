@@ -99,6 +99,7 @@ fun RoleGateScreen(
     isAdminPasswordSaved: Boolean = false,
     onLanguageChange: (AppLanguage) -> Unit,
     onSelectUser: () -> Unit,
+    onOpenAdminPortal: (() -> Unit)? = null,
     onQuickAdminEnter: () -> Unit = {},
     onAttemptAdminUnlock: (String) -> Boolean,
     modifier: Modifier = Modifier
@@ -303,7 +304,7 @@ fun RoleGateScreen(
 
                             Spacer(modifier = Modifier.height(2.dp))
 
-                            // Option 1: USER (Read-only mode)
+                            // Option 1: USER (Read-only mode -> opens User Login Screen)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -393,7 +394,7 @@ fun RoleGateScreen(
                                 }
                             }
 
-                            // Option 2: ADMINISTRATOR (Password Protected)
+                            // Option 2: ADMINISTRATOR (Auth Portal)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -409,6 +410,8 @@ fun RoleGateScreen(
                                     .clickable {
                                         if (isAdminPasswordSaved) {
                                             onQuickAdminEnter()
+                                        } else if (onOpenAdminPortal != null) {
+                                            onOpenAdminPortal()
                                         } else {
                                             showAdminPasswordBox = true
                                         }
@@ -486,6 +489,8 @@ fun RoleGateScreen(
                                             onClick = {
                                                 if (isAdminPasswordSaved) {
                                                     onQuickAdminEnter()
+                                                } else if (onOpenAdminPortal != null) {
+                                                    onOpenAdminPortal()
                                                 } else {
                                                     showAdminPasswordBox = true
                                                 }

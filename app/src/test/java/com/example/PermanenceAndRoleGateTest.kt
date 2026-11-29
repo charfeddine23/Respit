@@ -2,14 +2,15 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppDatabase
@@ -483,7 +484,7 @@ class PermanenceAndRoleGateTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
-    fun `MainActivity displays RoleGateScreen supports User read-only view and Administrator password unlock`() {
+    fun `MainActivity RoleGate opens UserLogin without Register-Google-Guest and AdminPortal with all windows`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = AppDatabase.getDatabase(context)
         runBlocking(Dispatchers.IO) {
@@ -499,52 +500,71 @@ class PermanenceAndRoleGateTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
 
-            // 1. Entry opens at RoleGateScreen
+            // 1. Entry opens at RoleGateScreen -> User card opens UserLoginScreen (email + password + forgot + sign in ONLY)
             composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("role_user_enter_btn").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 
-            // 2. Entered as User (read-only): Dashboard visible, FAB hidden on Records, Permanence tab opens read-only schedule
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("dashboard_role_pill").fetchSemanticsNodes().isNotEmpty()
-            }
-            composeRule.onNodeWithTag("dashboard_role_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_email_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_password_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_forgot_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_submit_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_back_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_theme_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_lang_btn").assertIsDisplayed()
 
-            composeRule.onNodeWithTag("bottom_nav_records").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("add_personnel_fab").assertDoesNotExist()
+            // Strictly verify Register, Continue with Google, and Guest Mode are ABSENT on UserLoginScreen
+            assertTrue(composeRule.onAllNodesWithText("Register", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText("Continue with Google", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText("Guest Mode", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText("إنشاء حساب", substring = true).fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithText("وضع الضيف", substring = true).fetchSemanticsNodes().isEmpty())
 
-            composeRule.onNodeWithTag("bottom_nav_permanence").assertIsDisplayed().performClick()
+            // Empty submit shows inline validation error, then Back returns to RoleGateScreen
+            composeRule.onNodeWithTag("user_login_submit_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
-            composeRule.onNodeWithTag("permanence_readonly_banner").assertIsDisplayed()
-            composeRule.onNodeWithTag("permanence_order_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("permanence_swap_open_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("permanence_smart_generate_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertDoesNotExist()
-
-            // 3. Switch back to Role Gate via Settings Drawer -> test Admin wrong & right password
-            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.onNodeWithTag("user_login_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_back_btn").performClick()
             composeRule.waitForIdle()
 
+            // 2. RoleGateScreen -> Administrator opens AdminWelcomeScreen (Register now!, Have an account, Google, Guest Mode)
             composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
 
-            composeRule.onNodeWithTag("role_admin_password_field").performScrollTo().performTextInput("wrong123")
-            composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("role_admin_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_welcome_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_welcome_register_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_welcome_login_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_welcome_google_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_welcome_guest_btn").performScrollTo().assertIsDisplayed()
 
-            composeRule.onNodeWithTag("role_admin_password_field")
-                .performScrollTo()
-                .performTextReplacement("charfeddine23a")
-            composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
+            // Open AdminLoginScreen -> verify Register link, Sign in, Google, Guest Mode
+            composeRule.onNodeWithTag("admin_welcome_login_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("admin_login_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_email_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_password_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_register_link").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_submit_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_google_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_guest_btn").performScrollTo().assertIsDisplayed()
+
+            // Navigate to AdminRegisterScreen -> check password mismatch error -> enter via Guest Mode
+            composeRule.onNodeWithTag("admin_login_register_link").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("admin_register_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_register_email_field").performScrollTo().performTextInput("admin@example.com")
+            composeRule.onNodeWithTag("admin_register_password_field").performScrollTo().performTextInput("secret123")
+            composeRule.onNodeWithTag("admin_register_confirm_field").performScrollTo().performTextInput("mismatch")
+            composeRule.onNodeWithTag("admin_register_submit_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("admin_register_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+
+            composeRule.onNodeWithTag("admin_register_guest_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
 
-            // 4. Administrator unlocked -> FAB visible on Records and Permanence Order + Swap tools unlocked (Smart & PDF removed)
+            // 3. Administrator unlocked -> FAB visible on Records and Permanence Order + Swap tools unlocked
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodesWithTag("bottom_nav_records").fetchSemanticsNodes().isNotEmpty()
             }
@@ -560,7 +580,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("permanence_order_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertIsDisplayed()
 
-            // 5. Open Custom Order Dialog, move person 2 above person 1, save & persist
+            // 4. Open Custom Order Dialog, move person 2 above person 1, save & persist
             composeRule.onNodeWithTag("permanence_order_btn").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("permanence_order_dialog").assertIsDisplayed()
@@ -572,20 +592,27 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("permanence_order_dialog").assertDoesNotExist()
             val savedOrder = SettingsManager(context).permanenceCustomOrderIds
             assertEquals(listOf(2L, 1L), savedOrder)
+        }
 
-            // 6. Switch Role -> Admin badge is remembered; clicking Admin button unlocks directly WITHOUT password prompt
-            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
-            composeRule.onNodeWithTag("role_admin_saved_badge", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("role_admin_password_field").assertDoesNotExist()
-            composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
+        // 5. Verify User read-only mode (hidden FAB, read-only Permanence banner, no editing tools)
+        val userIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
+        }
+        ActivityScenario.launch<MainActivity>(userIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("dashboard_role_pill").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("dashboard_role_pill").assertIsDisplayed()
             composeRule.onNodeWithTag("bottom_nav_records").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("add_personnel_fab").assertIsDisplayed()
+            composeRule.onNodeWithTag("add_personnel_fab").assertDoesNotExist()
+
+            composeRule.onNodeWithTag("bottom_nav_permanence").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_readonly_banner").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_order_btn").assertDoesNotExist()
+            composeRule.onNodeWithTag("permanence_swap_open_btn").assertDoesNotExist()
         }
     }
 

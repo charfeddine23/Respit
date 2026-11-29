@@ -2,7 +2,9 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
+  // CRITICAL: NEVER remove secrets plugin or app/google-services.json
   alias(libs.plugins.secrets)
+  alias(libs.plugins.google.gms.google.services)
 }
 
 android {
@@ -99,6 +101,7 @@ android {
   }
 }
 
+// CRITICAL: DO NOT DELETE OR REMOVE this secrets block, .env/.env.example, or app/google-services.json.
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {
@@ -136,6 +139,12 @@ dependencies {
   implementation(libs.converter.moshi)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.kotlinx.coroutines.play.services)
+  implementation(platform(libs.firebase.bom))
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
