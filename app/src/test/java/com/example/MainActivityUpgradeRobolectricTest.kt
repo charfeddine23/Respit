@@ -101,9 +101,9 @@ class MainActivityUpgradeRobolectricTest {
         composeTestRule.onAllNodesWithTag("dashboard_lazy_column").fetchSemanticsNodes().isNotEmpty()
       }
       composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("dashboard_pinned_persons_header"))
+        .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("dashboard_pinned_persons_header").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("dashboard_eligible_persons_header").assertIsDisplayed()
 
       // Switch to Personnel tab where all (including unpinned) upgraded records are listed
       composeTestRule.onNodeWithTag("bottom_nav_records").performClick()

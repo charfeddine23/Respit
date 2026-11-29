@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -44,7 +46,7 @@ class UnpinRegressionRobolectricTest {
   }
 
   @Test
-  fun `unpinning a 6th-ranked personnel on Dashboard keeps them visible in the list and active in DB`() {
+  fun `Dashboard automatically displays Eligible personnel instead of Pinned, and long-press unpins without clickable pin button`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val dbFile = context.getDatabasePath("personnel_leaves_db")
     dbFile.parentFile?.mkdirs()
@@ -53,13 +55,27 @@ class UnpinRegressionRobolectricTest {
     val db = AppDatabase.getDatabase(context)
     runBlocking {
       val dao = db.personnelDao()
-      for (i in 1..5) {
+      // Person 1 is Eligible for leave (returned 60 days ago >= 45 threshold), NOT pinned
+      dao.insert(
+        Personnel(
+          id = 1L,
+          fullName = "سعيد المستحق",
+          fullNameLatin = "Said Eligible",
+          rank = "نقيب - Capitaine",
+          registrationNumber = "DZ-1001",
+          startDateMillis = getOffsetDateMillis(-75),
+          returnDateMillis = getOffsetDateMillis(-60),
+          isReturnedToDuty = true,
+          isPinned = false
+        )
+      )
+      for (i in 2..5) {
         dao.insert(
           Personnel(
             id = i.toLong(),
             fullName = "فرد رقم $i",
             fullNameLatin = "Person $i",
-            rank = "نقيب - Capitaine",
+            rank = "رقيب - Sergent",
             registrationNumber = "DZ-100$i",
             startDateMillis = getOffsetDateMillis(-10),
             returnDateMillis = getOffsetDateMillis(i),
@@ -68,7 +84,7 @@ class UnpinRegressionRobolectricTest {
           )
         )
       }
-      // 6th person is on duty (naturally sorted 6th after the 5 on leave), initially pinned to top
+      // Person 6 is returned 20 days ago (< 45 threshold -> NOT eligible), initially pinned
       dao.insert(
         Personnel(
           id = 6L,
@@ -95,33 +111,53 @@ class UnpinRegressionRobolectricTest {
         composeTestRule.onAllNodesWithTag("dashboard_lazy_column").fetchSemanticsNodes().isNotEmpty()
       }
 
-      // Unpinned personnel (1..5) must NOT appear on Dashboard; only pinned person 6 appears
+      // Dashboard shows Eligible personnel automatically (person 1), NOT pinned-only person 6
       composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("personnel_item_6"))
-      assertEquals(0, composeTestRule.onAllNodesWithTag("personnel_item_1").fetchSemanticsNodes().size)
-      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
-        composeTestRule.onAllNodesWithTag("pinned_badge_6").fetchSemanticsNodes().isNotEmpty()
-      }
+        .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
       composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("pinned_badge_6"))
-      composeTestRule.onNodeWithTag("pinned_badge_6").performClick()
+        .performScrollToNode(hasTestTag("personnel_item_1"))
+      composeTestRule.onNodeWithTag("personnel_item_1").assertIsDisplayed()
+      assertEquals(0, composeTestRule.onAllNodesWithTag("personnel_item_6").fetchSemanticsNodes().size)
 
-      // Wait until DB updates and pin badge disappears
-      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
-        composeTestRule.onAllNodesWithTag("pinned_badge_6").fetchSemanticsNodes().isEmpty()
-      }
-
-      // Dashboard now shows ONLY pinned persons: unpinning person 6 removes them from Dashboard
-      composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("dashboard_pinned_empty_card"))
+      // Tapping card opens full-screen PersonnelDetailScreen (hiding bottom nav dock) and Back returns cleanly
+      composeTestRule.onNodeWithTag("personnel_item_1").performClick()
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("dashboard_pinned_empty_card").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("personnel_detail_screen").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("bottom_nav_records").assertDoesNotExist()
+      composeTestRule.onNodeWithTag("personnel_detail_back_btn").assertIsDisplayed().performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
 
-      // Navigating to Personnel tab confirms person 6 is still visible in all records and active in DB
+      // Navigate to Personnel tab to inspect person 6 (still pinned at top of Records)
       composeTestRule.onNodeWithTag("bottom_nav_records").performClick()
       composeTestRule.waitUntil(timeoutMillis = 5_000L) {
         composeTestRule.onAllNodesWithTag("records_lazy_column").fetchSemanticsNodes().isNotEmpty()
       }
+      composeTestRule.onNodeWithTag("records_lazy_column")
+        .performScrollToNode(hasTestTag("personnel_item_6"))
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        composeTestRule.onAllNodesWithTag("pinned_badge_6", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+      }
+
+      // Pin badge is purely a visual indicator — NO clickable pin button exists
+      composeTestRule.onNodeWithTag("pinned_badge_6", useUnmergedTree = true)
+        .assertIsDisplayed()
+        .assertHasNoClickAction()
+
+      // Long-press on card (~1400ms) toggles pin off without removing person from DB
+      composeTestRule.onNodeWithTag("personnel_item_6").performTouchInput {
+        down(center)
+        advanceEventTime(1_450L)
+        up()
+      }
+      composeTestRule.mainClock.advanceTimeBy(1_500L)
+      composeTestRule.waitForIdle()
+
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        composeTestRule.onAllNodesWithTag("pinned_badge_6", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+      }
+
+      // Unpinned person 6 remains visible in Personnel tab and active in DB
       composeTestRule.onNodeWithTag("records_lazy_column")
         .performScrollToNode(hasTestTag("personnel_item_6"))
       composeTestRule.waitForIdle()

@@ -8,17 +8,14 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,8 +28,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,17 +36,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
@@ -73,7 +61,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +84,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,7 +92,6 @@ import kotlinx.coroutines.launch
 import com.example.data.LastShortLeaveInfo
 import com.example.data.LeaveStatus
 import com.example.data.Personnel
-import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.formatWilaya
 import com.example.ui.theme.AmberWarning
@@ -188,9 +173,7 @@ object SwipeDeleteGestureHelper {
 fun PersonnelCard(
     personnel: Personnel,
     dutyThresholdDays: Int,
-    onConfirmDuty: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    onOpenDetails: () -> Unit = {},
     modifier: Modifier = Modifier,
     isDarkMode: Boolean = false,
     animationsEnabled: Boolean = true,
@@ -198,10 +181,7 @@ fun PersonnelCard(
     effectiveDaysSinceDuty: Long = personnel.daysSinceDutyReturn,
     lastShortLeaveInfo: LastShortLeaveInfo? = null,
     onTogglePin: () -> Unit = {},
-    onSwipeDelete: () -> Unit = onDelete,
-    onViewHistory: () -> Unit = {},
-    onExtendLeave: (() -> Unit)? = null,
-    onQuickAddLeave: (() -> Unit)? = null,
+    onSwipeDelete: () -> Unit = {},
     isReadOnly: Boolean = false
 ) {
     val preset = LocalThemePreset.current
@@ -212,15 +192,6 @@ fun PersonnelCard(
 
     val status = personnel.status
     val isEligible = personnel.isReturnedToDuty && effectiveDaysSinceDuty >= dutyThresholdDays
-    val progress = personnel.leaveProgressFraction
-
-    val animatedProgress = if (animationsEnabled && !personnel.isReturnedToDuty) {
-        animateFloatAsState(
-            targetValue = progress,
-            animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
-            label = "leaveProgress"
-        ).value
-    } else progress
 
     data class StatusVisual(
         val color: Color,
@@ -273,20 +244,6 @@ fun PersonnelCard(
 
     val localizedRank = formatRank(personnel.rank, currentLang)
     val localizedWilaya = formatWilaya(personnel.wilaya, currentLang, includeCode = false)
-    val localizedLeaveType = formatLeaveType(personnel.leaveType, currentLang)
-
-    var isExpanded by rememberSaveable(personnel.id) { mutableStateOf(false) }
-
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = if (animationsEnabled) {
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = 420f
-            )
-        } else tween(0),
-        label = "arrowRotation"
-    )
 
     val isLivingLuxury = LocalLivingLuxuryMode.current
     val isLivingActive = isLivingLuxury && animationsEnabled
@@ -397,10 +354,9 @@ fun PersonnelCard(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
                         // Continuing stationary hold toggles Pin after an extra 700ms
-                        val pinStartTime = System.currentTimeMillis()
+                        var elapsed = 0L
                         val pinRemainingMs = 700L
                         while (!finished && !dragging) {
-                            val elapsed = System.currentTimeMillis() - pinStartTime
                             val p = (elapsed.toFloat() / pinRemainingMs.toFloat()).coerceIn(0f, 1f)
                             holdProgress = p
                             if (p >= 1f) {
@@ -412,6 +368,7 @@ fun PersonnelCard(
                                 break
                             }
                             delay(16L)
+                            elapsed += 16L
                         }
                     }
 
@@ -749,7 +706,7 @@ fun PersonnelCard(
                 .border(resolvedBorder, cardShape)
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    isExpanded = !isExpanded
+                    onOpenDetails()
                 }
                 .testTag("personnel_item_${personnel.id}")
         ) {
@@ -812,36 +769,22 @@ fun PersonnelCard(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (personnel.isPinned) {
-                                Box(
+                                Surface(
+                                    shape = CircleShape,
+                                    color = AmberWarning.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
                                     modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(CircleShape)
-                                        .then(
-                                            if (!isReadOnly) {
-                                                Modifier.clickable(
-                                                    onClickLabel = AppStrings.get("unpin_action", currentLang),
-                                                    onClick = onTogglePin
-                                                )
-                                            } else Modifier
-                                        )
-                                        .testTag("pinned_badge_${personnel.id}"),
-                                    contentAlignment = Alignment.Center
+                                        .size(22.dp)
+                                        .testTag("pinned_badge_${personnel.id}")
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = AmberWarning.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
-                                        modifier = Modifier.size(24.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.PushPin,
-                                                contentDescription = AppStrings.get("unpin_action", currentLang),
-                                                tint = AmberWarning,
-                                                modifier = Modifier
-                                                    .size(12.dp)
-                                                    .rotate(30f)
-                                            )
-                                        }
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.PushPin,
+                                            contentDescription = null,
+                                            tint = AmberWarning,
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .rotate(30f)
+                                        )
                                     }
                                 }
                             }
@@ -1028,7 +971,7 @@ fun PersonnelCard(
                     }
                 }
 
-                // 3. Hairline Divider + Expand/Details Footer Row
+                // 3. Hairline Divider + View Full Details Footer Row
                 HorizontalDivider(
                     thickness = 1.dp,
                     color = dividerColor
@@ -1045,24 +988,19 @@ fun PersonnelCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .graphicsLayer { rotationZ = arrowRotation }
-                        )
                         Text(
-                            text = AppStrings.get(
-                                if (isExpanded) "click_to_collapse" else "click_to_expand",
-                                currentLang
-                            ),
+                            text = AppStrings.get("click_to_view_details", currentLang),
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = primaryAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = primaryAccent,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
@@ -1075,445 +1013,7 @@ fun PersonnelCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                // Expandable Details Section (interruptible critically-damped spring + lead fadeOut)
-                AnimatedVisibility(
-                    visible = isExpanded,
-                    enter = if (animationsEnabled) {
-                        expandVertically(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = 380f,
-                                visibilityThreshold = IntSize.VisibilityThreshold
-                            ),
-                            expandFrom = Alignment.Top
-                        ) + fadeIn(animationSpec = tween(220, delayMillis = 35, easing = FastOutSlowInEasing))
-                    } else EnterTransition.None,
-                    exit = if (animationsEnabled) {
-                        shrinkVertically(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = 440f,
-                                visibilityThreshold = IntSize.VisibilityThreshold
-                            ),
-                            shrinkTowards = Alignment.Top
-                        ) + fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
-                    } else ExitTransition.None
-                ) {
-                    val innerSurface = if (effectiveDark) Color(0xFF1A2538) else Color(0xFFF8FAFC)
-                    val innerBorder = if (effectiveDark) Color(0xFF283548) else Color(0xFFE2E8F0)
-                    val tileBg = if (effectiveDark) Color(0xFF151F31) else Color.White
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = innerSurface,
-                            border = BorderStroke(1.dp, innerBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                if (personnel.startDateMillis > 0L && personnel.returnDateMillis > 0L) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f))
-                                        ) {
-                                            Text(
-                                                text = localizedLeaveType,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = primaryAccent,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                            )
-                                        }
-
-                                        Text(
-                                            text = "${AppStrings.get("leave_duration", currentLang)} ${personnel.totalLeaveDays} ${AppStrings.get("days", currentLang)}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = textPrimary
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = tileBg,
-                                            border = BorderStroke(1.dp, innerBorder),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.CalendarMonth,
-                                                    contentDescription = null,
-                                                    tint = primaryAccent,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                                Text(
-                                                    text = "${AppStrings.get("benefit_date", currentLang)} ${personnel.formattedStartDate}",
-                                                    fontSize = 10.5.sp,
-                                                    color = textSecondary,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = if (personnel.isOverdue) {
-                                                RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.08f)
-                                            } else {
-                                                tileBg
-                                            },
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (personnel.isOverdue) RedDanger.copy(alpha = 0.45f) else innerBorder
-                                            ),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = "${AppStrings.get("return_date", currentLang)} ${personnel.formattedReturnDate}",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (personnel.isOverdue) RedDanger else textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Text(
-                                        text = AppStrings.get("no_leave_recorded_short", currentLang),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = textSecondary
-                                    )
-                                }
-
-                                if (!personnel.isReturnedToDuty) {
-                                    LinearProgressIndicator(
-                                        progress = { animatedProgress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(50.dp)),
-                                        color = visual.color,
-                                        trackColor = if (effectiveDark) Color(0xFF283548) else Color(0xFFE2E8F0)
-                                    )
-
-                                    Text(
-                                        text = personnel.getCountdownText(currentLang),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = visual.color
-                                    )
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "${AppStrings.get("days_served", currentLang)}: $effectiveDaysSinceDuty ${AppStrings.get("days", currentLang)}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = EmeraldSuccess
-                                        )
-                                        if (isEligible) {
-                                            Text(
-                                                text = AppStrings.get("status_eligible", currentLang),
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = AmberWarning
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (lastShortLeaveInfo != null) {
-                                    val shortAccent = when {
-                                        lastShortLeaveInfo.isCurrentlyOnShortLeave -> if (effectiveDark) CyanGlow else SkyLeaveBlue
-                                        lastShortLeaveInfo.isReturningToday -> AmberWarning
-                                        else -> primaryAccent
-                                    }
-                                    val shortCounterDisplay = if (lastShortLeaveInfo.daysCounter < 0L) {
-                                        "\u200E${lastShortLeaveInfo.daysCounter}\u200E"
-                                    } else {
-                                        "${lastShortLeaveInfo.daysCounter}"
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = tileBg,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            shortAccent.copy(alpha = if (effectiveDark) 0.32f else 0.22f)
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("personnel_short_leave_detail_${personnel.id}")
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = AppStrings.get("last_short_leave_counter", currentLang),
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = shortAccent
-                                                )
-                                                Text(
-                                                    text = shortCounterDisplay,
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = shortAccent
-                                                )
-                                            }
-                                            Text(
-                                                text = lastShortLeaveInfo.getCounterStatusText(currentLang),
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = textPrimary
-                                            )
-                                            Text(
-                                                text = "${lastShortLeaveInfo.record.formattedStartDate} → ${lastShortLeaveInfo.record.formattedReturnDate}",
-                                                fontSize = 10.sp,
-                                                color = textSecondary
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (personnel.notes.isNotBlank()) {
-                                    Text(
-                                        text = "${AppStrings.get("notes_label", currentLang)} ${personnel.notes}",
-                                        fontSize = 10.5.sp,
-                                        color = textSecondary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
-                        // Action Buttons Section (48dp minimum touch targets, frosted glass actions)
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (!isReadOnly) {
-                                if (!personnel.isReturnedToDuty) {
-                                    val extendCallback = onExtendLeave
-                                    val canExtendActiveLeave = extendCallback != null &&
-                                        personnel.startDateMillis > 0L &&
-                                        personnel.returnDateMillis > 0L
-                                    if (canExtendActiveLeave) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            LiquidGlassActionButton(
-                                                text = AppStrings.get("confirm_duty_btn", currentLang),
-                                                icon = Icons.Default.Check,
-                                                onClick = onConfirmDuty,
-                                                isDark = effectiveDark,
-                                                primaryAccent = EmeraldSuccess,
-                                                isPrimary = true,
-                                                modifier = Modifier
-                                                    .weight(1.1f)
-                                                    .testTag("personnel_quick_action_${personnel.id}")
-                                            )
-                                            Surface(
-                                                onClick = extendCallback,
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
-                                                border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.38f)),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("personnel_extend_btn_${personnel.id}")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                                                    horizontalArrangement = Arrangement.Center,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.MoreTime,
-                                                        contentDescription = AppStrings.get("extend_leave_btn", currentLang),
-                                                        tint = primaryAccent,
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(5.dp))
-                                                    Text(
-                                                        text = AppStrings.get("extend_leave_btn", currentLang),
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = primaryAccent,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        LiquidGlassActionButton(
-                                            text = AppStrings.get("confirm_duty_btn", currentLang),
-                                            icon = Icons.Default.Check,
-                                            onClick = onConfirmDuty,
-                                            isDark = effectiveDark,
-                                            primaryAccent = EmeraldSuccess,
-                                            isPrimary = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("personnel_quick_action_${personnel.id}")
-                                        )
-                                    }
-                                } else {
-                                    LiquidGlassActionButton(
-                                        text = AppStrings.get("add_leave_vacation_btn", currentLang),
-                                        icon = Icons.Default.Add,
-                                        onClick = { (onQuickAddLeave ?: onEdit).invoke() },
-                                        isDark = effectiveDark,
-                                        primaryAccent = primaryAccent,
-                                        isPrimary = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("personnel_quick_action_${personnel.id}")
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    onClick = onViewHistory,
-                                    shape = RoundedCornerShape(13.dp),
-                                    color = innerSurface,
-                                    border = BorderStroke(1.dp, innerBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("personnel_history_btn_${personnel.id}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.History,
-                                            contentDescription = AppStrings.get("history_btn", currentLang),
-                                            tint = textPrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = AppStrings.get("history_btn", currentLang),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                if (!isReadOnly) {
-                                    Surface(
-                                        onClick = onEdit,
-                                        shape = RoundedCornerShape(13.dp),
-                                        color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
-                                        border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.35f)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Edit,
-                                                contentDescription = AppStrings.get("edit", currentLang),
-                                                tint = primaryAccent,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = AppStrings.get("edit", currentLang),
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = primaryAccent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-
-                                    Surface(
-                                        onClick = onDelete,
-                                        shape = RoundedCornerShape(13.dp),
-                                        color = RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.08f),
-                                        border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.32f)),
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = AppStrings.get("delete", currentLang),
-                                                tint = RedDanger,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
             }
-        }
         }
 
             // Floating zero-layout-shift armed hint & pin progress pill (anchored to stationary outer Box)

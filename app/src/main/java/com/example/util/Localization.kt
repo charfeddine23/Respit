@@ -60,6 +60,9 @@ object AppStrings {
         "pinned_persons_title" to "الأشخاص المثبتون",
         "no_pinned_persons" to "لا يوجد أشخاص مثبتون",
         "no_pinned_persons_desc" to "اضغط مطولاً على بطاقة أي فرد في قائمة السجلات لتثبيته هنا.",
+        "eligible_persons_title" to "الأفراد المستحقون للإجازة",
+        "no_eligible_persons" to "لا يوجد مستحقون حالياً",
+        "no_eligible_persons_desc" to "سيظهر هنا تلقائياً كل فرد بلغ عتبة الاستحقاق المحددة.",
         "on_duty_present" to "حاضر بالخدمة",
         "delayed_overdue" to "الدخول اليوم أو متأخر",
 
@@ -647,7 +650,19 @@ object AppStrings {
         "role_readonly_notice" to "وضع User للعرض فقط — التعديلات مقفلة",
         "role_switch_title" to "صفة الدخول والصلاحيات",
         "role_switch_sub" to "التبديل بين وضع العرض فقط (User) والمسؤول (Administrator)",
-        "role_switch_to_admin" to "تبديل إلى المسؤول / تغيير الصفة"
+        "role_switch_to_admin" to "تبديل إلى المسؤول / تغيير الصفة",
+
+        // Personnel Detail Page
+        "click_to_view_details" to "اضغط لعرض التفاصيل",
+        "personnel_detail_page_title" to "ملف الفرد",
+        "personnel_detail_back_desc" to "رجوع",
+        "personnel_info_section_title" to "المعلومات الشخصية والمهنية",
+        "personnel_leave_section_title" to "وضعية الإجازة والخدمة",
+        "personnel_actions_section_title" to "الإجراءات السريعة",
+        "personnel_latin_name_label" to "الاسم باللاتينية",
+        "personnel_added_date_label" to "تاريخ الإضافة للنظام",
+        "personnel_leaves_count_label" to "إجمالي الإجازات المسجلة",
+        "pinned_status_label" to "مثبت في الرئيسية (التثبيت بالضغطة المطولة)"
     )
 
     private val stringsFr = mapOf(
@@ -687,6 +702,9 @@ object AppStrings {
         "pinned_persons_title" to "Personnes épinglées",
         "no_pinned_persons" to "Aucune personne épinglée",
         "no_pinned_persons_desc" to "Maintenez une fiche dans Personnel pour l'épingler ici.",
+        "eligible_persons_title" to "Personnel éligible au congé",
+        "no_eligible_persons" to "Aucun personnel éligible",
+        "no_eligible_persons_desc" to "Tout agent ayant atteint le seuil d'éligibilité apparaîtra ici automatiquement.",
         "on_duty_present" to "Présent au Service",
         "delayed_overdue" to "Reprise Aujourd'hui / Retard",
 
@@ -1272,7 +1290,19 @@ object AppStrings {
         "role_readonly_notice" to "Mode User (lecture seule) — modifications désactivées",
         "role_switch_title" to "Rôle d'accès",
         "role_switch_sub" to "Basculer entre Lecture seule (User) et Administrateur",
-        "role_switch_to_admin" to "Changer de rôle / Passer Admin"
+        "role_switch_to_admin" to "Changer de rôle / Passer Admin",
+
+        // Personnel Detail Page
+        "click_to_view_details" to "Appuyer pour voir les détails",
+        "personnel_detail_page_title" to "Profil du personnel",
+        "personnel_detail_back_desc" to "Retour",
+        "personnel_info_section_title" to "Informations personnelles et militaires",
+        "personnel_leave_section_title" to "Situation de congé et de service",
+        "personnel_actions_section_title" to "Actions rapides",
+        "personnel_latin_name_label" to "Nom complet (Latin)",
+        "personnel_added_date_label" to "Date d'ajout",
+        "personnel_leaves_count_label" to "Congés enregistrés",
+        "pinned_status_label" to "Épinglé à l'accueil (maintenir la carte pour modifier)"
     )
 
     private val stringsEn = mapOf(
@@ -1311,6 +1341,9 @@ object AppStrings {
         "pinned_persons_title" to "Pinned Persons",
         "no_pinned_persons" to "No Pinned Persons",
         "no_pinned_persons_desc" to "Long-press any card in the Personnel tab to pin it here.",
+        "eligible_persons_title" to "Eligible Personnel",
+        "no_eligible_persons" to "No Eligible Personnel",
+        "no_eligible_persons_desc" to "Personnel who reach the duty eligibility threshold will appear here automatically.",
         "on_duty_present" to "On active duty",
         "delayed_overdue" to "Return Today / Overdue",
 
@@ -1898,7 +1931,19 @@ object AppStrings {
         "role_readonly_notice" to "User Read-Only Mode — editing is disabled",
         "role_switch_title" to "Access Role & Permissions",
         "role_switch_sub" to "Switch between Read-Only User and Administrator",
-        "role_switch_to_admin" to "Switch Role / Enter Admin"
+        "role_switch_to_admin" to "Switch Role / Enter Admin",
+
+        // Personnel Detail Page
+        "click_to_view_details" to "Tap to view details",
+        "personnel_detail_page_title" to "Personnel Profile",
+        "personnel_detail_back_desc" to "Back",
+        "personnel_info_section_title" to "Personal & Service Information",
+        "personnel_leave_section_title" to "Leave & Duty Status",
+        "personnel_actions_section_title" to "Quick Actions",
+        "personnel_latin_name_label" to "Full Name (Latin)",
+        "personnel_added_date_label" to "Added to System",
+        "personnel_leaves_count_label" to "Recorded Leaves",
+        "pinned_status_label" to "Pinned to Dashboard (long-press card to toggle)"
     )
 
     private val stringsTzm = mapOf(
@@ -1937,6 +1982,9 @@ object AppStrings {
         "pinned_persons_title" to "Imdanen yettwaṭṭfen",
         "no_pinned_persons" to "Ulac imdanen yettwaṭṭfen",
         "no_pinned_persons_desc" to "Sit s teɣzi ɣef tkarḍa deg wumuɣ i wakken ad t-tesseṭṭfeḍ dagi.",
+        "eligible_persons_title" to "Imdanen yuklalen imuras",
+        "no_eligible_persons" to "Ulac imdanen yuklalen tura",
+        "no_eligible_persons_desc" to "Yal amdan i d-yewwḍen talast n tuklala ad d-iban da s wudem awurman.",
         "on_duty_present" to "Deg umahil",
         "delayed_overdue" to "Tuɣalin ass-a / Yeɛṭel",
 
@@ -2522,6 +2570,18 @@ object AppStrings {
         "role_readonly_notice" to "Askar n tmuɣli kan (User) — abeddel yemdel",
         "role_switch_title" to "Tamlilt n unekcum",
         "role_switch_sub" to "Beddel gar User d Administrator",
-        "role_switch_to_admin" to "Beddel tamlilt / Anedbal"
+        "role_switch_to_admin" to "Beddel tamlilt / Anedbal",
+
+        // Personnel Detail Page
+        "click_to_view_details" to "Senned i tmuɣli n telqayt",
+        "personnel_detail_page_title" to "Afaylu n umdan",
+        "personnel_detail_back_desc" to "Uɣal",
+        "personnel_info_section_title" to "Talɣut tudmawant d umahil",
+        "personnel_leave_section_title" to "Addad n yimuras d umahil",
+        "personnel_actions_section_title" to "Tigawin s tɣawla",
+        "personnel_latin_name_label" to "Isem s tlatinit",
+        "personnel_added_date_label" to "Azemz n timerna",
+        "personnel_leaves_count_label" to "Imuras yettwaskelsen",
+        "pinned_status_label" to "Yettwaṭṭef deg ugejdan (ṭṭef aṭas i ubeddel)"
     )
 }

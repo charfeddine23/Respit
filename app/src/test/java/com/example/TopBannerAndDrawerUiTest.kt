@@ -92,13 +92,13 @@ class TopBannerAndDrawerUiTest {
                 notifBoundsEn.right <= themeBoundsEn.left + 1.dp
             )
 
-            // 5. Return to Dashboard and verify Pinned Persons section header renders in English
+            // 5. Return to Dashboard and verify Eligible Personnel section header renders in English
             composeRule.onNodeWithTag("bottom_nav_dashboard").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("dashboard_lazy_column")
-                .performScrollToNode(hasTestTag("dashboard_pinned_persons_header"))
+                .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Pinned Persons").assertExists()
+            composeRule.onNodeWithText("Eligible Personnel").assertExists()
         }
 
         settings.language = "ar"

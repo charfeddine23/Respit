@@ -223,18 +223,27 @@ class PermanenceAndRoleGateTest {
             }
         }
 
-        // 4. Balanced weekday rotation across 6 eligible people & generous rest gaps under strict dutyOrder weekends
-        val summary = PermanenceScheduler.evaluateMonth(
+        // 4. Balanced continuous weekday rotation across 6 eligible people & cumulative fairness across chained months
+        val chained = PermanenceScheduler.generateScheduleWithHistory(
             yearMonth = "2027-06",
-            monthAssignments = assignments,
             allPersonnel = roster,
             allLeaves = emptyList(),
-            historicalAssignments = assignments,
+            todayMillis = dateMillis(2027, Calendar.JUNE, 1)
+        )
+        val summary = PermanenceScheduler.evaluateMonth(
+            yearMonth = "2027-06",
+            monthAssignments = chained.targetMonthAssignments,
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            historicalAssignments = chained.historyUpToTargetMonth,
             todayMillis = dateMillis(2027, Calendar.JUNE, 1)
         )
         val weekdayCounts = summary.rosterStats.map { it.weekdayCount }
         val weekdaySpread = (weekdayCounts.maxOrNull() ?: 0) - (weekdayCounts.minOrNull() ?: 0)
-        assertTrue("Expected balanced weekday spread <= 1, got $weekdaySpread ($weekdayCounts)", weekdaySpread <= 1)
+        assertTrue("Expected balanced weekday spread <= 2 across cross-month carryover, got $weekdaySpread ($weekdayCounts)", weekdaySpread <= 2)
+        val cumulativeCounts = summary.rosterStats.map { it.cumulativeHistoricalDays }
+        val cumulativeSpread = (cumulativeCounts.maxOrNull() ?: 0) - (cumulativeCounts.minOrNull() ?: 0)
+        assertTrue("Expected balanced cumulative day spread <= 4 across 7 months, got $cumulativeSpread ($cumulativeCounts)", cumulativeSpread <= 4)
         assertTrue("Expected zero conflicts, got ${summary.conflicts.size}", summary.conflicts.isEmpty())
     }
 
@@ -495,12 +504,15 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("role_user_enter_btn").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 
-            // 2. Entered as User (read-only): Dashboard visible, FAB hidden, Permanence tab opens read-only schedule
+            // 2. Entered as User (read-only): Dashboard visible, FAB hidden on Records, Permanence tab opens read-only schedule
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodesWithTag("dashboard_role_pill").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("dashboard_role_pill").assertIsDisplayed()
-            composeRule.onNodeWithTag("dashboard_fab").assertDoesNotExist()
+
+            composeRule.onNodeWithTag("bottom_nav_records").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("add_personnel_fab").assertDoesNotExist()
 
             composeRule.onNodeWithTag("bottom_nav_permanence").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
@@ -509,6 +521,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("permanence_order_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_smart_generate_btn").assertDoesNotExist()
+            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertDoesNotExist()
 
             // 3. Switch back to Role Gate via Settings Drawer -> test Admin wrong & right password
             composeRule.onNodeWithTag("bottom_nav_settings").performClick()
@@ -531,16 +544,19 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
 
-            // 4. Administrator unlocked -> FAB visible and Permanence edit & order tools unlocked
+            // 4. Administrator unlocked -> FAB visible on Records and Permanence Order + Swap tools unlocked (Smart & PDF removed)
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("dashboard_fab").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("bottom_nav_records").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("dashboard_fab").assertIsDisplayed()
+            composeRule.onNodeWithTag("bottom_nav_records").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("add_personnel_fab").assertIsDisplayed()
 
             composeRule.onNodeWithTag("bottom_nav_permanence").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
-            composeRule.onNodeWithTag("permanence_smart_generate_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_smart_generate_btn").assertDoesNotExist()
+            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_order_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertIsDisplayed()
 
@@ -567,7 +583,9 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("role_admin_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("dashboard_fab").assertIsDisplayed()
+            composeRule.onNodeWithTag("bottom_nav_records").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("add_personnel_fab").assertIsDisplayed()
         }
     }
 
@@ -903,5 +921,84 @@ class PermanenceAndRoleGateTest {
                 distinctWeekendGroups[i]
             )
         }
+    }
+
+    @Test
+    fun `smart fair schedule automatically regenerates whenever personnel or leave changes occur`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(
+                Personnel(id = 1L, fullName = "عادل جندي", rank = "جندي - Djoundi / Soldat", registrationNumber = "AUTO-1", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+            db.personnelDao().insert(
+                Personnel(id = 2L, fullName = "رضا عريف", rank = "عريف - Caporal", registrationNumber = "AUTO-2", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+            db.personnelDao().insert(
+                Personnel(id = 3L, fullName = "منير عريف أول", rank = "عريف أول - Caporal-Chef", registrationNumber = "AUTO-3", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+        }
+
+        val vm = PersonnelViewModel(context)
+        assertTrue(vm.authenticateAdministrator("charfeddine23a"))
+        vm.selectPermanenceMonth("2026-12")
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
+
+        // Wait for automatic initial schedule generation WITHOUT pressing any button
+        var initialRows = emptyList<com.example.data.PermanenceAssignment>()
+        repeat(60) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            initialRows = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            if (initialRows.size == 31) return@repeat
+            Thread.sleep(40)
+        }
+        assertEquals(31, initialRows.size)
+        assertTrue(initialRows.any { it.personnelId == 1L && it.dayOfMonth in 10..15 })
+
+        // Now put person 1L on leave Dec 10..Dec 16 -> schedule MUST automatically recalculate with 0 leave conflicts!
+        val leaveStart = dateMillis(2026, Calendar.DECEMBER, 10)
+        val leaveReturn = dateMillis(2026, Calendar.DECEMBER, 16)
+        runBlocking(Dispatchers.IO) {
+            db.personnelDao().update(
+                Personnel(
+                    id = 1L,
+                    fullName = "عادل جندي",
+                    rank = "جندي - Djoundi / Soldat",
+                    registrationNumber = "AUTO-1",
+                    leaveType = "عطلة",
+                    startDateMillis = leaveStart,
+                    returnDateMillis = leaveReturn,
+                    isReturnedToDuty = false
+                )
+            )
+            db.leaveRecordDao().insert(
+                LeaveRecord(
+                    id = 50L,
+                    personnelId = 1L,
+                    personnelName = "عادل جندي",
+                    rank = "جندي - Djoundi / Soldat",
+                    registrationNumber = "AUTO-1",
+                    leaveType = "عطلة",
+                    startDateMillis = leaveStart,
+                    returnDateMillis = leaveReturn,
+                    durationDays = 6L
+                )
+            )
+        }
+
+        var recalculated = emptyList<com.example.data.PermanenceAssignment>()
+        repeat(60) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            recalculated = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            val hasConflict = recalculated.any { it.personnelId == 1L && it.dayOfMonth in 10..15 }
+            if (recalculated.size == 31 && !hasConflict) return@repeat
+            Thread.sleep(40)
+        }
+        assertEquals(31, recalculated.size)
+        assertTrue(
+            "Person 1L must be excluded automatically from Dec 10..15 upon leave update",
+            recalculated.none { it.personnelId == 1L && it.dayOfMonth in 10..15 }
+        )
     }
 }

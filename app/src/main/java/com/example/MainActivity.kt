@@ -79,7 +79,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -105,6 +104,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -140,6 +140,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AppThemeMode
+import com.example.data.LeaveStatus
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.ui.AppAccessRole
@@ -168,6 +169,7 @@ import com.example.ui.components.TrashBinDialog
 import com.example.ui.screens.AnalyticsDashboardScreen
 import com.example.ui.screens.NotificationScreen
 import com.example.ui.screens.PermanenceScreen
+import com.example.ui.screens.PersonnelDetailScreen
 import com.example.ui.screens.RoomDatabaseScreen
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
@@ -500,6 +502,17 @@ fun LeaveTrackerMainApp(
     var swipeUndoTicket by remember { mutableIntStateOf(0) }
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
     var previousNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
+    var selectedDetailPersonnelId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val selectedDetailPerson = remember(selectedDetailPersonnelId, allPersonnelList) {
+        selectedDetailPersonnelId?.let { targetId ->
+            allPersonnelList.firstOrNull { it.id == targetId }
+        }
+    }
+    LaunchedEffect(selectedDetailPersonnelId, allPersonnelList) {
+        if (selectedDetailPersonnelId != null && allPersonnelList.none { it.id == selectedDetailPersonnelId }) {
+            selectedDetailPersonnelId = null
+        }
+    }
     val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsState()
     val trashedPersonnel by viewModel.trashedPersonnel.collectAsState()
     val trashedCount by viewModel.trashedCount.collectAsState()
@@ -595,9 +608,13 @@ fun LeaveTrackerMainApp(
         return
     }
 
-    // Back navigation: Pop secondary pages (including Settings/Analytics/Notifications) back to previous or Dashboard
-    BackHandler(enabled = selectedNavPage != AppNavPage.DASHBOARD) {
-        selectedNavPage = if (selectedNavPage == AppNavPage.NOTIFICATIONS) previousNavPage else AppNavPage.DASHBOARD
+    // Back navigation: Pop detail screen first, then secondary pages back to previous or Dashboard
+    BackHandler(enabled = selectedDetailPerson != null || selectedNavPage != AppNavPage.DASHBOARD) {
+        if (selectedDetailPerson != null) {
+            selectedDetailPersonnelId = null
+        } else {
+            selectedNavPage = if (selectedNavPage == AppNavPage.NOTIFICATIONS) previousNavPage else AppNavPage.DASHBOARD
+        }
     }
 
     CompositionLocalProvider(
@@ -612,6 +629,7 @@ fun LeaveTrackerMainApp(
                 .testTag("main_scaffold"),
             containerColor = Color.Transparent,
             topBar = {
+                if (selectedDetailPerson == null) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
                 ) {
@@ -831,9 +849,10 @@ fun LeaveTrackerMainApp(
                         }
                     }
                 }
+                }
             },
                         floatingActionButton = {
-                            if (selectedNavPage == AppNavPage.RECORDS && !isReadOnlyUser) {
+                            if (selectedDetailPerson == null && selectedNavPage == AppNavPage.RECORDS && !isReadOnlyUser) {
                                 val fabPreset = LocalThemePreset.current
                                 val effectiveFabDark = fabPreset?.isDark ?: isDarkMode
                                 val fabActiveAccent = fabPreset?.primary ?: if (effectiveFabDark) CyanGlow else EmeraldSuccess
@@ -869,15 +888,17 @@ fun LeaveTrackerMainApp(
                         },
                         floatingActionButtonPosition = FabPosition.End,
                         bottomBar = {
-                            AppBottomNavigationPanel(
-                                selectedPage = selectedNavPage,
-                                onSelectPage = { selectedNavPage = it },
-                                isDarkMode = isDarkMode,
-                                animationsEnabled = isDynamicAnimationsEnabled,
-                                currentLang = currentLang,
-                                backdropLayer = backdropLayer,
-                                backdropOffsetInRoot = backdropOffsetInRoot
-                            )
+                            if (selectedDetailPerson == null) {
+                                AppBottomNavigationPanel(
+                                    selectedPage = selectedNavPage,
+                                    onSelectPage = { selectedNavPage = it },
+                                    isDarkMode = isDarkMode,
+                                    animationsEnabled = isDynamicAnimationsEnabled,
+                                    currentLang = currentLang,
+                                    backdropLayer = backdropLayer,
+                                    backdropOffsetInRoot = backdropOffsetInRoot
+                                )
+                            }
                         }
                     ) { innerPadding ->
                         val topBarClearance = innerPadding.calculateTopPadding()
@@ -917,6 +938,56 @@ fun LeaveTrackerMainApp(
                             val dashboardListState = rememberLazyListState()
                             val recordsListState = rememberLazyListState()
 
+                            if (selectedDetailPerson != null) {
+                                val detailLeavesCount = remember(
+                                    selectedDetailPerson.id,
+                                    selectedDetailPerson.registrationNumber,
+                                    allLeavesList
+                                ) {
+                                    Personnel.findLeavesForPersonnel(selectedDetailPerson, allLeavesList).size
+                                }
+                                PersonnelDetailScreen(
+                                    personnel = selectedDetailPerson,
+                                    dutyThresholdDays = dutyThreshold,
+                                    effectiveDaysSinceDuty = dutyReferenceMap[selectedDetailPerson.id]?.daysSinceReference
+                                        ?: selectedDetailPerson.daysSinceDutyReturn,
+                                    lastShortLeaveInfo = lastShortLeaveMap[selectedDetailPerson.id],
+                                    leaveRecordsCount = detailLeavesCount,
+                                    isDarkMode = isDarkMode,
+                                    animationsEnabled = isDynamicAnimationsEnabled,
+                                    currentLang = currentLang,
+                                    isReadOnly = isReadOnlyUser,
+                                    onBack = { selectedDetailPersonnelId = null },
+                                    onConfirmDuty = {
+                                        viewModel.confirmReturnToDuty(selectedDetailPerson.id)
+                                        Toast.makeText(
+                                            context,
+                                            "${AppStrings.get("confirm_duty_btn", currentLang)}: ${formatRank(selectedDetailPerson.rank, currentLang)} / ${selectedDetailPerson.getLocalizedName(currentLang)}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    onEdit = {
+                                        personnelToEdit = selectedDetailPerson
+                                        showAddEditDialog = true
+                                    },
+                                    onDelete = {
+                                        personnelToDelete = selectedDetailPerson
+                                    },
+                                    onViewHistory = {
+                                        personnelForHistory = selectedDetailPerson
+                                    },
+                                    onExtendLeave = {
+                                        personnelToExtend = selectedDetailPerson
+                                    },
+                                    onQuickAddLeave = {
+                                        if (!isReadOnlyUser) {
+                                            quickLeavePersonnelId = selectedDetailPerson.id
+                                            showAddLeaveDialog = true
+                                        }
+                                    },
+                                    topClearance = if (isFitToScreenEnabled) 24.dp else 0.dp
+                                )
+                            } else {
                             Crossfade(
                                 targetState = selectedNavPage,
                                 animationSpec = tween(
@@ -1055,6 +1126,18 @@ fun LeaveTrackerMainApp(
                                             val activeDashboardFilterCount = (if (selectedStatus != "ALL") 1 else 0) +
                                                 (if (selectedRank != "ALL") 1 else 0) +
                                                 (if (currentSort != SortOption.RETURN_SOON) 1 else 0)
+                                            val eligibleDashboardList = remember(
+                                                personnelList,
+                                                allLeavesList,
+                                                dutyThreshold,
+                                                todayMillis
+                                            ) {
+                                                personnelList.filter { person ->
+                                                    person.status == LeaveStatus.ON_DUTY &&
+                                                        person.isEligibleForLeave(dutyThreshold, allLeavesList, todayMillis)
+                                                }
+                                            }
+                                            val totalEligibleCount = stats.eligible
 
                                             LazyColumn(
                                                 state = dashboardListState,
@@ -1271,10 +1354,7 @@ fun LeaveTrackerMainApp(
                                             )
                                         }
 
-                                        // 5. Section Header ("Pinned Persons (X / Y)" + "View all")
-                                        val pinnedDashboardList = personnelList.filter { it.isPinned }
-                                        val totalPinnedCount = allPersonnelList.count { it.isPinned }
-
+                                        // 5. Section Header ("Eligible Personnel (X / Y)" + "View all")
                                         item {
                                             val effectiveDashDark = activeThemePreset?.isDark ?: isDarkMode
                                             val dashTextPrimary = activeThemePreset?.textPrimary
@@ -1288,7 +1368,7 @@ fun LeaveTrackerMainApp(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .padding(horizontal = 2.dp, vertical = 2.dp)
-                                                    .testTag("dashboard_pinned_persons_header"),
+                                                    .testTag("dashboard_eligible_persons_header"),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
@@ -1297,19 +1377,19 @@ fun LeaveTrackerMainApp(
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Default.PushPin,
+                                                        imageVector = Icons.Default.Star,
                                                         contentDescription = null,
                                                         tint = AmberWarning,
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                     Text(
-                                                        text = AppStrings.get("pinned_persons_title", currentLang),
+                                                        text = AppStrings.get("eligible_persons_title", currentLang),
                                                         fontSize = 16.sp,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = dashTextPrimary
                                                     )
                                                     Text(
-                                                        text = "(${pinnedDashboardList.size} / $totalPinnedCount)",
+                                                        text = "(${eligibleDashboardList.size} / $totalEligibleCount)",
                                                         fontSize = 14.sp,
                                                         fontWeight = FontWeight.Medium,
                                                         color = dashTextSecondary
@@ -1331,8 +1411,8 @@ fun LeaveTrackerMainApp(
                                             }
                                         }
 
-                                        // Pinned Records List ONLY
-                                        if (pinnedDashboardList.isEmpty()) {
+                                        // Eligible Records List ONLY
+                                        if (eligibleDashboardList.isEmpty()) {
                                             item {
                                                 val effectiveDashDark = activeThemePreset?.isDark ?: isDarkMode
                                                 val dashAccent = activeThemePreset?.primary
@@ -1346,7 +1426,7 @@ fun LeaveTrackerMainApp(
                                                             isDark = effectiveDashDark
                                                         )
                                                         .padding(24.dp)
-                                                        .testTag("dashboard_pinned_empty_card"),
+                                                        .testTag("dashboard_eligible_empty_card"),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Column(
@@ -1354,9 +1434,9 @@ fun LeaveTrackerMainApp(
                                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                                     ) {
                                                         Icon(
-                                                            imageVector = if (totalPinnedCount > 0) Icons.Default.FilterList else Icons.Default.PushPin,
+                                                            imageVector = if (totalEligibleCount > 0) Icons.Default.FilterList else Icons.Default.Star,
                                                             contentDescription = null,
-                                                            tint = if (totalPinnedCount > 0) {
+                                                            tint = if (totalEligibleCount > 0) {
                                                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                                             } else {
                                                                 AmberWarning.copy(alpha = 0.85f)
@@ -1366,7 +1446,7 @@ fun LeaveTrackerMainApp(
                                                         Spacer(modifier = Modifier.height(2.dp))
                                                         Text(
                                                             text = AppStrings.get(
-                                                                if (totalPinnedCount > 0) "no_results" else "no_pinned_persons",
+                                                                if (totalEligibleCount > 0) "no_results" else "no_eligible_persons",
                                                                 currentLang
                                                             ),
                                                             style = MaterialTheme.typography.titleMedium,
@@ -1375,13 +1455,13 @@ fun LeaveTrackerMainApp(
                                                         )
                                                         Text(
                                                             text = AppStrings.get(
-                                                                if (totalPinnedCount > 0) "no_results_desc" else "no_pinned_persons_desc",
+                                                                if (totalEligibleCount > 0) "no_results_desc" else "no_eligible_persons_desc",
                                                                 currentLang
                                                             ),
                                                             style = MaterialTheme.typography.bodySmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
-                                                        if (totalPinnedCount == 0 && allPersonnelList.isNotEmpty()) {
+                                                        if (totalEligibleCount == 0 && allPersonnelList.isNotEmpty()) {
                                                             TextButton(
                                                                 onClick = { selectedNavPage = AppNavPage.RECORDS },
                                                                 modifier = Modifier.padding(top = 2.dp)
@@ -1398,13 +1478,16 @@ fun LeaveTrackerMainApp(
                                             }
                                         } else {
                                             items(
-                                                items = pinnedDashboardList,
+                                                items = eligibleDashboardList,
                                                 key = { it.id },
                                                 contentType = { "personnel_card" }
                                             ) { person ->
                                                 PersonnelCard(
                                                     personnel = person,
                                                     dutyThresholdDays = dutyThreshold,
+                                                    onOpenDetails = {
+                                                        selectedDetailPersonnelId = person.id
+                                                    },
                                                     modifier = Modifier.animateItem(
                                                         placementSpec = if (isDynamicAnimationsEnabled) {
                                                             spring(
@@ -1420,43 +1503,12 @@ fun LeaveTrackerMainApp(
                                                     effectiveDaysSinceDuty = dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn,
                                                     lastShortLeaveInfo = lastShortLeaveMap[person.id],
                                                     onTogglePin = {
-                                                        val willPin = !person.isPinned
                                                         viewModel.togglePinPersonnel(person)
-                                                        if (willPin && dashboardListState.firstVisibleItemIndex > 4) {
-                                                            scope.launch { dashboardListState.animateScrollToItem(4) }
-                                                        }
                                                     },
                                                     onSwipeDelete = {
                                                         viewModel.deletePersonnel(person)
                                                         lastSwipeDeletedPerson = person
                                                         swipeUndoTicket++
-                                                    },
-                                                    onConfirmDuty = {
-                                                        viewModel.confirmReturnToDuty(person.id)
-                                                        Toast.makeText(
-                                                            context,
-                                                            "${AppStrings.get("confirm_duty_btn", currentLang)}: ${formatRank(person.rank, currentLang)} / ${person.getLocalizedName(currentLang)}",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                    },
-                                                    onEdit = {
-                                                        personnelToEdit = person
-                                                        showAddEditDialog = true
-                                                    },
-                                                    onDelete = {
-                                                        personnelToDelete = person
-                                                    },
-                                                    onViewHistory = {
-                                                        personnelForHistory = person
-                                                    },
-                                                    onExtendLeave = {
-                                                        personnelToExtend = person
-                                                    },
-                                                    onQuickAddLeave = {
-                                                        if (!isReadOnlyUser) {
-                                                            quickLeavePersonnelId = person.id
-                                                            showAddLeaveDialog = true
-                                                        }
                                                     },
                                                     isReadOnly = isReadOnlyUser
                                                 )
@@ -1779,6 +1831,9 @@ fun LeaveTrackerMainApp(
                                                                 PersonnelCard(
                                                                     personnel = person,
                                                                     dutyThresholdDays = dutyThreshold,
+                                                                    onOpenDetails = {
+                                                                        selectedDetailPersonnelId = person.id
+                                                                    },
                                                                     isDarkMode = isDarkMode,
                                                                     animationsEnabled = isDynamicAnimationsEnabled,
                                                                     currentLang = currentLang,
@@ -1795,33 +1850,6 @@ fun LeaveTrackerMainApp(
                                                                         viewModel.deletePersonnel(person)
                                                                         lastSwipeDeletedPerson = person
                                                                         swipeUndoTicket++
-                                                                    },
-                                                                    onConfirmDuty = {
-                                                                        viewModel.confirmReturnToDuty(person.id)
-                                                                        Toast.makeText(
-                                                                            context,
-                                                                            "${AppStrings.get("confirm_duty_btn", currentLang)}: ${formatRank(person.rank, currentLang)} / ${person.getLocalizedName(currentLang)}",
-                                                                            Toast.LENGTH_SHORT
-                                                                        ).show()
-                                                                    },
-                                                                    onEdit = {
-                                                                        personnelToEdit = person
-                                                                        showAddEditDialog = true
-                                                                    },
-                                                                    onDelete = {
-                                                                        personnelToDelete = person
-                                                                    },
-                                                                    onViewHistory = {
-                                                                        personnelForHistory = person
-                                                                    },
-                                                                    onExtendLeave = {
-                                                                        personnelToExtend = person
-                                                                    },
-                                                                    onQuickAddLeave = {
-                                                                        if (!isReadOnlyUser) {
-                                                                            quickLeavePersonnelId = person.id
-                                                                            showAddLeaveDialog = true
-                                                                        }
                                                                     },
                                                                     isReadOnly = isReadOnlyUser
                                                                 )
@@ -1842,6 +1870,9 @@ fun LeaveTrackerMainApp(
                                                 PersonnelCard(
                                                     personnel = person,
                                                     dutyThresholdDays = dutyThreshold,
+                                                    onOpenDetails = {
+                                                        selectedDetailPersonnelId = person.id
+                                                    },
                                                     modifier = Modifier.animateItem(
                                                         placementSpec = if (isDynamicAnimationsEnabled) {
                                                             spring(
@@ -1868,33 +1899,6 @@ fun LeaveTrackerMainApp(
                                                         lastSwipeDeletedPerson = person
                                                         swipeUndoTicket++
                                                     },
-                                                    onConfirmDuty = {
-                                                        viewModel.confirmReturnToDuty(person.id)
-                                                        Toast.makeText(
-                                                            context,
-                                                            "${AppStrings.get("confirm_duty_btn", currentLang)}: ${formatRank(person.rank, currentLang)} / ${person.getLocalizedName(currentLang)}",
-                                                            Toast.LENGTH_SHORT
-                                                        ).show()
-                                                    },
-                                                    onEdit = {
-                                                        personnelToEdit = person
-                                                        showAddEditDialog = true
-                                                    },
-                                                    onDelete = {
-                                                        personnelToDelete = person
-                                                    },
-                                                    onViewHistory = {
-                                                        personnelForHistory = person
-                                                    },
-                                                    onExtendLeave = {
-                                                        personnelToExtend = person
-                                                    },
-                                                    onQuickAddLeave = {
-                                                        if (!isReadOnlyUser) {
-                                                            quickLeavePersonnelId = person.id
-                                                            showAddLeaveDialog = true
-                                                        }
-                                                    },
                                                     isReadOnly = isReadOnlyUser
                                                 )
                                             }
@@ -1906,6 +1910,7 @@ fun LeaveTrackerMainApp(
                                         }
                                     }
                                 }
+                            }
                             }
 
                             // Floating Undo Bar when a personnel card is swipe-deleted into Trash Bin

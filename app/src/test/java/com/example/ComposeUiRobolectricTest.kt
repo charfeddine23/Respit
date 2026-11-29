@@ -6,19 +6,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -28,6 +33,7 @@ import com.example.data.Personnel
 import com.example.ui.components.BottomDockFadeToBlurOverlay
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.TopBarFadeToBlurOverlay
+import com.example.ui.screens.PersonnelDetailScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.AppLanguage
 import kotlinx.coroutines.flow.first
@@ -75,29 +81,54 @@ class ComposeUiRobolectricTest {
     )
 
     composeTestRule.setContent {
+      var openedPerson by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Personnel?>(null)
+      }
       MyApplicationTheme {
-        PersonnelCard(
-          personnel = person,
-          dutyThresholdDays = 45,
-          onConfirmDuty = {},
-          onEdit = {},
-          onDelete = {},
-          animationsEnabled = false,
-          currentLang = AppLanguage.ENGLISH,
-          effectiveDaysSinceDuty = 6L
-        )
+        if (openedPerson == null) {
+          PersonnelCard(
+            personnel = person,
+            dutyThresholdDays = 45,
+            onOpenDetails = { openedPerson = person },
+            animationsEnabled = false,
+            currentLang = AppLanguage.ENGLISH,
+            effectiveDaysSinceDuty = 6L
+          )
+        } else {
+          PersonnelDetailScreen(
+            personnel = openedPerson!!,
+            dutyThresholdDays = 45,
+            effectiveDaysSinceDuty = 6L,
+            lastShortLeaveInfo = null,
+            leaveRecordsCount = 1,
+            isDarkMode = false,
+            animationsEnabled = false,
+            currentLang = AppLanguage.ENGLISH,
+            isReadOnly = false,
+            onBack = { openedPerson = null },
+            onConfirmDuty = {},
+            onEdit = {},
+            onDelete = {},
+            onViewHistory = {}
+          )
+        }
       }
     }
 
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("pinned_badge_42").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("pinned_badge_42", useUnmergedTree = true)
+      .assertIsDisplayed()
+      .assertHasNoClickAction()
     composeTestRule.onNodeWithText("Pinned on Top", substring = true).assertDoesNotExist()
     composeTestRule.onNodeWithText("مثبت في الأعلى", substring = true).assertDoesNotExist()
     composeTestRule.onNodeWithText("Épinglé en haut", substring = true).assertDoesNotExist()
 
-    // Expand card to verify Days Served displays correctly
+    // Tap card to open the brand-new full-screen Detail page and verify Days Served displays
     composeTestRule.onNodeWithText("Abdelkader Benali").performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("personnel_detail_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("personnel_detail_scroll")
+      .performScrollToNode(hasText("Days Served: 6 days"))
     composeTestRule.onNodeWithText("Days Served: 6 days").assertIsDisplayed()
   }
 
@@ -494,20 +525,39 @@ class ComposeUiRobolectricTest {
     )
 
     composeTestRule.setContent {
+      var openedPerson by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Personnel?>(null)
+      }
       MyApplicationTheme {
         val historyPersonState = androidx.compose.runtime.remember {
           androidx.compose.runtime.mutableStateOf<Personnel?>(null)
         }
-        PersonnelCard(
-          personnel = person,
-          dutyThresholdDays = 45,
-          onConfirmDuty = {},
-          onEdit = {},
-          onDelete = {},
-          onViewHistory = { historyPersonState.value = person },
-          animationsEnabled = false,
-          currentLang = AppLanguage.ARABIC
-        )
+        if (openedPerson == null) {
+          PersonnelCard(
+            personnel = person,
+            dutyThresholdDays = 45,
+            onOpenDetails = { openedPerson = person },
+            animationsEnabled = false,
+            currentLang = AppLanguage.ARABIC
+          )
+        } else {
+          PersonnelDetailScreen(
+            personnel = openedPerson!!,
+            dutyThresholdDays = 45,
+            effectiveDaysSinceDuty = 8L,
+            lastShortLeaveInfo = null,
+            leaveRecordsCount = 2,
+            isDarkMode = false,
+            animationsEnabled = false,
+            currentLang = AppLanguage.ARABIC,
+            isReadOnly = false,
+            onBack = { openedPerson = null },
+            onConfirmDuty = {},
+            onEdit = {},
+            onDelete = {},
+            onViewHistory = { historyPersonState.value = person }
+          )
+        }
         historyPersonState.value?.let { target ->
           com.example.ui.components.PersonnelLeaveHistoryDialog(
             personnel = target,
@@ -521,9 +571,12 @@ class ComposeUiRobolectricTest {
     }
 
     composeTestRule.waitForIdle()
-    // Expand card and click "السجل"
+    // Tap card to open full Detail page, then scroll to and click "السجل"
     composeTestRule.onNodeWithText("كريم منصوري").performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("personnel_detail_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("personnel_detail_scroll")
+      .performScrollToNode(hasTestTag("personnel_history_btn_77"))
     composeTestRule.onNodeWithTag("personnel_history_btn_77").assertIsDisplayed().assert(hasText("السجل")).performClick()
     composeTestRule.waitForIdle()
 
@@ -1089,25 +1142,43 @@ class ComposeUiRobolectricTest {
 
     var extendedClicked = false
     composeTestRule.setContent {
+      var openedPerson by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Personnel?>(null)
+      }
       MyApplicationTheme {
-        androidx.compose.foundation.layout.Column {
-          PersonnelCard(
-            personnel = activePerson,
+        val selected = openedPerson
+        if (selected == null) {
+          androidx.compose.foundation.layout.Column {
+            PersonnelCard(
+              personnel = activePerson,
+              dutyThresholdDays = 40,
+              onOpenDetails = { openedPerson = activePerson },
+              animationsEnabled = false
+            )
+            PersonnelCard(
+              personnel = onDutyPerson,
+              dutyThresholdDays = 40,
+              onOpenDetails = { openedPerson = onDutyPerson },
+              animationsEnabled = false
+            )
+          }
+        } else {
+          PersonnelDetailScreen(
+            personnel = selected,
             dutyThresholdDays = 40,
+            effectiveDaysSinceDuty = selected.daysSinceDutyReturn,
+            lastShortLeaveInfo = null,
+            leaveRecordsCount = 1,
+            isDarkMode = false,
+            animationsEnabled = false,
+            currentLang = AppLanguage.ARABIC,
+            isReadOnly = false,
+            onBack = { openedPerson = null },
             onConfirmDuty = {},
             onEdit = {},
             onDelete = {},
-            onExtendLeave = { extendedClicked = true },
-            animationsEnabled = false
-          )
-          PersonnelCard(
-            personnel = onDutyPerson,
-            dutyThresholdDays = 40,
-            onConfirmDuty = {},
-            onEdit = {},
-            onDelete = {},
-            onExtendLeave = {},
-            animationsEnabled = false
+            onViewHistory = {},
+            onExtendLeave = { extendedClicked = true }
           )
         }
       }
@@ -1115,10 +1186,16 @@ class ComposeUiRobolectricTest {
 
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithText("كريم منصوري").performClick()
-    composeTestRule.onNodeWithText("سالم وهراني").performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("personnel_detail_scroll")
+      .performScrollToNode(hasTestTag("personnel_extend_btn_301"))
     composeTestRule.onNodeWithTag("personnel_extend_btn_301").assertIsDisplayed().performClick()
     assertTrue(extendedClicked)
+
+    composeTestRule.onNodeWithTag("personnel_detail_back_btn").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("سالم وهراني").performClick()
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("personnel_extend_btn_302").assertDoesNotExist()
   }
 
@@ -1326,29 +1403,47 @@ class ComposeUiRobolectricTest {
     var confirmDutyTriggered = false
 
     composeTestRule.setContent {
+      var openedPerson by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Personnel?>(null)
+      }
       MyApplicationTheme {
-        androidx.compose.foundation.layout.Column(
-          modifier = Modifier.verticalScroll(rememberScrollState())
-        ) {
-          PersonnelCard(
-            personnel = onDutyPerson,
+        val selected = openedPerson
+        if (selected == null) {
+          androidx.compose.foundation.layout.Column(
+            modifier = Modifier.verticalScroll(rememberScrollState())
+          ) {
+            PersonnelCard(
+              personnel = onDutyPerson,
+              dutyThresholdDays = 40,
+              onOpenDetails = { openedPerson = onDutyPerson },
+              animationsEnabled = false,
+              currentLang = AppLanguage.ENGLISH
+            )
+            PersonnelCard(
+              personnel = onLeavePerson,
+              dutyThresholdDays = 40,
+              onOpenDetails = { openedPerson = onLeavePerson },
+              animationsEnabled = false,
+              currentLang = AppLanguage.ENGLISH
+            )
+          }
+        } else {
+          PersonnelDetailScreen(
+            personnel = selected,
             dutyThresholdDays = 40,
-            onConfirmDuty = {},
+            effectiveDaysSinceDuty = selected.daysSinceDutyReturn,
+            lastShortLeaveInfo = null,
+            leaveRecordsCount = 1,
+            isDarkMode = false,
+            animationsEnabled = false,
+            currentLang = AppLanguage.ENGLISH,
+            isReadOnly = false,
+            onBack = { openedPerson = null },
+            onConfirmDuty = { if (selected.id == 502L) confirmDutyTriggered = true },
             onEdit = {},
             onDelete = {},
-            onQuickAddLeave = { quickLeaveTriggered = true },
-            animationsEnabled = false,
-            currentLang = AppLanguage.ENGLISH
-          )
-          PersonnelCard(
-            personnel = onLeavePerson,
-            dutyThresholdDays = 40,
-            onConfirmDuty = { confirmDutyTriggered = true },
-            onEdit = {},
-            onDelete = {},
-            onQuickAddLeave = {},
-            animationsEnabled = false,
-            currentLang = AppLanguage.ENGLISH
+            onViewHistory = {},
+            onQuickAddLeave = { if (selected.id == 501L) quickLeaveTriggered = true }
           )
         }
       }
@@ -1361,15 +1456,19 @@ class ComposeUiRobolectricTest {
 
     composeTestRule.onNodeWithTag("personnel_item_501").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("personnel_quick_action_501").performScrollTo().assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithTag("personnel_detail_scroll")
+      .performScrollToNode(hasTestTag("personnel_quick_action_501"))
+    composeTestRule.onNodeWithTag("personnel_quick_action_501").assertIsDisplayed().performClick()
     assertTrue(quickLeaveTriggered)
 
-    // Collapse first card and expand second card
-    composeTestRule.onNodeWithTag("personnel_item_501").performScrollTo().performClick()
+    // Go back and open second person's full detail screen
+    composeTestRule.onNodeWithTag("personnel_detail_back_btn").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("personnel_item_502").performScrollTo().performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("personnel_quick_action_502").performScrollTo().assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithTag("personnel_detail_scroll")
+      .performScrollToNode(hasTestTag("personnel_quick_action_502"))
+    composeTestRule.onNodeWithTag("personnel_quick_action_502").assertIsDisplayed().performClick()
     assertTrue(confirmDutyTriggered)
   }
 
@@ -1418,30 +1517,49 @@ class ComposeUiRobolectricTest {
     )
 
     composeTestRule.setContent {
+      var openedPerson by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Personnel?>(null)
+      }
       MyApplicationTheme {
-        androidx.compose.foundation.layout.Column(
-          modifier = Modifier.verticalScroll(rememberScrollState())
-        ) {
-          PersonnelCard(
-            personnel = personOnDuty,
+        val selected = openedPerson
+        if (selected == null) {
+          androidx.compose.foundation.layout.Column(
+            modifier = Modifier.verticalScroll(rememberScrollState())
+          ) {
+            PersonnelCard(
+              personnel = personOnDuty,
+              dutyThresholdDays = 45,
+              onOpenDetails = { openedPerson = personOnDuty },
+              animationsEnabled = false,
+              currentLang = AppLanguage.ENGLISH,
+              effectiveDaysSinceDuty = 19L,
+              lastShortLeaveInfo = shortLeaveInfo
+            )
+            PersonnelCard(
+              personnel = personOnLeave,
+              dutyThresholdDays = 45,
+              onOpenDetails = { openedPerson = personOnLeave },
+              animationsEnabled = false,
+              currentLang = AppLanguage.ENGLISH,
+              effectiveDaysSinceDuty = -5L
+            )
+          }
+        } else {
+          PersonnelDetailScreen(
+            personnel = selected,
             dutyThresholdDays = 45,
+            effectiveDaysSinceDuty = if (selected.id == 601L) 19L else -5L,
+            lastShortLeaveInfo = if (selected.id == 601L) shortLeaveInfo else null,
+            leaveRecordsCount = 1,
+            isDarkMode = false,
+            animationsEnabled = false,
+            currentLang = AppLanguage.ENGLISH,
+            isReadOnly = false,
+            onBack = { openedPerson = null },
             onConfirmDuty = {},
             onEdit = {},
             onDelete = {},
-            animationsEnabled = false,
-            currentLang = AppLanguage.ENGLISH,
-            effectiveDaysSinceDuty = 19L,
-            lastShortLeaveInfo = shortLeaveInfo
-          )
-          PersonnelCard(
-            personnel = personOnLeave,
-            dutyThresholdDays = 45,
-            onConfirmDuty = {},
-            onEdit = {},
-            onDelete = {},
-            animationsEnabled = false,
-            currentLang = AppLanguage.ENGLISH,
-            effectiveDaysSinceDuty = -5L
+            onViewHistory = {}
           )
         }
       }
@@ -1456,11 +1574,12 @@ class ComposeUiRobolectricTest {
     composeTestRule.onNodeWithTag("personnel_days_counter_602", useUnmergedTree = true)
       .assert(androidx.compose.ui.test.hasAnyDescendant(hasText("\u200E-5\u200E")))
 
-    // Expand first card to verify last short leave detail row renders
+    // Open full-screen detail page to verify last short leave detail row renders
     composeTestRule.onNodeWithTag("personnel_item_601").performScrollTo().performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("personnel_detail_scroll")
+      .performScrollToNode(hasTestTag("personnel_short_leave_detail_601"))
     composeTestRule.onNodeWithTag("personnel_short_leave_detail_601", useUnmergedTree = true)
-      .performScrollTo()
       .assertIsDisplayed()
   }
 
