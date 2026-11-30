@@ -470,11 +470,11 @@ fun LeaveTrackerMainApp(
                 scope = authScope,
                 onSignOutComplete = {
                     firebaseUserEmail = null
-                    viewModel.switchAccessRole()
+                    viewModel.logoutAccessRole()
                 }
             )
         } else {
-            viewModel.switchAccessRole()
+            viewModel.logoutAccessRole()
         }
     }
 

@@ -592,6 +592,18 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("permanence_order_dialog").assertDoesNotExist()
             val savedOrder = SettingsManager(context).permanenceCustomOrderIds
             assertEquals(listOf(2L, 1L), savedOrder)
+
+            // 4b. Logging out from Administrator must clear saved admin bypass and require login/auth again
+            SettingsManager(context).isAdminPasswordVerified = true
+            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("role_admin_saved_badge", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("admin_welcome_screen").assertIsDisplayed()
         }
 
         // 5. Verify User read-only mode (hidden FAB, read-only Permanence banner, no editing tools)

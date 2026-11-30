@@ -231,6 +231,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         currentAccessRole.value = AppAccessRole.UNSELECTED
     }
 
+    fun logoutAccessRole() {
+        _signedInUserEmail.value = null
+        settingsManager.isAdminPasswordVerified = false
+        settingsManager.savedAccessRole = ""
+        _isAdminPasswordSaved.value = false
+        currentAccessRole.value = AppAccessRole.UNSELECTED
+    }
+
     fun setRobolectricTestRole(role: AppAccessRole) {
         currentAccessRole.value = role
     }
