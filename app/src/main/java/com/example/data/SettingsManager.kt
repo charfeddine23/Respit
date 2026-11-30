@@ -203,5 +203,9 @@ class SettingsManager(context: Context) {
     var savedAccessRole: String
         get() = safeGetString(KEY_SAVED_ACCESS_ROLE, "") ?: ""
         set(value) = prefs.edit { putString(KEY_SAVED_ACCESS_ROLE, value) }
+
+    var settingsUpdatedAtMillis: Long
+        get() = safeGetLong("pref_settings_updated_at_millis", 0L)
+        set(value) = prefs.edit { putLong("pref_settings_updated_at_millis", value) }
 }
 

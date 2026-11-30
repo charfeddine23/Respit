@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "Personnel": {
+      "title": "Personnel",
+      "description": "Synced unit personnel record including leave status, dates, pin state, and trash state.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer", "description": "Stable Room primary key ID (> 0)" },
+        "fullName": { "type": "string", "description": "Arabic full name" },
+        "fullNameLatin": { "type": "string", "description": "Latin full name" },
+        "rank": { "type": "string", "description": "Military rank identifier" },
+        "registrationNumber": { "type": "string", "description": "Service registration number" },
+        "startDateMillis": { "type": "integer", "description": "Leave start epoch millis" },
+        "returnDateMillis": { "type": "integer", "description": "Leave return epoch millis" },
+        "isReturnedToDuty": { "type": "boolean", "description": "Whether personnel has resumed duty" },
+        "leaveType": { "type": "string", "description": "Type of leave" },
+        "wilaya": { "type": "string", "description": "Wilaya code and label" },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "addedAtMillis": { "type": "integer", "description": "Epoch millis when personnel was added" },
+        "isPinned": { "type": "boolean", "description": "Pinned to dashboard top" },
+        "pinnedAtMillis": { "type": "integer", "description": "Epoch millis when pinned" },
+        "isDeleted": { "type": "boolean", "description": "Soft-deleted in trash bin" },
+        "deletedAtMillis": { "type": "integer", "description": "Epoch millis when moved to trash" },
+        "updatedAtMillis": { "type": "integer", "description": "Client update timestamp millis" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId",
+        "fullName",
+        "fullNameLatin",
+        "rank",
+        "registrationNumber",
+        "startDateMillis",
+        "returnDateMillis",
+        "isReturnedToDuty",
+        "leaveType",
+        "wilaya",
+        "notes",
+        "addedAtMillis",
+        "isPinned",
+        "pinnedAtMillis",
+        "isDeleted",
+        "deletedAtMillis",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaveRecord": {
+      "title": "LeaveRecord",
+      "description": "Permanent leave history entry for a personnel member.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer", "description": "Stable Room primary key ID (> 0)" },
+        "personnelId": { "type": "integer", "description": "Associated Personnel roomId" },
+        "personnelName": { "type": "string", "description": "Arabic personnel name" },
+        "personnelNameLatin": { "type": "string", "description": "Latin personnel name" },
+        "rank": { "type": "string", "description": "Military rank at time of leave" },
+        "registrationNumber": { "type": "string", "description": "Registration number" },
+        "leaveType": { "type": "string", "description": "Type of leave" },
+        "startDateMillis": { "type": "integer", "description": "Leave start epoch millis" },
+        "returnDateMillis": { "type": "integer", "description": "Leave return epoch millis" },
+        "durationDays": { "type": "integer", "description": "Inclusive duration in days" },
+        "statusText": { "type": "string", "description": "Status summary text" },
+        "destinationWilaya": { "type": "string", "description": "Leave destination wilaya" },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "createdAtMillis": { "type": "integer", "description": "Original leave creation millis" },
+        "updatedAtMillis": { "type": "integer", "description": "Client update timestamp millis" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId",
+        "personnelId",
+        "personnelName",
+        "personnelNameLatin",
+        "rank",
+        "registrationNumber",
+        "leaveType",
+        "startDateMillis",
+        "returnDateMillis",
+        "durationDays",
+        "statusText",
+        "destinationWilaya",
+        "notes",
+        "createdAtMillis",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PermanenceAssignment": {
+      "title": "PermanenceAssignment",
+      "description": "Monthly permanence duty roster slot.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer" },
+        "yearMonth": { "type": "string", "description": "YYYY-MM format" },
+        "dayOfMonth": { "type": "integer" },
+        "dateMillis": { "type": "integer" },
+        "dayOfWeek": { "type": "integer" },
+        "isWeekendDay": { "type": "boolean" },
+        "weekendGroupId": { "type": "string" },
+        "personnelId": { "type": "integer" },
+        "isLocked": { "type": "boolean" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomId",
+        "yearMonth",
+        "dayOfMonth",
+        "dateMillis",
+        "dayOfWeek",
+        "isWeekendDay",
+        "weekendGroupId",
+        "personnelId",
+        "isLocked",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Complete synchronized application preferences, theme, notifications state, and custom order.",
+      "type": "object",
+      "properties": {
+        "dutyThresholdDays": { "type": "integer" },
+        "themeMode": { "type": "string" },
+        "selectedThemeEngineId": { "type": "string" },
+        "lastCustomThemeEngineId": { "type": "string" },
+        "language": { "type": "string" },
+        "isDynamicAnimationsEnabled": { "type": "boolean" },
+        "isLivingLuxuryMode": { "type": "boolean" },
+        "isBiometricEnabled": { "type": "boolean" },
+        "isNoScreenshotEnabled": { "type": "boolean" },
+        "isFitToScreenEnabled": { "type": "boolean" },
+        "isDriveSyncEnabled": { "type": "boolean" },
+        "lastDriveBackupTime": { "type": "integer" },
+        "selectedAnalyticsYear": { "type": "integer" },
+        "pinnedNotificationIds": { "type": "array", "items": { "type": "string" } },
+        "dismissedNotificationIds": { "type": "array", "items": { "type": "string" } },
+        "recentSearches": { "type": "array", "items": { "type": "string" } },
+        "permanenceCustomOrderIds": { "type": "array", "items": { "type": "integer" } },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dutyThresholdDays",
+        "themeMode",
+        "selectedThemeEngineId",
+        "lastCustomThemeEngineId",
+        "language",
+        "isDynamicAnimationsEnabled",
+        "isLivingLuxuryMode",
+        "isBiometricEnabled",
+        "isNoScreenshotEnabled",
+        "isFitToScreenEnabled",
+        "isDriveSyncEnabled",
+        "lastDriveBackupTime",
+        "selectedAnalyticsYear",
+        "pinnedNotificationIds",
+        "dismissedNotificationIds",
+        "recentSearches",
+        "permanenceCustomOrderIds",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/Personnel" },
+      "description": "User-scoped personnel records (active and trashed)."
+    },
+    "/users/{userId}/leaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRecord" },
+      "description": "User-scoped permanent leave history records."
+    },
+    "/users/{userId}/permanence/{assignmentId}": {
+      "schema": { "$ref": "#/entities/PermanenceAssignment" },
+      "description": "User-scoped permanence schedule slots keyed by YYYY-MM_day."
+    },
+    "/users/{userId}/preferences/{preferenceId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "User-scoped synchronized application settings (app_settings)."
+    }
+  }
+}

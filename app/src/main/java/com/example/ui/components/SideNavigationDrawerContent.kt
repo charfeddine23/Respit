@@ -45,7 +45,9 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DarkMode
@@ -67,6 +69,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilterChip
@@ -110,6 +113,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.cloud.CloudSyncPhase
+import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.data.AppThemeMode
 import com.example.ui.DashboardStats
 import com.example.ui.UndoAction
@@ -189,6 +194,8 @@ fun SideNavigationDrawerContent(
     isReadOnly: Boolean = false,
     signedInUserEmail: String? = null,
     onSwitchRole: () -> Unit = {},
+    cloudSyncState: CloudSyncStatusSnapshot = CloudSyncStatusSnapshot(),
+    onTriggerCloudSync: () -> Unit = {},
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -1479,6 +1486,181 @@ fun SideNavigationDrawerContent(
                         haptic = haptic,
                         onBack = { currentRoute = SettingsRoute.HOME }
                     )
+
+                    // Automatic Cloud Sync Status Card (Available to Admin & User)
+                    CleanSettingsCard(isDarkMode = isDarkMode) {
+                        val syncAccent = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> EmeraldSuccess
+                            CloudSyncPhase.SYNCING -> accentCyan
+                            CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
+                            CloudSyncPhase.ERROR -> CoralRedAccent
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+                        }
+                        val syncIcon = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
+                            CloudSyncPhase.SYNCING -> Icons.Default.Sync
+                            CloudSyncPhase.OFFLINE_PENDING,
+                            CloudSyncPhase.ERROR,
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
+                        }
+                        val syncStatusHeadline = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> AppStrings.get(
+                                if (isReadOnly) "cloud_sync_readonly_note" else "cloud_sync_synced",
+                                currentLang
+                            )
+                            CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_syncing", currentLang)
+                            CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_offline", currentLang)
+                            CloudSyncPhase.ERROR -> cloudSyncState.errorMessage?.takeIf { it.isNotBlank() }
+                                ?: AppStrings.get("cloud_sync_error", currentLang)
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_guest", currentLang)
+                        }
+                        val syncBadgeLabel = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_badge_synced", currentLang)
+                            CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_badge_syncing", currentLang)
+                            CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_badge_offline", currentLang)
+                            CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_badge_error", currentLang)
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_badge_guest", currentLang)
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("cloud_sync_status_card"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .liquidGlassPanel(
+                                                shape = RoundedCornerShape(12.dp),
+                                                cornerRadius = 12.dp,
+                                                isDark = effectiveDark,
+                                                accent = syncAccent,
+                                                secondaryAccent = RoyalBlueAccent,
+                                                isSelected = true,
+                                                softTintWhenSelected = true
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = syncIcon,
+                                            contentDescription = null,
+                                            tint = syncAccent,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = AppStrings.get("cloud_sync_title", currentLang),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = activeThemePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = syncStatusHeadline,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = syncAccent,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier.liquidGlassPanel(
+                                        shape = CircleShape,
+                                        cornerRadius = 50.dp,
+                                        isDark = effectiveDark,
+                                        accent = syncAccent,
+                                        secondaryAccent = syncAccent,
+                                        isSelected = true,
+                                        softTintWhenSelected = true
+                                    )
+                                ) {
+                                    Text(
+                                        text = syncBadgeLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = syncAccent,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = AppStrings.get("cloud_sync_sub", currentLang),
+                                fontSize = 10.5.sp,
+                                lineHeight = 15.sp,
+                                color = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+                            )
+
+                            if (cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
+                                val syncAccountEmail = cloudSyncState.signedInEmail ?: signedInUserEmail
+                                if (!syncAccountEmail.isNullOrBlank()) {
+                                    Text(
+                                        text = syncAccountEmail,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Text(
+                                    text = String.format(
+                                        Locale.getDefault(),
+                                        AppStrings.get("cloud_sync_counts_fmt", currentLang),
+                                        cloudSyncState.syncedPersonnelCount,
+                                        cloudSyncState.syncedLeavesCount,
+                                        cloudSyncState.syncedPermanenceCount
+                                    ),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = activeThemePreset?.textPrimary ?: if (effectiveDark) Color(0xFFE2E8F0) else SlateTextPrimary
+                                )
+
+                                Text(
+                                    text = "${AppStrings.get("cloud_sync_last", currentLang)} ${
+                                        if (cloudSyncState.lastSyncTimeMillis > 0L) sdf.format(Date(cloudSyncState.lastSyncTimeMillis))
+                                        else AppStrings.get("drive_never", currentLang)
+                                    }",
+                                    fontSize = 10.5.sp,
+                                    color = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+                                )
+
+                                TactileActionPillButton(
+                                    text = AppStrings.get("cloud_sync_now_btn", currentLang),
+                                    icon = Icons.Default.CloudSync,
+                                    accentColor = syncAccent,
+                                    isFilled = true,
+                                    isDarkMode = isDarkMode,
+                                    haptic = haptic,
+                                    onClick = onTriggerCloudSync,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("cloud_sync_now_btn")
+                                )
+                            }
+                        }
+                    }
 
                     // 6.1 Backup & Data (JSON/CSV) - Admin only
                     if (!isReadOnly) {

@@ -5,7 +5,14 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
+import com.example.R
+import com.example.cloud.CloudSyncStatusSnapshot
+import com.example.cloud.FirestoreCloudSyncManager
+import com.example.cloud.SyncedAppSettings
 import com.example.data.AppDatabase
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import com.example.data.AppNotification
 import com.example.data.AppThemeMode
 import com.example.data.DutyReferenceInfo
@@ -110,6 +117,74 @@ sealed class UndoAction(val description: String) {
 class PersonnelViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: PersonnelRepository
     private val settingsManager: SettingsManager = SettingsManager(application)
+    private lateinit var cloudSyncManager: FirestoreCloudSyncManager
+    private val _cloudSyncStateFallback = MutableStateFlow(CloudSyncStatusSnapshot())
+    val cloudSyncState: StateFlow<CloudSyncStatusSnapshot>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.syncState else _cloudSyncStateFallback
+
+    private fun notifyLocalSettingsModified() {
+        settingsManager.settingsUpdatedAtMillis = System.currentTimeMillis()
+        if (::cloudSyncManager.isInitialized) {
+            cloudSyncManager.markLocalSettingsChanged()
+        }
+    }
+
+    private fun notifyLocalDataModified() {
+        if (::cloudSyncManager.isInitialized) {
+            cloudSyncManager.markLocalDataChanged()
+        }
+    }
+
+    private fun refreshCloudSyncSessionForRole(role: AppAccessRole, email: String? = null) {
+        if (!::cloudSyncManager.isInitialized) return
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        when (role) {
+            AppAccessRole.USER -> {
+                if (currentUser != null) {
+                    cloudSyncManager.startOrRefreshSession(
+                        uid = currentUser.uid,
+                        email = email ?: currentUser.email,
+                        isReadOnly = true
+                    )
+                } else {
+                    cloudSyncManager.stopSession(reason = "user_role_unauthenticated")
+                }
+            }
+            AppAccessRole.ADMINISTRATOR -> {
+                if (currentUser != null) {
+                    cloudSyncManager.startOrRefreshSession(
+                        uid = currentUser.uid,
+                        email = email ?: currentUser.email,
+                        isReadOnly = false
+                    )
+                } else {
+                    cloudSyncManager.stopSession(reason = "admin_guest_mode")
+                }
+            }
+            AppAccessRole.UNSELECTED -> {
+                cloudSyncManager.stopSession(reason = "role_unselected")
+            }
+        }
+    }
+
+    fun triggerCloudSyncOnAppEntry() {
+        refreshCloudSyncSessionForRole(currentAccessRole.value, _signedInUserEmail.value)
+    }
+
+    fun triggerManualCloudSync() {
+        if (::cloudSyncManager.isInitialized) {
+            val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            if (currentUser != null && currentAccessRole.value != AppAccessRole.UNSELECTED) {
+                cloudSyncManager.startOrRefreshSession(
+                    uid = currentUser.uid,
+                    email = _signedInUserEmail.value ?: currentUser.email,
+                    isReadOnly = currentAccessRole.value == AppAccessRole.USER
+                )
+            } else {
+                cloudSyncManager.triggerSyncNow("manual")
+            }
+        }
+    }
 
     val searchQuery = MutableStateFlow("")
     val selectedRank = MutableStateFlow("ALL")
@@ -137,6 +212,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun setDynamicAnimationsEnabled(enabled: Boolean) {
         isDynamicAnimationsEnabled.value = enabled
         settingsManager.isDynamicAnimationsEnabled = enabled
+        notifyLocalSettingsModified()
     }
 
     // Living & Ultra-Luxury Mode (Breathing UI + Maximum Visual Fidelity)
@@ -145,6 +221,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun setLivingLuxuryMode(enabled: Boolean) {
         isLivingLuxuryMode.value = enabled
         settingsManager.isLivingLuxuryMode = enabled
+        notifyLocalSettingsModified()
     }
 
     // App entry role access gate: USER (read-only) vs ADMINISTRATOR (full access)
@@ -152,7 +229,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isAdminPasswordSaved = MutableStateFlow(settingsManager.isAdminPasswordVerified)
     val isAdminPasswordSaved: StateFlow<Boolean> = _isAdminPasswordSaved.asStateFlow()
 
-    private val _signedInUserEmail = MutableStateFlow<String?>(null)
+    private val _signedInUserEmail = MutableStateFlow<String?>(
+        runCatching { Firebase.auth.currentUser?.email }.getOrNull()
+    )
     val signedInUserEmail: StateFlow<String?> = _signedInUserEmail.asStateFlow()
 
     val wasUserRoleSaved: Boolean
@@ -177,10 +256,18 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _signedInUserEmail.value = email
         settingsManager.savedAccessRole = AppAccessRole.USER.name
         currentAccessRole.value = AppAccessRole.USER
+        refreshCloudSyncSessionForRole(AppAccessRole.USER, email)
     }
 
     fun updateSignedInUserEmail(email: String?) {
         _signedInUserEmail.value = email
+        if (email == null) {
+            if (currentAccessRole.value != AppAccessRole.ADMINISTRATOR) {
+                refreshCloudSyncSessionForRole(currentAccessRole.value, null)
+            }
+        } else if (currentAccessRole.value != AppAccessRole.UNSELECTED) {
+            refreshCloudSyncSessionForRole(currentAccessRole.value, email)
+        }
     }
 
     fun authenticateAdministrator(password: String): Boolean {
@@ -195,6 +282,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             _isAdminPasswordSaved.value = true
             currentAccessRole.value = AppAccessRole.ADMINISTRATOR
             triggerAutoPermanenceSync()
+            refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
         }
         return matches
     }
@@ -206,6 +294,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _isAdminPasswordSaved.value = true
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
         triggerAutoPermanenceSync()
+        refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, email)
     }
 
     fun enterGuestAdministrator() {
@@ -213,6 +302,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
         triggerAutoPermanenceSync()
+        refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
     }
 
     fun enterSavedAdministrator(): Boolean {
@@ -222,6 +312,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _isAdminPasswordSaved.value = true
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
         triggerAutoPermanenceSync()
+        refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
         return true
     }
 
@@ -229,6 +320,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _signedInUserEmail.value = null
         settingsManager.savedAccessRole = ""
         currentAccessRole.value = AppAccessRole.UNSELECTED
+        refreshCloudSyncSessionForRole(AppAccessRole.UNSELECTED, null)
     }
 
     fun logoutAccessRole() {
@@ -237,6 +329,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         settingsManager.savedAccessRole = ""
         _isAdminPasswordSaved.value = false
         currentAccessRole.value = AppAccessRole.UNSELECTED
+        refreshCloudSyncSessionForRole(AppAccessRole.UNSELECTED, null)
     }
 
     fun setRobolectricTestRole(role: AppAccessRole) {
@@ -250,6 +343,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (isReadOnlyUser) return
         isNoScreenshotEnabled.value = enabled
         settingsManager.isNoScreenshotEnabled = enabled
+        notifyLocalSettingsModified()
     }
 
     // Fit to Screen (hide top phone status bar while keeping element positions fixed)
@@ -258,6 +352,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun setFitToScreenEnabled(enabled: Boolean) {
         isFitToScreenEnabled.value = enabled
         settingsManager.isFitToScreenEnabled = enabled
+        notifyLocalSettingsModified()
     }
 
     // Google Drive Sync state
@@ -268,6 +363,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (isReadOnlyUser) return
         isDriveSyncEnabled.value = enabled
         settingsManager.isGoogleDriveSyncEnabled = enabled
+        notifyLocalSettingsModified()
     }
 
     fun updateLastDriveBackup(time: Long = System.currentTimeMillis()) {
@@ -284,17 +380,20 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (trimmed.length >= 2) {
             settingsManager.addRecentSearch(trimmed)
             recentSearches.value = settingsManager.recentSearches
+            notifyLocalSettingsModified()
         }
     }
 
     fun removeRecentSearch(query: String) {
         settingsManager.removeRecentSearch(query)
         recentSearches.value = settingsManager.recentSearches
+        notifyLocalSettingsModified()
     }
 
     fun clearRecentSearches() {
         settingsManager.clearRecentSearches()
         recentSearches.value = emptyList()
+        notifyLocalSettingsModified()
     }
 
     // Undo action state
@@ -342,6 +441,107 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setAnalyticsYear(year: Int) {
         selectedAnalyticsYear.value = year
+        notifyLocalSettingsModified()
+    }
+
+    private fun buildSyncedSettingsSnapshot(): SyncedAppSettings = SyncedAppSettings(
+        dutyThresholdDays = dutyThresholdDays.value,
+        themeMode = currentThemeMode.value.code,
+        selectedThemeEngineId = selectedThemeEngineId.value,
+        lastCustomThemeEngineId = lastCustomThemeEngineId.value,
+        language = currentLanguage.value.code,
+        isDynamicAnimationsEnabled = isDynamicAnimationsEnabled.value,
+        isLivingLuxuryMode = isLivingLuxuryMode.value,
+        isBiometricEnabled = isBiometricEnabled.value,
+        isNoScreenshotEnabled = isNoScreenshotEnabled.value,
+        isFitToScreenEnabled = isFitToScreenEnabled.value,
+        isDriveSyncEnabled = isDriveSyncEnabled.value,
+        lastDriveBackupTime = lastDriveBackupTime.value,
+        selectedAnalyticsYear = selectedAnalyticsYear.value,
+        pinnedNotificationIds = pinnedNotificationIds.value.toList().sorted(),
+        dismissedNotificationIds = dismissedNotificationIds.value.toList().sorted(),
+        recentSearches = recentSearches.value,
+        permanenceCustomOrderIds = permanenceCustomOrderIds.value,
+        updatedAtMillis = settingsManager.settingsUpdatedAtMillis
+    )
+
+    private suspend fun applySyncedSettingsFromCloud(s: SyncedAppSettings) {
+        withContext(Dispatchers.Main.immediate) {
+            val safeThreshold = s.dutyThresholdDays.coerceIn(5, 365)
+            dutyThresholdDays.value = safeThreshold
+            settingsManager.dutyThresholdDays = safeThreshold
+
+            val engineId = s.selectedThemeEngineId.trim()
+            val customLastId = s.lastCustomThemeEngineId.trim()
+            if (customLastId.isNotBlank()) {
+                lastCustomThemeEngineId.value = customLastId
+                settingsManager.lastCustomThemeEngineId = customLastId
+            }
+            val preset = if (engineId.isNotBlank()) com.example.ui.theme.ThemeEngine.findById(engineId) else null
+            if (preset != null) {
+                selectedThemeEngineId.value = preset.id
+                settingsManager.selectedThemeEngineId = preset.id
+                val mode = if (preset.isDark) AppThemeMode.DARK else AppThemeMode.LIGHT
+                currentThemeMode.value = mode
+                settingsManager.themeMode = mode
+                isDarkMode.value = preset.isDark
+            } else {
+                selectedThemeEngineId.value = ""
+                settingsManager.selectedThemeEngineId = ""
+                val mode = AppThemeMode.fromCode(s.themeMode)
+                currentThemeMode.value = mode
+                settingsManager.themeMode = mode
+                isDarkMode.value = mode == AppThemeMode.DARK
+            }
+
+            val lang = AppLanguage.fromCode(s.language)
+            currentLanguage.value = lang
+            settingsManager.language = lang.code
+
+            isDynamicAnimationsEnabled.value = s.isDynamicAnimationsEnabled
+            settingsManager.isDynamicAnimationsEnabled = s.isDynamicAnimationsEnabled
+
+            isLivingLuxuryMode.value = s.isLivingLuxuryMode
+            settingsManager.isLivingLuxuryMode = s.isLivingLuxuryMode
+
+            isBiometricEnabled.value = s.isBiometricEnabled
+            settingsManager.isBiometricEnabled = s.isBiometricEnabled
+            if (!s.isBiometricEnabled) {
+                isLocked.value = false
+            }
+
+            isNoScreenshotEnabled.value = s.isNoScreenshotEnabled
+            settingsManager.isNoScreenshotEnabled = s.isNoScreenshotEnabled
+
+            isFitToScreenEnabled.value = s.isFitToScreenEnabled
+            settingsManager.isFitToScreenEnabled = s.isFitToScreenEnabled
+
+            isDriveSyncEnabled.value = s.isDriveSyncEnabled
+            settingsManager.isGoogleDriveSyncEnabled = s.isDriveSyncEnabled
+
+            if (s.lastDriveBackupTime > lastDriveBackupTime.value) {
+                lastDriveBackupTime.value = s.lastDriveBackupTime
+                settingsManager.lastGoogleDriveBackupTime = s.lastDriveBackupTime
+            }
+
+            selectedAnalyticsYear.value = s.selectedAnalyticsYear
+
+            val pinned = s.pinnedNotificationIds.toSet()
+            pinnedNotificationIds.value = pinned
+            settingsManager.pinnedNotificationIds = pinned
+
+            val dismissed = s.dismissedNotificationIds.toSet()
+            dismissedNotificationIds.value = dismissed
+            settingsManager.dismissedNotificationIds = dismissed
+
+            recentSearches.value = s.recentSearches
+            settingsManager.recentSearches = s.recentSearches
+
+            permanenceCustomOrderIds.value = s.permanenceCustomOrderIds
+            settingsManager.permanenceCustomOrderIds = s.permanenceCustomOrderIds
+
+            settingsManager.settingsUpdatedAtMillis = s.updatedAtMillis
+        }
     }
 
     init {
@@ -362,7 +562,31 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         allPermanenceAssignments = repository.allPermanenceAssignments
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+        val firestoreDb = runCatching {
+            val dbId = application.getString(R.string.firestore_database_id)
+            FirebaseFirestore.getInstance(dbId)
+        }.getOrNull()
+
+        cloudSyncManager = FirestoreCloudSyncManager(
+            context = application,
+            repository = repository,
+            firestore = firestoreDb,
+            scope = viewModelScope,
+            readLocalSettings = ::buildSyncedSettingsSnapshot,
+            applyRemoteSettings = ::applySyncedSettingsFromCloud,
+            onLastBackupTimestampSynced = { syncedTs ->
+                if (syncedTs > lastDriveBackupTime.value) {
+                    lastDriveBackupTime.value = syncedTs
+                    settingsManager.lastGoogleDriveBackupTime = syncedTs
+                }
+            }
+        )
+
         sealCompletedPastPermanenceMonths(dayRefreshTrigger.value)
+
+        if (currentAccessRole.value != AppAccessRole.UNSELECTED) {
+            refreshCloudSyncSessionForRole(currentAccessRole.value, _signedInUserEmail.value)
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             combine(
@@ -585,6 +809,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         } else if (mode == AppThemeMode.LIGHT) {
             isDarkMode.value = false
         }
+        notifyLocalSettingsModified()
     }
 
     fun setThemeEngine(presetId: String) {
@@ -592,6 +817,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (preset == null) {
             selectedThemeEngineId.value = ""
             settingsManager.selectedThemeEngineId = ""
+            notifyLocalSettingsModified()
             return
         }
         selectedThemeEngineId.value = preset.id
@@ -602,11 +828,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         currentThemeMode.value = mode
         settingsManager.themeMode = mode
         isDarkMode.value = preset.isDark
+        notifyLocalSettingsModified()
     }
 
     fun setLanguage(lang: AppLanguage) {
         currentLanguage.value = lang
         settingsManager.language = lang.code
+        notifyLocalSettingsModified()
     }
 
     fun checkUpcomingNotifications(): Int {
@@ -827,6 +1055,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
         settingsManager.pinnedNotificationIds = current
         pinnedNotificationIds.value = current
+        notifyLocalSettingsModified()
     }
 
     fun dismissNotification(id: String) {
@@ -842,6 +1071,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             settingsManager.pinnedNotificationIds = pinned
             pinnedNotificationIds.value = pinned
         }
+        notifyLocalSettingsModified()
     }
 
     fun clearAllNotifications() {
@@ -856,12 +1086,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         pinned.removeAll(allIds)
         settingsManager.pinnedNotificationIds = pinned
         pinnedNotificationIds.value = pinned
+        notifyLocalSettingsModified()
     }
 
     fun restoreDismissedNotifications() {
         if (isReadOnlyUser) return
         settingsManager.dismissedNotificationIds = emptySet()
         dismissedNotificationIds.value = emptySet()
+        notifyLocalSettingsModified()
     }
 
     fun setDutyThreshold(days: Int) {
@@ -869,6 +1101,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         val safeDays = days.coerceIn(5, 365)
         dutyThresholdDays.value = safeDays
         settingsManager.dutyThresholdDays = safeDays
+        notifyLocalSettingsModified()
     }
 
     fun setBiometricLock(enabled: Boolean) {
@@ -878,6 +1111,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (!enabled) {
             isLocked.value = false
         }
+        notifyLocalSettingsModified()
     }
 
     fun unlockWithBiometric(): Boolean {
@@ -929,6 +1163,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             lastUndoAction.value = null
+            notifyLocalDataModified()
         }
     }
 
@@ -999,6 +1234,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
             }
+            notifyLocalDataModified()
         }
     }
 
@@ -1013,6 +1249,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             if (previous != null) {
                 markLeaveRecordCompleted(previous.copy(isReturnedToDuty = true))
             }
+            notifyLocalDataModified()
         }
     }
 
@@ -1064,6 +1301,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     notes = previous.notes
                 )
                 repository.insertLeave(record)
+                notifyLocalDataModified()
                 return@launch
             }
 
@@ -1091,6 +1329,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 notes = updated.notes
             )
             repository.insertLeave(record)
+            notifyLocalDataModified()
 
             LeaveNotificationHelper.notifyLeaveApproved(
                 getApplication(),
@@ -1179,6 +1418,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 )
             }
+
+            notifyLocalDataModified()
 
             LeaveNotificationHelper.notifyLeaveApproved(
                 getApplication(),
@@ -1271,6 +1512,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 )
             }
+            notifyLocalDataModified()
         }
     }
 
@@ -1298,6 +1540,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             val now = System.currentTimeMillis()
             lastUndoAction.value = UndoAction.Deleted(personnel)
             repository.moveToTrash(personnel.id, now)
+            notifyLocalDataModified()
         }
     }
 
@@ -1305,6 +1548,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.restoreFromTrash(personnel.id)
+            notifyLocalDataModified()
         }
     }
 
@@ -1312,6 +1556,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.restoreAllFromTrash()
+            notifyLocalDataModified()
         }
     }
 
@@ -1319,6 +1564,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.delete(personnel)
+            notifyLocalDataModified()
         }
     }
 
@@ -1326,6 +1572,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.emptyTrash()
+            notifyLocalDataModified()
         }
     }
 
@@ -1335,6 +1582,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             val nextPinned = !personnel.isPinned
             val pinnedAt = if (nextPinned) System.currentTimeMillis() else 0L
             repository.setPinned(personnel.id, nextPinned, pinnedAt)
+            notifyLocalDataModified()
         }
     }
 
@@ -1496,6 +1744,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             )
             repository.clearAndReset(seed)
+            notifyLocalDataModified()
         }
     }
 
@@ -1701,6 +1950,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                             }
                         }
                     }
+                    notifyLocalDataModified()
                     onComplete?.invoke(true, successMsg)
                 } catch (ce: CancellationException) {
                     throw ce
@@ -1857,6 +2107,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (isReadOnlyUser) return
         viewModelScope.launch {
             repository.delete(personnel)
+            notifyLocalDataModified()
         }
     }
 
@@ -1865,6 +2116,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             // Only clear personnel table; leave records are permanent and can NEVER be deleted
             repository.clearPersonnel()
+            notifyLocalDataModified()
         }
     }
 
@@ -2338,6 +2590,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         val cleanIds = orderedIds.distinct().filter { it > 0L }
         settingsManager.permanenceCustomOrderIds = cleanIds
         permanenceCustomOrderIds.value = cleanIds
+        notifyLocalSettingsModified()
         val activeMonth = selectedPermanenceYearMonth.value
         if (regenerateCurrentMonth && !isPermanenceMonthSealedOrBeforeStart(activeMonth)) {
             regeneratePermanenceMonth(preserveLocked = preserveLocked, onComplete = onComplete)
@@ -2439,6 +2692,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                         generated.isNotEmpty()
                     }
                 }
+                if (success) {
+                    notifyLocalDataModified()
+                }
                 onComplete?.invoke(success)
             } catch (e: CancellationException) {
                 throw e
@@ -2525,6 +2781,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                     repository.replaceMonthPermanence(yearMonth, existing.sortedBy { it.dayOfMonth })
                 }
+                notifyLocalDataModified()
             }
         }
     }
@@ -2579,6 +2836,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 true to AppStrings.get("permanence_swap_success", lang)
             }
             onResult?.invoke(res.first, res.second)
+            if (res.first) {
+                notifyLocalDataModified()
+            }
         }
     }
 
@@ -2605,6 +2865,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 repository.replaceMonthPermanence(yearMonth, updated)
+                notifyLocalDataModified()
             }
         }
     }

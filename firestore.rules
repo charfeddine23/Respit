@@ -1,0 +1,229 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global deny catch-all at root
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidCreateTimestamps(data) {
+      return data.createdAt is timestamp
+        && data.createdAt <= request.time
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function hasValidUpdateTimestamps(data, prev) {
+      return data.createdAt == prev.createdAt
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    function isValidPersonnelId(personnelId) {
+      return personnelId.matches('^[1-9][0-9]{0,18}$');
+    }
+
+    function isValidLeaveId(leaveId) {
+      return leaveId.matches('^[1-9][0-9]{0,18}$');
+    }
+
+    function isValidPermanenceId(assignmentId) {
+      return assignmentId.matches('^[0-9]{4}-[0-9]{2}_[0-9]{1,2}$');
+    }
+
+    function isValidPersonnel(data) {
+      return data.keys().hasAll([
+          'roomId', 'fullName', 'fullNameLatin', 'rank', 'registrationNumber',
+          'startDateMillis', 'returnDateMillis', 'isReturnedToDuty', 'leaveType',
+          'wilaya', 'notes', 'addedAtMillis', 'isPinned', 'pinnedAtMillis',
+          'isDeleted', 'deletedAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'fullName', 'fullNameLatin', 'rank', 'registrationNumber',
+          'startDateMillis', 'returnDateMillis', 'isReturnedToDuty', 'leaveType',
+          'wilaya', 'notes', 'addedAtMillis', 'isPinned', 'pinnedAtMillis',
+          'isDeleted', 'deletedAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.roomId is int && data.roomId > 0
+        && data.fullName is string && data.fullName.size() <= 200
+        && data.fullNameLatin is string && data.fullNameLatin.size() <= 200
+        && (data.fullName.size() > 0 || data.fullNameLatin.size() > 0)
+        && data.rank is string && data.rank.size() >= 1 && data.rank.size() <= 120
+        && data.registrationNumber is string && data.registrationNumber.size() >= 1 && data.registrationNumber.size() <= 80
+        && data.startDateMillis is int && data.startDateMillis >= 0
+        && data.returnDateMillis is int && data.returnDateMillis >= 0
+        && data.isReturnedToDuty is bool
+        && data.leaveType is string && data.leaveType.size() <= 100
+        && data.wilaya is string && data.wilaya.size() <= 120
+        && data.notes is string && data.notes.size() <= 2000
+        && data.addedAtMillis is int && data.addedAtMillis >= 0
+        && data.isPinned is bool
+        && data.pinnedAtMillis is int && data.pinnedAtMillis >= 0
+        && data.isDeleted is bool
+        && data.deletedAtMillis is int && data.deletedAtMillis >= 0
+        && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
+    }
+
+    function isValidLeaveRecord(data) {
+      return data.keys().hasAll([
+          'roomId', 'personnelId', 'personnelName', 'personnelNameLatin', 'rank',
+          'registrationNumber', 'leaveType', 'startDateMillis', 'returnDateMillis',
+          'durationDays', 'statusText', 'destinationWilaya', 'notes',
+          'createdAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'personnelId', 'personnelName', 'personnelNameLatin', 'rank',
+          'registrationNumber', 'leaveType', 'startDateMillis', 'returnDateMillis',
+          'durationDays', 'statusText', 'destinationWilaya', 'notes',
+          'createdAtMillis', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.roomId is int && data.roomId > 0
+        && data.personnelId is int && data.personnelId >= 0
+        && data.personnelName is string && data.personnelName.size() >= 1 && data.personnelName.size() <= 200
+        && data.personnelNameLatin is string && data.personnelNameLatin.size() <= 200
+        && data.rank is string && data.rank.size() >= 1 && data.rank.size() <= 120
+        && data.registrationNumber is string && data.registrationNumber.size() >= 1 && data.registrationNumber.size() <= 80
+        && data.leaveType is string && data.leaveType.size() >= 1 && data.leaveType.size() <= 100
+        && data.startDateMillis is int && data.startDateMillis >= 0
+        && data.returnDateMillis is int && data.returnDateMillis >= 0
+        && data.durationDays is int && data.durationDays >= 0
+        && data.statusText is string && data.statusText.size() <= 120
+        && data.destinationWilaya is string && data.destinationWilaya.size() <= 120
+        && data.notes is string && data.notes.size() <= 2000
+        && data.createdAtMillis is int && data.createdAtMillis >= 0
+        && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
+    }
+
+    function isValidPermanenceAssignment(data) {
+      return data.keys().hasAll([
+          'roomId', 'yearMonth', 'dayOfMonth', 'dateMillis', 'dayOfWeek',
+          'isWeekendDay', 'weekendGroupId', 'personnelId', 'isLocked',
+          'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'yearMonth', 'dayOfMonth', 'dateMillis', 'dayOfWeek',
+          'isWeekendDay', 'weekendGroupId', 'personnelId', 'isLocked',
+          'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.roomId is int && data.roomId >= 0
+        && data.yearMonth is string && data.yearMonth.matches('^[0-9]{4}-[0-9]{2}$')
+        && data.dayOfMonth is int && data.dayOfMonth >= 1 && data.dayOfMonth <= 31
+        && data.dateMillis is int && data.dateMillis >= 0
+        && data.dayOfWeek is int && data.dayOfWeek >= 1 && data.dayOfWeek <= 7
+        && data.isWeekendDay is bool
+        && data.weekendGroupId is string && data.weekendGroupId.size() <= 80
+        && data.personnelId is int && data.personnelId >= 0
+        && data.isLocked is bool
+        && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll([
+          'dutyThresholdDays', 'themeMode', 'selectedThemeEngineId', 'lastCustomThemeEngineId',
+          'language', 'isDynamicAnimationsEnabled', 'isLivingLuxuryMode', 'isBiometricEnabled',
+          'isNoScreenshotEnabled', 'isFitToScreenEnabled', 'isDriveSyncEnabled',
+          'lastDriveBackupTime', 'selectedAnalyticsYear', 'pinnedNotificationIds',
+          'dismissedNotificationIds', 'recentSearches', 'permanenceCustomOrderIds',
+          'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dutyThresholdDays', 'themeMode', 'selectedThemeEngineId', 'lastCustomThemeEngineId',
+          'language', 'isDynamicAnimationsEnabled', 'isLivingLuxuryMode', 'isBiometricEnabled',
+          'isNoScreenshotEnabled', 'isFitToScreenEnabled', 'isDriveSyncEnabled',
+          'lastDriveBackupTime', 'selectedAnalyticsYear', 'pinnedNotificationIds',
+          'dismissedNotificationIds', 'recentSearches', 'permanenceCustomOrderIds',
+          'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.dutyThresholdDays is int && data.dutyThresholdDays >= 1 && data.dutyThresholdDays <= 365
+        && data.themeMode is string && (data.themeMode in ['light', 'dark'])
+        && data.selectedThemeEngineId is string && data.selectedThemeEngineId.size() <= 80
+        && data.lastCustomThemeEngineId is string && data.lastCustomThemeEngineId.size() <= 80
+        && data.language is string && (data.language in ['ar', 'fr', 'en', 'tzm'])
+        && data.isDynamicAnimationsEnabled is bool
+        && data.isLivingLuxuryMode is bool
+        && data.isBiometricEnabled is bool
+        && data.isNoScreenshotEnabled is bool
+        && data.isFitToScreenEnabled is bool
+        && data.isDriveSyncEnabled is bool
+        && data.lastDriveBackupTime is int && data.lastDriveBackupTime >= 0
+        && data.selectedAnalyticsYear is int && data.selectedAnalyticsYear >= 2000 && data.selectedAnalyticsYear <= 2100
+        && data.pinnedNotificationIds is list && data.pinnedNotificationIds.size() <= 200
+        && data.dismissedNotificationIds is list && data.dismissedNotificationIds.size() <= 500
+        && data.recentSearches is list && data.recentSearches.size() <= 10
+        && data.permanenceCustomOrderIds is list && data.permanenceCustomOrderIds.size() <= 500
+        && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
+    }
+
+    match /users/{userId} {
+      match /personnel/{personnelId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidPersonnelId(personnelId)
+          && isValidPersonnel(incoming())
+          && hasValidCreateTimestamps(incoming());
+        allow update: if isOwner(userId)
+          && isValidPersonnelId(personnelId)
+          && isValidPersonnel(incoming())
+          && hasValidUpdateTimestamps(incoming(), existing());
+        allow delete: if isOwner(userId);
+      }
+
+      match /leaves/{leaveId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidLeaveId(leaveId)
+          && isValidLeaveRecord(incoming())
+          && hasValidCreateTimestamps(incoming());
+        allow update: if isOwner(userId)
+          && isValidLeaveId(leaveId)
+          && isValidLeaveRecord(incoming())
+          && hasValidUpdateTimestamps(incoming(), existing());
+        allow delete: if false; // Leave history records are permanent audit records
+      }
+
+      match /permanence/{assignmentId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidPermanenceId(assignmentId)
+          && isValidPermanenceAssignment(incoming())
+          && hasValidCreateTimestamps(incoming());
+        allow update: if isOwner(userId)
+          && isValidPermanenceId(assignmentId)
+          && isValidPermanenceAssignment(incoming())
+          && hasValidUpdateTimestamps(incoming(), existing());
+        allow delete: if isOwner(userId);
+      }
+
+      match /preferences/{preferenceId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && preferenceId == 'app_settings'
+          && isValidAppSettings(incoming())
+          && hasValidCreateTimestamps(incoming());
+        allow update: if isOwner(userId)
+          && preferenceId == 'app_settings'
+          && isValidAppSettings(incoming())
+          && hasValidUpdateTimestamps(incoming(), existing());
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -699,7 +699,25 @@ object AppStrings {
         "personnel_latin_name_label" to "الاسم باللاتينية",
         "personnel_added_date_label" to "تاريخ الإضافة للنظام",
         "personnel_leaves_count_label" to "إجمالي الإجازات المسجلة",
-        "pinned_status_label" to "مثبت في الرئيسية (التثبيت بالضغطة المطولة)"
+        "pinned_status_label" to "مثبت في الرئيسية (التثبيت بالضغطة المطولة)",
+
+        // Automatic Cloud Sync
+        "cloud_sync_title" to "المزامنة السحابية التلقائية",
+        "cloud_sync_sub" to "مزامنة تلقائية فورية عند فتح التطبيق وعند كل تغيير (الأفراد، الإجازات، المداومة، سلة المحذوفات، والإعدادات)",
+        "cloud_sync_syncing" to "جاري المزامنة التلقائية...",
+        "cloud_sync_synced" to "متزامن تلقائياً بالكامل",
+        "cloud_sync_offline" to "غير متصل — التعديلات محفوظة محلياً",
+        "cloud_sync_guest" to "الوضع المحلي فقط (حساب ضيف)",
+        "cloud_sync_error" to "تعذرت المزامنة السحابية",
+        "cloud_sync_now_btn" to "مزامنة الآن",
+        "cloud_sync_last" to "آخر مزامنة:",
+        "cloud_sync_readonly_note" to "مزامنة تلقائية مباشرة (للقراءة فقط)",
+        "cloud_sync_badge_synced" to "متزامن",
+        "cloud_sync_badge_syncing" to "مزامنة...",
+        "cloud_sync_badge_offline" to "بانتظار الشبكة",
+        "cloud_sync_badge_guest" to "محلي",
+        "cloud_sync_badge_error" to "إعادة المزامنة",
+        "cloud_sync_counts_fmt" to "%1\$d فرد • %2\$d إجازة • %3\$d مداومة"
     )
 
     private val stringsFr = mapOf(
@@ -1376,7 +1394,25 @@ object AppStrings {
         "personnel_latin_name_label" to "Nom complet (Latin)",
         "personnel_added_date_label" to "Date d'ajout",
         "personnel_leaves_count_label" to "Congés enregistrés",
-        "pinned_status_label" to "Épinglé à l'accueil (maintenir la carte pour modifier)"
+        "pinned_status_label" to "Épinglé à l'accueil (maintenir la carte pour modifier)",
+
+        // Automatic Cloud Sync
+        "cloud_sync_title" to "Synchronisation Cloud Automatique",
+        "cloud_sync_sub" to "Synchronise automatiquement à l'ouverture et en temps réel : personnel, congés, permanence, corbeille et paramètres",
+        "cloud_sync_syncing" to "Synchronisation automatique...",
+        "cloud_sync_synced" to "Entièrement synchronisé",
+        "cloud_sync_offline" to "Hors ligne — en attente de connexion",
+        "cloud_sync_guest" to "Mode local uniquement (Invité)",
+        "cloud_sync_error" to "Erreur de synchronisation",
+        "cloud_sync_now_btn" to "Synchroniser",
+        "cloud_sync_last" to "Dernière sync :",
+        "cloud_sync_readonly_note" to "Synchronisation en direct (lecture seule)",
+        "cloud_sync_badge_synced" to "Synchronisé",
+        "cloud_sync_badge_syncing" to "Sync...",
+        "cloud_sync_badge_offline" to "En attente",
+        "cloud_sync_badge_guest" to "Local",
+        "cloud_sync_badge_error" to "Réessayer",
+        "cloud_sync_counts_fmt" to "%1\$d pers. • %2\$d congés • %3\$d tours"
     )
 
     private val stringsEn = mapOf(
@@ -2054,7 +2090,25 @@ object AppStrings {
         "personnel_latin_name_label" to "Full Name (Latin)",
         "personnel_added_date_label" to "Added to System",
         "personnel_leaves_count_label" to "Recorded Leaves",
-        "pinned_status_label" to "Pinned to Dashboard (long-press card to toggle)"
+        "pinned_status_label" to "Pinned to Dashboard (long-press card to toggle)",
+
+        // Automatic Cloud Sync
+        "cloud_sync_title" to "Automatic Cloud Sync",
+        "cloud_sync_sub" to "Syncs automatically on every launch and change: personnel, leaves, permanence, trash & all settings",
+        "cloud_sync_syncing" to "Auto-syncing with cloud...",
+        "cloud_sync_synced" to "Everything synced automatically",
+        "cloud_sync_offline" to "Offline — pending cloud upload",
+        "cloud_sync_guest" to "Local-only mode (Guest)",
+        "cloud_sync_error" to "Cloud sync error",
+        "cloud_sync_now_btn" to "Sync Now",
+        "cloud_sync_last" to "Last auto-sync:",
+        "cloud_sync_readonly_note" to "Live automatic read-only sync active",
+        "cloud_sync_badge_synced" to "Synced",
+        "cloud_sync_badge_syncing" to "Syncing...",
+        "cloud_sync_badge_offline" to "Pending",
+        "cloud_sync_badge_guest" to "Local",
+        "cloud_sync_badge_error" to "Retry Sync",
+        "cloud_sync_counts_fmt" to "%1\$d staff • %2\$d leaves • %3\$d shifts"
     )
 
     private val stringsTzm = mapOf(
@@ -2730,6 +2784,24 @@ object AppStrings {
         "personnel_latin_name_label" to "Isem s tlatinit",
         "personnel_added_date_label" to "Azemz n timerna",
         "personnel_leaves_count_label" to "Imuras yettwaskelsen",
-        "pinned_status_label" to "Yettwaṭṭef deg ugejdan (ṭṭef aṭas i ubeddel)"
+        "pinned_status_label" to "Yettwaṭṭef deg ugejdan (ṭṭef aṭas i ubeddel)",
+
+        // Automatic Cloud Sync
+        "cloud_sync_title" to "Amtawi awurman ɣer usigna",
+        "cloud_sync_sub" to "Yettawi s wudem awurman mi ara tebduḍ asnas d tikkelt-nniḍen: imdanen, imuras, taɛessast, d yiɣewwaren",
+        "cloud_sync_syncing" to "Amtawi awurman...",
+        "cloud_sync_synced" to "Yemtawa s wudem ummid",
+        "cloud_sync_offline" to "War tuqqna — yettraǧu aẓeṭṭa",
+        "cloud_sync_guest" to "Askar adigan kan (Inebgi)",
+        "cloud_sync_error" to "Tuccḍa deg umtawi",
+        "cloud_sync_now_btn" to "Mtawi tura",
+        "cloud_sync_last" to "Amtawi aneggaru:",
+        "cloud_sync_readonly_note" to "Amtawi srid (i tmuɣli kan)",
+        "cloud_sync_badge_synced" to "Yemtawa",
+        "cloud_sync_badge_syncing" to "Amtawi...",
+        "cloud_sync_badge_offline" to "Yettraǧu",
+        "cloud_sync_badge_guest" to "Adigan",
+        "cloud_sync_badge_error" to "Ɛreḍ daɣen",
+        "cloud_sync_counts_fmt" to "%1\$d imd. • %2\$d imur. • %3\$d taɛess."
     )
 }

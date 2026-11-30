@@ -68,6 +68,9 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -142,6 +145,7 @@ import androidx.compose.ui.unit.sp
 import android.util.Patterns
 import androidx.credentials.CredentialManager
 import com.example.auth.UserAuthHelper
+import com.example.cloud.CloudSyncPhase
 import com.example.data.AppThemeMode
 import com.example.data.LeaveStatus
 import com.example.data.Personnel
@@ -774,6 +778,7 @@ fun LeaveTrackerMainApp(
     val notificationsList by viewModel.notifications.collectAsState()
     val notificationsCount = notificationsList.size
     val todayMillis by viewModel.todayMillis.collectAsState()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
     val isDriveSyncEnabled by viewModel.isDriveSyncEnabled.collectAsState()
     val lastDriveBackupTime by viewModel.lastDriveBackupTime.collectAsState()
     val appUpdateState by viewModel.appUpdateState.collectAsState()
@@ -940,6 +945,8 @@ fun LeaveTrackerMainApp(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
+                    viewModel.refreshDateSensitiveState()
+                    viewModel.triggerCloudSyncOnAppEntry()
                     if (!isLocked) {
                         viewModel.checkForAppUpdate(manual = false)
                     }
@@ -1501,6 +1508,8 @@ fun LeaveTrackerMainApp(
                                                     isReadOnly = isReadOnlyUser,
                                                     signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
                                                     onSwitchRole = handleSwitchRole,
+                                                    cloudSyncState = cloudSyncState,
+                                                    onTriggerCloudSync = { viewModel.triggerManualCloudSync() },
                                                     topBarClearance = topBarClearance,
                                                     bottomDockClearance = bottomDockClearance
                                                 )
@@ -1615,43 +1624,117 @@ fun LeaveTrackerMainApp(
                                                         )
                                                     }
 
-                                                    val roleTint = if (isReadOnlyUser) EmeraldSuccess else RoyalBlueAccent
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .defaultMinSize(minHeight = 32.dp)
-                                                            .liquidGlassPanel(
-                                                                shape = CircleShape,
-                                                                cornerRadius = 50.dp,
-                                                                isDark = effectiveDashDark,
-                                                                accent = roleTint,
-                                                                isSelected = true,
-                                                                softTintWhenSelected = true
-                                                            )
-                                                            .clickable { handleSwitchRole() }
-                                                            .padding(horizontal = 11.dp, vertical = 5.dp)
-                                                            .testTag("dashboard_role_pill"),
-                                                        contentAlignment = Alignment.Center
+                                                     val roleTint = if (isReadOnlyUser) EmeraldSuccess else RoyalBlueAccent
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                     ) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                        if (cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
+                                                            val syncBadgeTint = when (cloudSyncState.phase) {
+                                                                CloudSyncPhase.SYNCED -> EmeraldSuccess
+                                                                CloudSyncPhase.SYNCING -> if (effectiveDashDark) CyanGlow else VibrantCyan
+                                                                CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
+                                                                CloudSyncPhase.ERROR -> CoralRedAccent
+                                                                CloudSyncPhase.IDLE,
+                                                                CloudSyncPhase.LOCAL_ONLY_GUEST -> dashTextSecondary
+                                                            }
+                                                            val syncBadgeIcon = when (cloudSyncState.phase) {
+                                                                CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
+                                                                CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
+                                                                CloudSyncPhase.OFFLINE_PENDING,
+                                                                CloudSyncPhase.ERROR,
+                                                                CloudSyncPhase.IDLE,
+                                                                CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
+                                                            }
+                                                            val syncBadgeLabel = when (cloudSyncState.phase) {
+                                                                CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_badge_synced", currentLang)
+                                                                CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_badge_syncing", currentLang)
+                                                                CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_badge_offline", currentLang)
+                                                                CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_badge_error", currentLang)
+                                                                CloudSyncPhase.IDLE,
+                                                                CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_badge_guest", currentLang)
+                                                            }
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .defaultMinSize(minHeight = 32.dp)
+                                                                    .liquidGlassPanel(
+                                                                        shape = CircleShape,
+                                                                        cornerRadius = 50.dp,
+                                                                        isDark = effectiveDashDark,
+                                                                        accent = syncBadgeTint,
+                                                                        isSelected = true,
+                                                                        softTintWhenSelected = true
+                                                                    )
+                                                                    .clickable {
+                                                                        viewModel.triggerManualCloudSync()
+                                                                        Toast.makeText(
+                                                                            context,
+                                                                            AppStrings.get("cloud_sync_syncing", currentLang),
+                                                                            Toast.LENGTH_SHORT
+                                                                        ).show()
+                                                                    }
+                                                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                                                    .testTag("dashboard_cloud_sync_pill"),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Row(
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                                ) {
+                                                                    Icon(
+                                                                        imageVector = syncBadgeIcon,
+                                                                        contentDescription = AppStrings.get("cloud_sync_title", currentLang),
+                                                                        tint = syncBadgeTint,
+                                                                        modifier = Modifier.size(13.dp)
+                                                                    )
+                                                                    Text(
+                                                                        text = syncBadgeLabel,
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = syncBadgeTint,
+                                                                        maxLines = 1
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .defaultMinSize(minHeight = 32.dp)
+                                                                .liquidGlassPanel(
+                                                                    shape = CircleShape,
+                                                                    cornerRadius = 50.dp,
+                                                                    isDark = effectiveDashDark,
+                                                                    accent = roleTint,
+                                                                    isSelected = true,
+                                                                    softTintWhenSelected = true
+                                                                )
+                                                                .clickable { handleSwitchRole() }
+                                                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                                                                .testTag("dashboard_role_pill"),
+                                                            contentAlignment = Alignment.Center
                                                         ) {
-                                                            Icon(
-                                                                imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
-                                                                contentDescription = null,
-                                                                tint = roleTint,
-                                                                modifier = Modifier.size(13.dp)
-                                                            )
-                                                            Text(
-                                                                text = AppStrings.get(
-                                                                    if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
-                                                                    currentLang
-                                                                ),
-                                                                fontSize = 10.5.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = roleTint,
-                                                                maxLines = 1
-                                                            )
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                                                                    contentDescription = null,
+                                                                    tint = roleTint,
+                                                                    modifier = Modifier.size(13.dp)
+                                                                )
+                                                                Text(
+                                                                    text = AppStrings.get(
+                                                                        if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
+                                                                        currentLang
+                                                                    ),
+                                                                    fontSize = 10.5.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = roleTint,
+                                                                    maxLines = 1
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }

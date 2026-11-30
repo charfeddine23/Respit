@@ -12,6 +12,9 @@ interface LeaveRecordDao {
     @Query("SELECT * FROM leave_records ORDER BY returnDateMillis DESC")
     fun getAllLeaves(): Flow<List<LeaveRecord>>
 
+    @Query("SELECT * FROM leave_records ORDER BY id ASC")
+    suspend fun getAllLeavesOnce(): List<LeaveRecord>
+
     @Query("SELECT * FROM leave_records WHERE personnelId = :personnelId ORDER BY returnDateMillis DESC")
     fun getLeavesForPersonnel(personnelId: Long): Flow<List<LeaveRecord>>
 

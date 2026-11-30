@@ -10,6 +10,7 @@ class PersonnelRepository(
 ) {
     // Flow streams for reactive UI
     val allPersonnel: Flow<List<Personnel>> = personnelDao.getAllPersonnel()
+    val allPersonnelIncludingDeleted: Flow<List<Personnel>> = personnelDao.observeAllPersonnelIncludingDeleted()
     val trashedPersonnel: Flow<List<Personnel>> = personnelDao.getTrashedPersonnel()
     val trashedCount: Flow<Int> = personnelDao.getTrashedCount()
     val allLeaves: Flow<List<LeaveRecord>> = leaveRecordDao.getAllLeaves()
@@ -17,6 +18,20 @@ class PersonnelRepository(
     val leavesCount: Flow<Int> = leaveRecordDao.getLeavesCount()
     val allPermanenceAssignments: Flow<List<PermanenceAssignment>> =
         permanenceDao?.getAllAssignments() ?: flowOf(emptyList())
+
+    suspend fun getAllPersonnelIncludingDeletedOnce(): List<Personnel> {
+        return personnelDao.getAllPersonnelIncludingDeletedOnce()
+    }
+
+    suspend fun getAllLeavesOnce(): List<LeaveRecord> {
+        return leaveRecordDao.getAllLeavesOnce()
+    }
+
+    suspend fun insertAllLeaves(leaves: List<LeaveRecord>) {
+        if (leaves.isNotEmpty()) {
+            leaveRecordDao.insertAll(leaves)
+        }
+    }
 
     // --- Personnel Operations ---
     suspend fun insert(personnel: Personnel): Long {
