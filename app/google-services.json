@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "162546188597",
+    "project_id": "respite-4affb",
+    "storage_bucket": "respite-4affb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:162546188597:android:62da6c697cbab538af0c7c",
+        "android_client_info": {
+          "package_name": "com.aistudio.leavetracker.kpqvbn"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "162546188597-h4rr1ss5e0cghe998egqc9i146gssj1l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAC8c5ChZQMN1h7AVmEHxTxcM3AG05gYp8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "162546188597-h4rr1ss5e0cghe998egqc9i146gssj1l.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
