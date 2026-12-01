@@ -4,17 +4,23 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.cloud.CloudSyncPhase
+import com.example.cloud.FirestoreCloudSyncManager
 import com.example.cloud.FirestoreSyncMapper
 import com.example.cloud.SyncedAppSettings
 import com.example.data.AppDatabase
+import com.example.data.AppThemeMode
 import com.example.data.LeaveRecord
 import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
+import com.example.data.PersonnelRepository
 import com.example.data.SettingsManager
 import com.example.ui.PersonnelViewModel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -198,6 +204,146 @@ class CloudSyncUnitAndRobolectricTest {
         vm.logoutAccessRole()
         assertEquals(CloudSyncPhase.LOCAL_ONLY_GUEST, vm.cloudSyncState.value.phase)
         assertFalse(vm.isAdminPasswordSaved.value)
+    }
+
+    @Test
+    fun `user mode sync retrieves all data except settings such as theme and language`() {
+        val db = AppDatabase.getDatabase(context)
+        val repository = PersonnelRepository(db.personnelDao(), db.leaveRecordDao(), db.permanenceDao())
+        val settingsManager = SettingsManager(context).apply {
+            language = "fr"
+            themeMode = AppThemeMode.DARK
+            selectedThemeEngineId = "aurora_borealis_glass"
+            isDynamicAnimationsEnabled = false
+            isLivingLuxuryMode = true
+            isFitToScreenEnabled = true
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var applyRemoteSettingsCalled = false
+
+        val syncManager = FirestoreCloudSyncManager(
+            context = context,
+            repository = repository,
+            firestore = null,
+            scope = scope,
+            readLocalSettings = {
+                SyncedAppSettings(
+                    dutyThresholdDays = settingsManager.dutyThresholdDays,
+                    themeMode = settingsManager.themeMode.code,
+                    selectedThemeEngineId = settingsManager.selectedThemeEngineId,
+                    lastCustomThemeEngineId = settingsManager.lastCustomThemeEngineId,
+                    language = settingsManager.language,
+                    isDynamicAnimationsEnabled = settingsManager.isDynamicAnimationsEnabled,
+                    isLivingLuxuryMode = settingsManager.isLivingLuxuryMode,
+                    isBiometricEnabled = settingsManager.isBiometricEnabled,
+                    isNoScreenshotEnabled = settingsManager.isNoScreenshotEnabled,
+                    isFitToScreenEnabled = settingsManager.isFitToScreenEnabled,
+                    isDriveSyncEnabled = settingsManager.isGoogleDriveSyncEnabled,
+                    lastDriveBackupTime = settingsManager.lastGoogleDriveBackupTime,
+                    selectedAnalyticsYear = 2026,
+                    pinnedNotificationIds = emptyList(),
+                    dismissedNotificationIds = emptyList(),
+                    recentSearches = emptyList(),
+                    permanenceCustomOrderIds = settingsManager.permanenceCustomOrderIds,
+                    updatedAtMillis = settingsManager.settingsUpdatedAtMillis
+                )
+            },
+            applyRemoteSettings = { remote ->
+                applyRemoteSettingsCalled = true
+                settingsManager.language = remote.language
+                settingsManager.themeMode = AppThemeMode.fromCode(remote.themeMode)
+                settingsManager.selectedThemeEngineId = remote.selectedThemeEngineId
+            },
+            onLastBackupTimestampSynced = {}
+        )
+
+        val remotePerson = Personnel(
+            id = 101L,
+            fullName = "سامي عريف",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-901",
+            startDateMillis = 1_700_000_000_000L,
+            returnDateMillis = 1_700_864_000_000L,
+            isReturnedToDuty = false
+        )
+        val remoteLeave = LeaveRecord(
+            id = 201L,
+            personnelId = 101L,
+            personnelName = "سامي عريف",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-901",
+            leaveType = "عطلة سنوية",
+            startDateMillis = 1_700_000_000_000L,
+            returnDateMillis = 1_700_864_000_000L,
+            durationDays = 10L,
+            statusText = "جارية"
+        )
+        val remotePerm = PermanenceAssignment(
+            id = 301L,
+            yearMonth = "2026-12",
+            dayOfMonth = 12,
+            dateMillis = 1_797_033_600_000L,
+            dayOfWeek = 7,
+            isWeekendDay = true,
+            weekendGroupId = "2026-12-10",
+            personnelId = 101L
+        )
+        val remoteAdminSettings = SyncedAppSettings(
+            dutyThresholdDays = 30,
+            themeMode = "light",
+            selectedThemeEngineId = "arctic_diamond",
+            lastCustomThemeEngineId = "arctic_diamond",
+            language = "en",
+            isDynamicAnimationsEnabled = true,
+            isLivingLuxuryMode = false,
+            isBiometricEnabled = true,
+            isNoScreenshotEnabled = true,
+            isFitToScreenEnabled = false,
+            isDriveSyncEnabled = true,
+            lastDriveBackupTime = 999L,
+            selectedAnalyticsYear = 2027,
+            pinnedNotificationIds = listOf("n1"),
+            dismissedNotificationIds = listOf("n2"),
+            recentSearches = listOf("test"),
+            permanenceCustomOrderIds = listOf(101L),
+            updatedAtMillis = Long.MAX_VALUE / 2
+        )
+
+        try {
+            runBlocking(Dispatchers.IO) {
+                syncManager.applyRemoteStateAuthoritativeToLocal(
+                    remotePersonnel = listOf(remotePerson),
+                    remoteLeaves = listOf(remoteLeave),
+                    remotePermanence = listOf(remotePerm),
+                    remoteSettings = remoteAdminSettings,
+                    allowDeleteMissing = true,
+                    isReadOnlyMode = true
+                )
+            }
+
+            val localPersonnel = runBlocking(Dispatchers.IO) { repository.getAllPersonnelIncludingDeletedOnce() }
+            val localLeaves = runBlocking(Dispatchers.IO) { repository.getAllLeavesOnce() }
+            val localPermanence = runBlocking(Dispatchers.IO) { repository.getAllPermanenceOnce() }
+
+            // All operational data MUST be retrieved in User mode
+            assertEquals(1, localPersonnel.size)
+            assertEquals("سامي عريف", localPersonnel.first().fullName)
+            assertEquals(1, localLeaves.size)
+            assertEquals(201L, localLeaves.first().id)
+            assertEquals(1, localPermanence.size)
+            assertEquals("2026-12", localPermanence.first().yearMonth)
+
+            // Appearance, language, and other local User settings MUST NOT be overwritten
+            assertFalse(applyRemoteSettingsCalled)
+            assertEquals("fr", settingsManager.language)
+            assertEquals(AppThemeMode.DARK, settingsManager.themeMode)
+            assertEquals("aurora_borealis_glass", settingsManager.selectedThemeEngineId)
+            assertFalse(settingsManager.isDynamicAnimationsEnabled)
+            assertTrue(settingsManager.isLivingLuxuryMode)
+            assertTrue(settingsManager.isFitToScreenEnabled)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

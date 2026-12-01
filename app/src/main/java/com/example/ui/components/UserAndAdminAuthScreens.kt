@@ -51,10 +51,12 @@ import com.example.util.AppLanguage
 import com.example.util.AppStrings
 
 private val BrandAmberGold = Color(0xFFF59E0B)
+internal const val DEFAULT_USER_LOGIN_EMAIL = "charfeddine23aa@gmail.com"
 
 /**
  * User Login Screen:
- * Modeled after the uploaded Login card WITHOUT Register, Continue with Google, or Guest Mode.
+ * Password-only login bound to the default User email (no visible email box,
+ * no Forgot Password, no Register, no Google, and no Guest Mode).
  */
 @Composable
 fun UserLoginScreen(
@@ -62,13 +64,13 @@ fun UserLoginScreen(
     isDarkMode: Boolean,
     animationsEnabled: Boolean = true,
     isSigningIn: Boolean = false,
+    initialPassword: String = "",
+    initialRememberLogin: Boolean = false,
     errorMessage: String? = null,
-    infoMessage: String? = null,
     onBack: () -> Unit,
     onToggleTheme: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onSignIn: (email: String, password: String) -> Unit,
-    onForgotPassword: (email: String) -> Unit,
+    onSignIn: (email: String, password: String, rememberLogin: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -78,9 +80,9 @@ fun UserLoginScreen(
     val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = if (effectiveDark) Color(0xFF8195AA) else Color(0xFF475569)
 
-    var emailInput by rememberSaveable { mutableStateOf("") }
-    var passwordInput by rememberSaveable { mutableStateOf("") }
+    var passwordInput by rememberSaveable { mutableStateOf(initialPassword) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var rememberLogin by rememberSaveable { mutableStateOf(initialRememberLogin) }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -160,17 +162,6 @@ fun UserLoginScreen(
                             Spacer(modifier = Modifier.height(2.dp))
 
                             AuthPillTextField(
-                                value = emailInput,
-                                onValueChange = { emailInput = it },
-                                placeholder = AppStrings.get("user_login_email_hint", currentLang),
-                                leadingIcon = Icons.Outlined.Email,
-                                isDark = effectiveDark,
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Next,
-                                modifier = Modifier.testTag("user_login_email_field")
-                            )
-
-                            AuthPillTextField(
                                 value = passwordInput,
                                 onValueChange = { passwordInput = it },
                                 placeholder = AppStrings.get("user_login_password_hint", currentLang),
@@ -183,30 +174,20 @@ fun UserLoginScreen(
                                 imeAction = ImeAction.Done,
                                 onImeAction = {
                                     if (!isSigningIn) {
-                                        onSignIn(emailInput, passwordInput)
+                                        onSignIn(DEFAULT_USER_LOGIN_EMAIL, passwordInput, rememberLogin)
                                     }
                                 },
                                 modifier = Modifier.testTag("user_login_password_field")
                             )
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                Text(
-                                    text = AppStrings.get("user_login_forgot_password", currentLang),
-                                    color = textSecondary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clickable(enabled = !isSigningIn) {
-                                            onForgotPassword(emailInput)
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 6.dp)
-                                        .testTag("user_login_forgot_btn")
-                                )
-                            }
+                            AuthRememberLoginToggle(
+                                checked = rememberLogin,
+                                onCheckedChange = { rememberLogin = it },
+                                label = AppStrings.get("auth_remember_login", currentLang),
+                                isDark = effectiveDark,
+                                enabled = !isSigningIn,
+                                testTag = "user_login_remember_checkbox"
+                            )
 
                             if (!errorMessage.isNullOrBlank()) {
                                 Text(
@@ -220,25 +201,13 @@ fun UserLoginScreen(
                                 )
                             }
 
-                            if (!infoMessage.isNullOrBlank()) {
-                                Text(
-                                    text = infoMessage,
-                                    color = EmeraldSuccess,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("user_login_info_text")
-                                )
-                            }
-
                             AuthPrimaryGradientButton(
                                 text = AppStrings.get(
                                     if (isSigningIn) "user_login_signing_in" else "user_login_sign_in_btn",
                                     currentLang
                                 ),
                                 isLoading = isSigningIn,
-                                onClick = { onSignIn(emailInput, passwordInput) },
+                                onClick = { onSignIn(DEFAULT_USER_LOGIN_EMAIL, passwordInput, rememberLogin) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("user_login_submit_btn")
@@ -265,14 +234,15 @@ fun AdminWelcomeScreen(
     isDarkMode: Boolean,
     animationsEnabled: Boolean = true,
     isGoogleSigningIn: Boolean = false,
+    initialRememberLogin: Boolean = false,
     errorMessage: String? = null,
     onBack: () -> Unit,
     onToggleTheme: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onRegisterNow: () -> Unit,
     onHaveAccount: () -> Unit,
-    onContinueWithGoogle: () -> Unit,
-    onGuestMode: () -> Unit,
+    onContinueWithGoogle: (rememberLogin: Boolean) -> Unit,
+    onGuestMode: (rememberLogin: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -280,6 +250,7 @@ fun AdminWelcomeScreen(
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
     val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
+    var rememberLogin by rememberSaveable { mutableStateOf(initialRememberLogin) }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -398,15 +369,24 @@ fun AdminWelcomeScreen(
                                 text = AppStrings.get("admin_continue_google_btn", currentLang),
                                 isDark = effectiveDark,
                                 isLoading = isGoogleSigningIn,
-                                onClick = onContinueWithGoogle,
+                                onClick = { onContinueWithGoogle(rememberLogin) },
                                 modifier = Modifier.testTag("admin_welcome_google_btn")
                             )
 
                             AuthGuestModeButton(
                                 text = AppStrings.get("admin_guest_mode_btn", currentLang),
                                 isDark = effectiveDark,
-                                onClick = onGuestMode,
+                                onClick = { onGuestMode(rememberLogin) },
                                 modifier = Modifier.testTag("admin_welcome_guest_btn")
+                            )
+
+                            AuthRememberLoginToggle(
+                                checked = rememberLogin,
+                                onCheckedChange = { rememberLogin = it },
+                                label = AppStrings.get("auth_remember_login", currentLang),
+                                isDark = effectiveDark,
+                                enabled = !isGoogleSigningIn,
+                                testTag = "admin_welcome_remember_checkbox"
                             )
                         }
                     }
@@ -430,16 +410,19 @@ fun AdminLoginScreen(
     animationsEnabled: Boolean = true,
     isSigningIn: Boolean = false,
     isGoogleSigningIn: Boolean = false,
+    initialEmail: String = "",
+    initialPassword: String = "",
+    initialRememberLogin: Boolean = false,
     errorMessage: String? = null,
     infoMessage: String? = null,
     onBack: () -> Unit,
     onToggleTheme: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onSignIn: (email: String, password: String) -> Unit,
+    onSignIn: (email: String, password: String, rememberLogin: Boolean) -> Unit,
     onForgotPassword: (email: String) -> Unit,
     onNavigateToRegister: () -> Unit,
-    onContinueWithGoogle: () -> Unit,
-    onGuestMode: () -> Unit,
+    onContinueWithGoogle: (rememberLogin: Boolean) -> Unit,
+    onGuestMode: (rememberLogin: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -450,9 +433,10 @@ fun AdminLoginScreen(
     val textSecondary = if (effectiveDark) Color(0xFF8195AA) else Color(0xFF475569)
     val cyanLink = if (effectiveDark) Color(0xFF14E0F5) else Color(0xFF0284C7)
 
-    var emailInput by rememberSaveable { mutableStateOf("") }
-    var passwordInput by rememberSaveable { mutableStateOf("") }
+    var emailInput by rememberSaveable { mutableStateOf(initialEmail) }
+    var passwordInput by rememberSaveable { mutableStateOf(initialPassword) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var rememberLogin by rememberSaveable { mutableStateOf(initialRememberLogin) }
 
     val busy = isSigningIn || isGoogleSigningIn
 
@@ -555,7 +539,7 @@ fun AdminLoginScreen(
                                 imeAction = ImeAction.Done,
                                 onImeAction = {
                                     if (!busy) {
-                                        onSignIn(emailInput, passwordInput)
+                                        onSignIn(emailInput, passwordInput, rememberLogin)
                                     }
                                 },
                                 modifier = Modifier.testTag("admin_login_password_field")
@@ -563,8 +547,19 @@ fun AdminLoginScreen(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                AuthRememberLoginToggle(
+                                    checked = rememberLogin,
+                                    onCheckedChange = { rememberLogin = it },
+                                    label = AppStrings.get("auth_remember_login", currentLang),
+                                    isDark = effectiveDark,
+                                    enabled = !busy,
+                                    testTag = "admin_login_remember_checkbox",
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+
                                 Text(
                                     text = AppStrings.get("user_login_forgot_password", currentLang),
                                     color = textSecondary,
@@ -628,7 +623,7 @@ fun AdminLoginScreen(
                                     ),
                                     isLoading = isSigningIn,
                                     enabled = !busy,
-                                    onClick = { onSignIn(emailInput, passwordInput) },
+                                    onClick = { onSignIn(emailInput, passwordInput, rememberLogin) },
                                     modifier = Modifier
                                         .fillMaxWidth(0.58f)
                                         .testTag("admin_login_submit_btn")
@@ -641,14 +636,14 @@ fun AdminLoginScreen(
                                 text = AppStrings.get("admin_continue_google_btn", currentLang),
                                 isDark = effectiveDark,
                                 isLoading = isGoogleSigningIn,
-                                onClick = onContinueWithGoogle,
+                                onClick = { onContinueWithGoogle(rememberLogin) },
                                 modifier = Modifier.testTag("admin_login_google_btn")
                             )
 
                             AuthGuestModeButton(
                                 text = AppStrings.get("admin_guest_mode_btn", currentLang),
                                 isDark = effectiveDark,
-                                onClick = onGuestMode,
+                                onClick = { onGuestMode(rememberLogin) },
                                 modifier = Modifier.testTag("admin_login_guest_btn")
                             )
                         }
@@ -673,14 +668,15 @@ fun AdminRegisterScreen(
     animationsEnabled: Boolean = true,
     isRegistering: Boolean = false,
     isGoogleSigningIn: Boolean = false,
+    initialRememberLogin: Boolean = false,
     errorMessage: String? = null,
     onBack: () -> Unit,
     onToggleTheme: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onRegister: (email: String, password: String, confirmPassword: String) -> Unit,
+    onRegister: (email: String, password: String, confirmPassword: String, rememberLogin: Boolean) -> Unit,
     onNavigateToLogin: () -> Unit,
-    onContinueWithGoogle: () -> Unit,
-    onGuestMode: () -> Unit,
+    onContinueWithGoogle: (rememberLogin: Boolean) -> Unit,
+    onGuestMode: (rememberLogin: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -695,6 +691,7 @@ fun AdminRegisterScreen(
     var passwordInput by rememberSaveable { mutableStateOf("") }
     var confirmPasswordInput by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var rememberLogin by rememberSaveable { mutableStateOf(initialRememberLogin) }
 
     val busy = isRegistering || isGoogleSigningIn
 
@@ -811,10 +808,19 @@ fun AdminRegisterScreen(
                                 imeAction = ImeAction.Done,
                                 onImeAction = {
                                     if (!busy) {
-                                        onRegister(emailInput, passwordInput, confirmPasswordInput)
+                                        onRegister(emailInput, passwordInput, confirmPasswordInput, rememberLogin)
                                     }
                                 },
                                 modifier = Modifier.testTag("admin_register_confirm_field")
+                            )
+
+                            AuthRememberLoginToggle(
+                                checked = rememberLogin,
+                                onCheckedChange = { rememberLogin = it },
+                                label = AppStrings.get("auth_remember_login", currentLang),
+                                isDark = effectiveDark,
+                                enabled = !busy,
+                                testTag = "admin_register_remember_checkbox"
                             )
 
                             if (!errorMessage.isNullOrBlank()) {
@@ -853,7 +859,9 @@ fun AdminRegisterScreen(
                                     ),
                                     isLoading = isRegistering,
                                     enabled = !busy,
-                                    onClick = { onRegister(emailInput, passwordInput, confirmPasswordInput) },
+                                    onClick = {
+                                        onRegister(emailInput, passwordInput, confirmPasswordInput, rememberLogin)
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth(0.58f)
                                         .testTag("admin_register_submit_btn")
@@ -866,14 +874,14 @@ fun AdminRegisterScreen(
                                 text = AppStrings.get("admin_continue_google_btn", currentLang),
                                 isDark = effectiveDark,
                                 isLoading = isGoogleSigningIn,
-                                onClick = onContinueWithGoogle,
+                                onClick = { onContinueWithGoogle(rememberLogin) },
                                 modifier = Modifier.testTag("admin_register_google_btn")
                             )
 
                             AuthGuestModeButton(
                                 text = AppStrings.get("admin_guest_mode_btn", currentLang),
                                 isDark = effectiveDark,
-                                onClick = onGuestMode,
+                                onClick = { onGuestMode(rememberLogin) },
                                 modifier = Modifier.testTag("admin_register_guest_btn")
                             )
                         }

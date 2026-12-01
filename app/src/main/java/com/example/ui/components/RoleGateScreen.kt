@@ -127,6 +127,9 @@ fun RoleGateScreen(
             errorMessage = AppStrings.get("role_admin_wrong_password", currentLang)
         } else {
             errorMessage = null
+            passwordInput = ""
+            showAdminPasswordBox = false
+            onOpenAdminPortal?.invoke()
         }
     }
 
@@ -408,11 +411,10 @@ fun RoleGateScreen(
                                         softTintWhenSelected = true
                                     )
                                     .clickable {
-                                        if (isAdminPasswordSaved) {
+                                        if (isAdminPasswordSaved && onOpenAdminPortal == null) {
                                             onQuickAdminEnter()
-                                        } else if (onOpenAdminPortal != null) {
-                                            onOpenAdminPortal()
                                         } else {
+                                            errorMessage = null
                                             showAdminPasswordBox = true
                                         }
                                     }
@@ -455,7 +457,7 @@ fun RoleGateScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f, fill = false)
                                                 )
-                                                if (isAdminPasswordSaved) {
+                                                if (isAdminPasswordSaved && onOpenAdminPortal == null) {
                                                     Surface(
                                                         shape = RoundedCornerShape(50.dp),
                                                         color = EmeraldSuccess.copy(alpha = 0.18f),
@@ -472,7 +474,7 @@ fun RoleGateScreen(
                                                 }
                                             }
                                             Text(
-                                                text = if (isAdminPasswordSaved) {
+                                                text = if (isAdminPasswordSaved && onOpenAdminPortal == null) {
                                                     AppStrings.get("role_admin_desc", currentLang)
                                                 } else {
                                                     "${AppStrings.get("role_admin_desc", currentLang)}\n${AppStrings.get("role_admin_once_hint", currentLang)}"
@@ -484,21 +486,20 @@ fun RoleGateScreen(
                                         }
                                     }
 
-                                    if (isAdminPasswordSaved || !showAdminPasswordBox) {
+                                    if ((isAdminPasswordSaved && onOpenAdminPortal == null) || !showAdminPasswordBox) {
                                         Button(
                                             onClick = {
-                                                if (isAdminPasswordSaved) {
+                                                if (isAdminPasswordSaved && onOpenAdminPortal == null) {
                                                     onQuickAdminEnter()
-                                                } else if (onOpenAdminPortal != null) {
-                                                    onOpenAdminPortal()
                                                 } else {
+                                                    errorMessage = null
                                                     showAdminPasswordBox = true
                                                 }
                                             },
                                             shape = RoundedCornerShape(14.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (isAdminPasswordSaved) EmeraldSuccess else secondaryAccent,
-                                                contentColor = contrastOnAccent(if (isAdminPasswordSaved) EmeraldSuccess else secondaryAccent)
+                                                containerColor = if (isAdminPasswordSaved && onOpenAdminPortal == null) EmeraldSuccess else secondaryAccent,
+                                                contentColor = contrastOnAccent(if (isAdminPasswordSaved && onOpenAdminPortal == null) EmeraldSuccess else secondaryAccent)
                                             ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -506,14 +507,14 @@ fun RoleGateScreen(
                                                 .testTag("role_admin_expand_btn")
                                         ) {
                                             Icon(
-                                                imageVector = if (isAdminPasswordSaved) Icons.Default.LockOpen else Icons.Default.Key,
+                                                imageVector = if (isAdminPasswordSaved && onOpenAdminPortal == null) Icons.Default.LockOpen else Icons.Default.Key,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.size(8.dp))
                                             Text(
                                                 text = AppStrings.get(
-                                                    if (isAdminPasswordSaved) "role_admin_saved_btn" else "role_admin_btn",
+                                                    if (isAdminPasswordSaved && onOpenAdminPortal == null) "role_admin_saved_btn" else "role_admin_btn",
                                                     currentLang
                                                 ),
                                                 fontWeight = FontWeight.Bold,
@@ -523,7 +524,7 @@ fun RoleGateScreen(
                                     }
 
                                     AnimatedVisibility(
-                                        visible = !isAdminPasswordSaved && showAdminPasswordBox,
+                                        visible = !(isAdminPasswordSaved && onOpenAdminPortal == null) && showAdminPasswordBox,
                                         enter = expandVertically() + fadeIn(),
                                         exit = shrinkVertically() + fadeOut()
                                     ) {

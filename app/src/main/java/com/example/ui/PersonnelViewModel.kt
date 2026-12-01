@@ -225,9 +225,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     // App entry role access gate: USER (read-only) vs ADMINISTRATOR (full access)
-    // Administrator password is verified ONCE upon install and persisted in SettingsManager.
     private val _isAdminPasswordSaved = MutableStateFlow(settingsManager.isAdminPasswordVerified)
     val isAdminPasswordSaved: StateFlow<Boolean> = _isAdminPasswordSaved.asStateFlow()
+
+    private val _isUserLoginSaved = MutableStateFlow(settingsManager.isUserLoginSaved)
+    val isUserLoginSaved: StateFlow<Boolean> = _isUserLoginSaved.asStateFlow()
+
+    private val _isAdminLoginSaved = MutableStateFlow(settingsManager.isAdminLoginSaved)
+    val isAdminLoginSaved: StateFlow<Boolean> = _isAdminLoginSaved.asStateFlow()
 
     private val _signedInUserEmail = MutableStateFlow<String?>(
         runCatching { Firebase.auth.currentUser?.email }.getOrNull()
@@ -240,11 +245,29 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val wasAdminRoleSaved: Boolean
         get() = settingsManager.savedAccessRole == AppAccessRole.ADMINISTRATOR.name
 
+    val isUserCredentialsSaved: Boolean
+        get() = settingsManager.isUserCredentialsSaved
+
+    val isAdminCredentialsSaved: Boolean
+        get() = settingsManager.isAdminCredentialsSaved
+
+    fun loadSavedUserCredentials(): Pair<String, String>? =
+        settingsManager.loadUserLoginCredentials()
+
+    fun loadSavedAdminCredentials(): Pair<String, String>? =
+        settingsManager.loadAdminLoginCredentials()
+
     val currentAccessRole = MutableStateFlow(
         if (settingsManager.isAdminPasswordVerified &&
+            settingsManager.isAdminLoginSaved &&
             settingsManager.savedAccessRole == AppAccessRole.ADMINISTRATOR.name
         ) {
             AppAccessRole.ADMINISTRATOR
+        } else if (settingsManager.isUserLoginSaved &&
+            settingsManager.savedAccessRole == AppAccessRole.USER.name &&
+            runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+        ) {
+            AppAccessRole.USER
         } else {
             AppAccessRole.UNSELECTED
         }
@@ -252,9 +275,24 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val isReadOnlyUser: Boolean
         get() = currentAccessRole.value == AppAccessRole.USER
 
-    fun selectUserRole(email: String? = null) {
+    fun selectUserRole(
+        email: String? = null,
+        passwordForSave: String? = null,
+        saveLogin: Boolean = true
+    ) {
         _signedInUserEmail.value = email
-        settingsManager.savedAccessRole = AppAccessRole.USER.name
+        if (saveLogin) {
+            settingsManager.isUserLoginSaved = true
+            settingsManager.savedAccessRole = AppAccessRole.USER.name
+            if (!email.isNullOrBlank() && passwordForSave != null) {
+                settingsManager.saveUserLoginCredentials(email, passwordForSave)
+            }
+        } else {
+            settingsManager.isUserLoginSaved = false
+            settingsManager.savedAccessRole = ""
+            settingsManager.clearUserLoginCredentials()
+        }
+        _isUserLoginSaved.value = saveLogin
         currentAccessRole.value = AppAccessRole.USER
         refreshCloudSyncSessionForRole(AppAccessRole.USER, email)
     }
@@ -270,16 +308,21 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun authenticateAdministrator(password: String): Boolean {
+    fun verifyAdminPortalAccessCode(code: String): Boolean {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(password.trim().toByteArray(Charsets.UTF_8))
-        val expected = ADMIN_PASSWORD_SHA256_BYTES
-        val matches = MessageDigest.isEqual(digest, expected)
+            .digest(code.trim().toByteArray(Charsets.UTF_8))
+        return MessageDigest.isEqual(digest, ADMIN_PASSWORD_SHA256_BYTES)
+    }
+
+    fun authenticateAdministrator(password: String): Boolean {
+        val matches = verifyAdminPortalAccessCode(password)
         if (matches) {
             _signedInUserEmail.value = null
             settingsManager.isAdminPasswordVerified = true
+            settingsManager.isAdminLoginSaved = true
             settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
             _isAdminPasswordSaved.value = true
+            _isAdminLoginSaved.value = true
             currentAccessRole.value = AppAccessRole.ADMINISTRATOR
             triggerAutoPermanenceSync()
             refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
@@ -287,19 +330,47 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         return matches
     }
 
-    fun enterAuthenticatedAdministrator(email: String? = null) {
+    fun enterAuthenticatedAdministrator(
+        email: String? = null,
+        passwordForSave: String? = null,
+        saveLogin: Boolean = true
+    ) {
         _signedInUserEmail.value = email
-        settingsManager.isAdminPasswordVerified = true
-        settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
-        _isAdminPasswordSaved.value = true
+        if (saveLogin) {
+            settingsManager.isAdminPasswordVerified = true
+            settingsManager.isAdminLoginSaved = true
+            settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
+            _isAdminPasswordSaved.value = true
+            if (!email.isNullOrBlank() && passwordForSave != null) {
+                settingsManager.saveAdminLoginCredentials(email, passwordForSave)
+            }
+        } else {
+            settingsManager.isAdminPasswordVerified = false
+            settingsManager.isAdminLoginSaved = false
+            settingsManager.savedAccessRole = ""
+            _isAdminPasswordSaved.value = false
+            settingsManager.clearAdminLoginCredentials()
+        }
+        _isAdminLoginSaved.value = saveLogin
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
         triggerAutoPermanenceSync()
         refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, email)
     }
 
-    fun enterGuestAdministrator() {
+    fun enterGuestAdministrator(saveLogin: Boolean = false) {
         _signedInUserEmail.value = null
-        settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
+        if (saveLogin) {
+            settingsManager.isAdminPasswordVerified = true
+            settingsManager.isAdminLoginSaved = true
+            settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
+            _isAdminPasswordSaved.value = true
+        } else {
+            settingsManager.isAdminPasswordVerified = false
+            settingsManager.isAdminLoginSaved = false
+            settingsManager.savedAccessRole = ""
+            _isAdminPasswordSaved.value = false
+        }
+        _isAdminLoginSaved.value = saveLogin
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
         triggerAutoPermanenceSync()
         refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
@@ -308,8 +379,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun enterSavedAdministrator(): Boolean {
         if (!settingsManager.isAdminPasswordVerified) return false
         _signedInUserEmail.value = null
+        settingsManager.isAdminLoginSaved = true
         settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
         _isAdminPasswordSaved.value = true
+        _isAdminLoginSaved.value = true
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
         triggerAutoPermanenceSync()
         refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
@@ -326,8 +399,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun logoutAccessRole() {
         _signedInUserEmail.value = null
         settingsManager.isAdminPasswordVerified = false
+        settingsManager.isAdminLoginSaved = false
+        settingsManager.isUserLoginSaved = false
         settingsManager.savedAccessRole = ""
         _isAdminPasswordSaved.value = false
+        _isAdminLoginSaved.value = false
+        _isUserLoginSaved.value = false
         currentAccessRole.value = AppAccessRole.UNSELECTED
         refreshCloudSyncSessionForRole(AppAccessRole.UNSELECTED, null)
     }
@@ -1588,14 +1665,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     companion object {
         private val ADMIN_PASSWORD_SHA256_BYTES = byteArrayOf(
-            0x1c.toByte(), 0x06.toByte(), 0x69.toByte(), 0xce.toByte(),
-            0xbb.toByte(), 0xae.toByte(), 0x1d.toByte(), 0x2a.toByte(),
-            0x59.toByte(), 0x3a.toByte(), 0x6b.toByte(), 0x41.toByte(),
-            0x73.toByte(), 0x53.toByte(), 0x66.toByte(), 0x6f.toByte(),
-            0xc9.toByte(), 0x55.toByte(), 0x47.toByte(), 0x79.toByte(),
-            0x1a.toByte(), 0xdd.toByte(), 0xf1.toByte(), 0x93.toByte(),
-            0x24.toByte(), 0x7e.toByte(), 0xf2.toByte(), 0x3b.toByte(),
-            0xf1.toByte(), 0x37.toByte(), 0xd0.toByte(), 0xd7.toByte()
+            0x39.toByte(), 0x2d.toByte(), 0x89.toByte(), 0x02.toByte(),
+            0x84.toByte(), 0x8b.toByte(), 0x8b.toByte(), 0xa5.toByte(),
+            0x34.toByte(), 0x9a.toByte(), 0xfb.toByte(), 0x91.toByte(),
+            0xda.toByte(), 0xb9.toByte(), 0x29.toByte(), 0x1b.toByte(),
+            0x36.toByte(), 0xa0.toByte(), 0xf7.toByte(), 0x85.toByte(),
+            0x49.toByte(), 0x0b.toByte(), 0x07.toByte(), 0x7c.toByte(),
+            0x7f.toByte(), 0x9d.toByte(), 0x9d.toByte(), 0xe2.toByte(),
+            0x92.toByte(), 0x24.toByte(), 0x2d.toByte(), 0x2d.toByte()
         )
         fun sortPersonnelPinnedFirst(
             list: List<Personnel>,

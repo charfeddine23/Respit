@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,6 +46,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -588,6 +591,50 @@ fun GoogleColorLogoMark(modifier: Modifier = Modifier) {
             end = Offset(size.width - inset * 0.35f, midY),
             strokeWidth = strokeWidth,
             cap = StrokeCap.Butt
+        )
+    }
+}
+
+@Composable
+fun AuthRememberLoginToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    label: String,
+    isDark: Boolean,
+    enabled: Boolean = true,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val cyan = if (isDark) Color(0xFF14E0F5) else Color(0xFF0284C7)
+    val labelColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val uncheckedBorder = if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(end = 6.dp)
+            .testTag(testTag)
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = CheckboxDefaults.colors(
+                checkedColor = cyan,
+                uncheckedColor = uncheckedBorder,
+                checkmarkColor = Color.White
+            )
+        )
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

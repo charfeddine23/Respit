@@ -159,11 +159,13 @@ class FirestoreCloudSyncManager(
             // 1. Immediate full reconciliation on session start / app entry
             reconcileWithCloud(db = db, uid = verifiedUid, isReadOnly = isReadOnly)
 
-            // 2. Attach real-time Firestore snapshot listeners on all 4 collections
+            // 2. Attach real-time Firestore snapshot listeners on data collections (plus settings for Admin only)
             launch { observeRemotePersonnel(db, verifiedUid) }
             launch { observeRemoteLeaves(db, verifiedUid) }
             launch { observeRemotePermanence(db, verifiedUid) }
-            launch { observeRemoteSettings(db, verifiedUid) }
+            if (!isReadOnly) {
+                launch { observeRemoteSettings(db, verifiedUid) }
+            }
 
             // 3. For Administrator: automatically push local Room & Settings changes
             if (!isReadOnly) {
@@ -267,7 +269,11 @@ class FirestoreCloudSyncManager(
                 val pSnap = userDoc.collection("personnel").get().await()
                 val lSnap = userDoc.collection("leaves").get().await()
                 val permSnap = userDoc.collection("permanence").get().await()
-                val settingsSnap = userDoc.collection("preferences").document("app_settings").get().await()
+                val settingsSnap = if (!isReadOnly) {
+                    userDoc.collection("preferences").document("app_settings").get().await()
+                } else {
+                    null
+                }
 
                 val remotePersonnel = pSnap.documents.mapNotNull { doc ->
                     FirestoreSyncMapper.personnelFromSnapshot(doc)?.also {
@@ -284,8 +290,10 @@ class FirestoreCloudSyncManager(
                         knownRemotePermanenceIds.add(doc.id)
                     }
                 }
-                val remoteSettings = FirestoreSyncMapper.settingsFromSnapshot(settingsSnap)?.also {
-                    knownRemoteSettingsExists = true
+                val remoteSettings = settingsSnap?.let {
+                    FirestoreSyncMapper.settingsFromSnapshot(it)?.also {
+                        knownRemoteSettingsExists = true
+                    }
                 }
 
                 val isFirstSyncForUid = initialMergeUid != uid
@@ -296,11 +304,13 @@ class FirestoreCloudSyncManager(
                     remoteSettings == null
 
                 if (isReadOnly) {
+                    // User mode: retrieve all operational data (personnel, leaves, permanence)
+                    // while keeping local appearance, language, and other device settings intact.
                     applyRemoteStateAuthoritativeToLocal(
                         remotePersonnel = remotePersonnel.map { it.first },
                         remoteLeaves = remoteLeaves.map { it.first },
                         remotePermanence = remotePermanence,
-                        remoteSettings = remoteSettings,
+                        remoteSettings = null,
                         allowDeleteMissing = !pSnap.metadata.isFromCache
                     )
                     initialMergeUid = uid
@@ -963,9 +973,10 @@ class FirestoreCloudSyncManager(
                 handleFirestoreError(Exception(root), OperationType.GET, "users/$uid/preferences/app_settings")
             }
             .collect { doc: DocumentSnapshot ->
-                if (!doc.exists() || doc.metadata.hasPendingWrites()) return@collect
+                if (activeIsReadOnly || !doc.exists() || doc.metadata.hasPendingWrites()) return@collect
                 syncMutex.withLock {
-                    if (hasDirtyLocalEdits && !activeIsReadOnly) return@withLock
+                    if (activeIsReadOnly) return@withLock
+                    if (hasDirtyLocalEdits) return@withLock
                     knownRemoteSettingsExists = true
                     val remoteSettings = FirestoreSyncMapper.settingsFromSnapshot(doc) ?: return@withLock
                     applyRemoteSettingsOnly(remoteSettings)
@@ -973,17 +984,18 @@ class FirestoreCloudSyncManager(
             }
     }
 
-    private suspend fun applyRemoteStateAuthoritativeToLocal(
+    internal suspend fun applyRemoteStateAuthoritativeToLocal(
         remotePersonnel: List<Personnel>,
         remoteLeaves: List<LeaveRecord>,
         remotePermanence: List<PermanenceAssignment>,
         remoteSettings: SyncedAppSettings?,
-        allowDeleteMissing: Boolean
+        allowDeleteMissing: Boolean,
+        isReadOnlyMode: Boolean = activeIsReadOnly
     ) {
         applyRemotePersonnelOnly(remotePersonnel, allowDeleteMissing)
         applyRemoteLeavesOnly(remoteLeaves)
         applyRemotePermanenceOnly(remotePermanence, allowDeleteMissing)
-        if (remoteSettings != null) {
+        if (!isReadOnlyMode && remoteSettings != null) {
             applyRemoteSettingsOnly(remoteSettings)
         }
     }
@@ -1078,6 +1090,7 @@ class FirestoreCloudSyncManager(
     }
 
     private suspend fun applyRemoteSettingsOnly(remoteSettings: SyncedAppSettings) {
+        if (activeIsReadOnly) return
         val currentLocal = readLocalSettings()
         val remoteSig = FirestoreSyncMapper.settingsSignature(remoteSettings)
         val localSig = FirestoreSyncMapper.settingsSignature(currentLocal)

@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.example.auth.SavedCredentialVault
 
 enum class AppThemeMode(val code: String, val titleAr: String) {
     LIGHT("light", "الوضع النهاري (افتراضي)"),
@@ -18,6 +19,7 @@ enum class AppThemeMode(val code: String, val titleAr: String) {
 class SettingsManager(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("app_settings_prefs", Context.MODE_PRIVATE)
+    private val credentialVault = SavedCredentialVault(context.applicationContext)
 
     companion object {
         private const val KEY_THEME_MODE = "pref_theme_mode"
@@ -38,6 +40,10 @@ class SettingsManager(context: Context) {
         private const val KEY_PERMANENCE_ORDER_IDS = "pref_permanence_custom_order_ids"
         private const val KEY_ADMIN_PASSWORD_VERIFIED = "pref_admin_password_verified"
         private const val KEY_SAVED_ACCESS_ROLE = "pref_saved_access_role"
+        private const val KEY_USER_LOGIN_SAVED = "pref_user_login_saved"
+        private const val KEY_ADMIN_LOGIN_SAVED = "pref_admin_login_saved"
+        private const val KEY_USER_CREDENTIALS_SAVED = "pref_user_credentials_saved"
+        private const val KEY_ADMIN_CREDENTIALS_SAVED = "pref_admin_credentials_saved"
         const val DEFAULT_DUTY_THRESHOLD = 45
     }
 
@@ -203,6 +209,52 @@ class SettingsManager(context: Context) {
     var savedAccessRole: String
         get() = safeGetString(KEY_SAVED_ACCESS_ROLE, "") ?: ""
         set(value) = prefs.edit { putString(KEY_SAVED_ACCESS_ROLE, value) }
+
+    var isUserLoginSaved: Boolean
+        get() = safeGetBoolean(KEY_USER_LOGIN_SAVED, false)
+        set(value) = prefs.edit { putBoolean(KEY_USER_LOGIN_SAVED, value) }
+
+    var isAdminLoginSaved: Boolean
+        get() = safeGetBoolean(KEY_ADMIN_LOGIN_SAVED, false)
+        set(value) = prefs.edit { putBoolean(KEY_ADMIN_LOGIN_SAVED, value) }
+
+    var isUserCredentialsSaved: Boolean
+        get() = safeGetBoolean(KEY_USER_CREDENTIALS_SAVED, false)
+        set(value) = prefs.edit { putBoolean(KEY_USER_CREDENTIALS_SAVED, value) }
+
+    var isAdminCredentialsSaved: Boolean
+        get() = safeGetBoolean(KEY_ADMIN_CREDENTIALS_SAVED, false)
+        set(value) = prefs.edit { putBoolean(KEY_ADMIN_CREDENTIALS_SAVED, value) }
+
+    fun saveUserLoginCredentials(email: String, password: String) {
+        isUserCredentialsSaved = true
+        credentialVault.saveCredentials(SavedCredentialVault.ROLE_USER, email, password)
+    }
+
+    fun loadUserLoginCredentials(): Pair<String, String>? {
+        if (!isUserCredentialsSaved) return null
+        return credentialVault.loadCredentials(SavedCredentialVault.ROLE_USER)
+    }
+
+    fun clearUserLoginCredentials() {
+        isUserCredentialsSaved = false
+        credentialVault.clearCredentials(SavedCredentialVault.ROLE_USER)
+    }
+
+    fun saveAdminLoginCredentials(email: String, password: String) {
+        isAdminCredentialsSaved = true
+        credentialVault.saveCredentials(SavedCredentialVault.ROLE_ADMIN, email, password)
+    }
+
+    fun loadAdminLoginCredentials(): Pair<String, String>? {
+        if (!isAdminCredentialsSaved) return null
+        return credentialVault.loadCredentials(SavedCredentialVault.ROLE_ADMIN)
+    }
+
+    fun clearAdminLoginCredentials() {
+        isAdminCredentialsSaved = false
+        credentialVault.clearCredentials(SavedCredentialVault.ROLE_ADMIN)
+    }
 
     var settingsUpdatedAtMillis: Long
         get() = safeGetLong("pref_settings_updated_at_millis", 0L)
