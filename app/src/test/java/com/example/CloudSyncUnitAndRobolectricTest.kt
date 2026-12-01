@@ -356,4 +356,101 @@ class CloudSyncUnitAndRobolectricTest {
             assertTrue(formatted.contains("8"))
         }
     }
+
+    @Test
+    fun `cloud sync preserves local per-role personnel pins and never overwrites them from remote`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = AppDatabase.getDatabase(context)
+        val repository = PersonnelRepository(
+            db.personnelDao(),
+            db.leaveRecordDao(),
+            db.permanenceDao()
+        )
+        val settingsManager = SettingsManager(context).apply {
+            adminSettings.setPersonnelPin(101L, isPinned = true, pinnedAtMillis = 555_000L)
+            userSettings.setPersonnelPin(101L, isPinned = false, pinnedAtMillis = 0L)
+            userSettings.setPersonnelPin(102L, isPinned = true, pinnedAtMillis = 777_000L)
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val syncManager = FirestoreCloudSyncManager(
+            context = context,
+            repository = repository,
+            firestore = null,
+            scope = scope,
+            readLocalSettings = {
+                SyncedAppSettings(
+                    dutyThresholdDays = settingsManager.dutyThresholdDays,
+                    themeMode = settingsManager.themeMode.code,
+                    selectedThemeEngineId = settingsManager.selectedThemeEngineId,
+                    lastCustomThemeEngineId = settingsManager.lastCustomThemeEngineId,
+                    language = settingsManager.language,
+                    isDynamicAnimationsEnabled = settingsManager.isDynamicAnimationsEnabled,
+                    isLivingLuxuryMode = settingsManager.isLivingLuxuryMode,
+                    isBiometricEnabled = settingsManager.isBiometricEnabled,
+                    isNoScreenshotEnabled = settingsManager.isNoScreenshotEnabled,
+                    isFitToScreenEnabled = settingsManager.isFitToScreenEnabled,
+                    isDriveSyncEnabled = settingsManager.isGoogleDriveSyncEnabled,
+                    lastDriveBackupTime = settingsManager.lastGoogleDriveBackupTime,
+                    selectedAnalyticsYear = settingsManager.selectedAnalyticsYear,
+                    pinnedNotificationIds = settingsManager.pinnedNotificationIds.toList(),
+                    dismissedNotificationIds = settingsManager.dismissedNotificationIds.toList(),
+                    recentSearches = settingsManager.recentSearches,
+                    permanenceCustomOrderIds = settingsManager.permanenceCustomOrderIds,
+                    updatedAtMillis = settingsManager.settingsUpdatedAtMillis
+                )
+            },
+            applyRemoteSettings = {},
+            onLastBackupTimestampSynced = {}
+        )
+
+        val remotePersonPinned = Personnel(
+            id = 101L,
+            fullName = "عمر السحابة",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-880",
+            startDateMillis = 1_700_000_000_000L,
+            returnDateMillis = 1_700_864_000_000L,
+            isReturnedToDuty = true,
+            isPinned = true,
+            pinnedAtMillis = 999_999L
+        )
+        val remotePersonUnpinned = Personnel(
+            id = 102L,
+            fullName = "خالد السحابة",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DZ-881",
+            startDateMillis = 1_700_000_000_000L,
+            returnDateMillis = 1_700_864_000_000L,
+            isReturnedToDuty = true,
+            isPinned = true,
+            pinnedAtMillis = 888_888L
+        )
+
+        try {
+            runBlocking(Dispatchers.IO) {
+                syncManager.applyRemoteStateAuthoritativeToLocal(
+                    remotePersonnel = listOf(remotePersonPinned, remotePersonUnpinned),
+                    remoteLeaves = emptyList(),
+                    remotePermanence = emptyList(),
+                    remoteSettings = null,
+                    allowDeleteMissing = true,
+                    isReadOnlyMode = false
+                )
+            }
+
+            // Room rows must NOT receive remote cloud pins
+            val localRows = runBlocking(Dispatchers.IO) { repository.getAllPersonnelIncludingDeletedOnce() }
+            assertEquals(2, localRows.size)
+            assertFalse(localRows.first { it.id == 101L }.isPinned)
+            assertFalse(localRows.first { it.id == 102L }.isPinned)
+
+            // Phone-local per-role pin maps must stay intact
+            assertEquals(555_000L, settingsManager.adminSettings.pinnedPersonnelMap[101L])
+            assertEquals(0L, settingsManager.userSettings.pinnedPersonnelMap[101L] ?: 0L)
+            assertEquals(777_000L, settingsManager.userSettings.pinnedPersonnelMap[102L])
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -602,4 +602,38 @@ object LeaveNotificationHelper {
             NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 30000, notification)
         } catch (_: SecurityException) {}
     }
+
+    fun cancelNotificationsForPersonnelId(context: Context, personnelId: Long) {
+        if (personnelId <= 0L) return
+        val nm = NotificationManagerCompat.from(context)
+        val base = personnelId.toInt()
+        listOf(5000, 10000, 20000, 30000, 40000).forEach { offset ->
+            runCatching { nm.cancel(base + offset) }
+        }
+    }
+
+    fun cancelNotificationsExceptPersonnel(
+        context: Context,
+        keepPersonnelId: Long,
+        allKnownPersonnelIds: Collection<Long>
+    ) {
+        val nm = NotificationManagerCompat.from(context)
+        runCatching { nm.cancel(NOTIFY_ID_SUMMARY) }
+        allKnownPersonnelIds.forEach { id ->
+            if (id != keepPersonnelId) {
+                cancelNotificationsForPersonnelId(context, id)
+            }
+        }
+    }
+
+    fun cancelAllPersonnelNotifications(
+        context: Context,
+        allKnownPersonnelIds: Collection<Long>
+    ) {
+        val nm = NotificationManagerCompat.from(context)
+        runCatching { nm.cancel(NOTIFY_ID_SUMMARY) }
+        allKnownPersonnelIds.forEach { id ->
+            cancelNotificationsForPersonnelId(context, id)
+        }
+    }
 }

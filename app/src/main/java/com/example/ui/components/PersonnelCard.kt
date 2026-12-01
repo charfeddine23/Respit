@@ -266,6 +266,7 @@ fun PersonnelCard(
     val latestOnTogglePin by rememberUpdatedState(onTogglePin)
     val latestOnSwipeDelete by rememberUpdatedState(onSwipeDelete)
     val latestLang by rememberUpdatedState(currentLang)
+    val latestIsReadOnly by rememberUpdatedState(isReadOnly)
 
     var holdProgress by remember { mutableFloatStateOf(0f) }
     var isSwipeArmed by remember { mutableStateOf(false) }
@@ -326,11 +327,7 @@ fun PersonnelCard(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { cardWidthPx = it.width.toFloat() }
-            .then(
-                if (isReadOnly) {
-                    Modifier
-                } else {
-                    Modifier.pointerInput(personnel.id, currentLang) {
+            .pointerInput(personnel.id, currentLang, isReadOnly) {
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -347,13 +344,15 @@ fun PersonnelCard(
                     var wasPastDetent = false
 
                     val holdJob = holdScope.launch {
-                        // Exact 0.5s (500ms) hold arms directional swipe-to-delete
+                        // Exact 0.5s (500ms) hold arms directional swipe-to-delete for Admin only
                         delay(SwipeDeleteGestureHelper.HOLD_ARM_DURATION_MS)
                         if (finished) return@launch
-                        isSwipeArmed = true
+                        if (!latestIsReadOnly) {
+                            isSwipeArmed = true
+                        }
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
-                        // Continuing stationary hold toggles Pin after an extra 700ms
+                        // Continuing stationary hold toggles local Pin after an extra 700ms (both Admin & User)
                         var elapsed = 0L
                         val pinRemainingMs = 700L
                         while (!finished && !dragging) {
@@ -494,8 +493,6 @@ fun PersonnelCard(
                     }
                 }
             }
-                }
-            )
     ) {
         // Directional Trash Bin Reveal Backdrop (pure GPU-drawn ripple & smooth icon scale, zero frame recomposition lag)
         if (showBackdrop) {
@@ -1017,8 +1014,13 @@ fun PersonnelCard(
         }
 
             // Floating zero-layout-shift armed hint & pin progress pill (anchored to stationary outer Box)
+            val showFloatingPill = if (isReadOnly) {
+                holdProgress > 0.02f
+            } else {
+                (isSwipeArmed || holdProgress > 0.02f) && !isHorizontalDragging
+            }
             AnimatedVisibility(
-                visible = (isSwipeArmed || holdProgress > 0.02f) && !isHorizontalDragging,
+                visible = showFloatingPill,
                 enter = if (animationsEnabled) fadeIn(animationSpec = tween(140)) else EnterTransition.None,
                 exit = if (animationsEnabled) fadeOut(animationSpec = tween(100)) else ExitTransition.None,
                 modifier = Modifier
@@ -1026,10 +1028,20 @@ fun PersonnelCard(
                     .padding(top = 6.dp)
             ) {
                 val isRtlSwipeLeft = SwipeDeleteGestureHelper.expectedDirectionSign(currentLang) < 0f
+                val pillBorderColor = if (isReadOnly) {
+                    AmberWarning.copy(alpha = 0.78f)
+                } else {
+                    CoralRedAccent.copy(alpha = 0.75f)
+                }
+                val pillBgColor = if (isReadOnly) {
+                    if (isDarkMode) Color(0xEA1E1B24) else Color(0xF5FFFBEB)
+                } else {
+                    if (isDarkMode) Color(0xEA1E1B24) else Color(0xF2FFF1F2)
+                }
                 Surface(
                     shape = RoundedCornerShape(50.dp),
-                    color = if (isDarkMode) Color(0xEA1E1B24) else Color(0xF2FFF1F2),
-                    border = BorderStroke(1.dp, CoralRedAccent.copy(alpha = 0.75f)),
+                    color = pillBgColor,
+                    border = BorderStroke(1.dp, pillBorderColor),
                     shadowElevation = 6.dp
                 ) {
                     Column(
@@ -1037,26 +1049,28 @@ fun PersonnelCard(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = null,
-                                tint = CoralRedAccent,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = AppStrings.get(
-                                    if (isRtlSwipeLeft) "swipe_delete_hint_rtl" else "swipe_delete_hint_ltr",
-                                    currentLang
-                                ),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isDarkMode) Color(0xFFFDA4AF) else RedDanger,
-                                maxLines = 1
-                            )
+                        if (!isReadOnly) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteSweep,
+                                    contentDescription = null,
+                                    tint = CoralRedAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = AppStrings.get(
+                                        if (isRtlSwipeLeft) "swipe_delete_hint_rtl" else "swipe_delete_hint_ltr",
+                                        currentLang
+                                    ),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isDarkMode) Color(0xFFFDA4AF) else RedDanger,
+                                    maxLines = 1
+                                )
+                            }
                         }
                         if (holdProgress > 0.02f) {
                             Row(

@@ -116,6 +116,8 @@ import com.example.R
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.data.AppThemeMode
+import com.example.data.Personnel
+import com.example.data.formatRank
 import com.example.ui.DashboardStats
 import com.example.ui.UndoAction
 import com.example.ui.theme.AmberWarning
@@ -193,6 +195,8 @@ fun SideNavigationDrawerContent(
     isFullScreenPage: Boolean = false,
     isReadOnly: Boolean = false,
     signedInUserEmail: String? = null,
+    selectedUserPersonnel: Personnel? = null,
+    onChangeUserPersona: (() -> Unit)? = null,
     onSwitchRole: () -> Unit = {},
     cloudSyncState: CloudSyncStatusSnapshot = CloudSyncStatusSnapshot(),
     onTriggerCloudSync: () -> Unit = {},
@@ -368,6 +372,32 @@ fun SideNavigationDrawerContent(
                         testTag = "settings_nav_switch_role"
                     )
 
+                    if (isReadOnly && onChangeUserPersona != null) {
+                        val personaSubtitle = if (selectedUserPersonnel != null) {
+                            "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}"
+                        } else {
+                            AppStrings.get("user_select_persona_none", currentLang)
+                        }
+                        DrawerNavigationItem(
+                            icon = Icons.Default.Person,
+                            iconTint = accentCyan,
+                            title = AppStrings.get("user_select_persona_change_title", currentLang),
+                            subtitle = personaSubtitle,
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onChangeUserPersona,
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            testTag = "settings_nav_user_persona"
+                        )
+                    }
+
                     // Conditional Undo pill only when an undo action exists and not read-only
                     AnimatedVisibility(
                         visible = !isReadOnly && lastUndo != null,
@@ -476,39 +506,37 @@ fun SideNavigationDrawerContent(
                         isDark = effectiveDark
                     )
 
-                    if (!isReadOnly) {
-                        DrawerNavigationItem(
-                            icon = Icons.Default.Shield,
-                            iconTint = EmeraldSuccess,
-                            title = AppStrings.get("settings_cat_security", currentLang),
-                            subtitle = AppStrings.get("settings_cat_security_sub", currentLang),
-                            isDarkMode = isDarkMode,
-                            haptic = haptic,
-                            onClick = { currentRoute = SettingsRoute.SECURITY },
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    if (isBiometricEnabled || isNoScreenshotEnabled) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(EmeraldSuccess)
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(20.dp)
+                    DrawerNavigationItem(
+                        icon = Icons.Default.Shield,
+                        iconTint = EmeraldSuccess,
+                        title = AppStrings.get("settings_cat_security", currentLang),
+                        subtitle = AppStrings.get("settings_cat_security_sub", currentLang),
+                        isDarkMode = isDarkMode,
+                        haptic = haptic,
+                        onClick = { currentRoute = SettingsRoute.SECURITY },
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (isBiometricEnabled || isNoScreenshotEnabled) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(EmeraldSuccess)
                                     )
                                 }
-                            },
-                            testTag = "settings_nav_security"
-                        )
-                    }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        },
+                        testTag = "settings_nav_security"
+                    )
 
                     DrawerNavigationItem(
                         icon = Icons.Default.NotificationsActive,
@@ -1342,9 +1370,8 @@ fun SideNavigationDrawerContent(
                         testTag = "drawer_notifications_item"
                     )
 
-                    // 4.2 Leave Eligibility Threshold (Days) Slider & Quick Presets (Admin only)
-                    if (!isReadOnly) {
-                        CleanSettingsCard(isDarkMode = isDarkMode) {
+                    // 4.2 Leave Eligibility Threshold (Days) Slider & Quick Presets (Isolated per role profile)
+                    CleanSettingsCard(isDarkMode = isDarkMode) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1453,7 +1480,6 @@ fun SideNavigationDrawerContent(
                                 )
                             }
                         }
-                    }
                     }
 
                     if (isFullScreenPage) {

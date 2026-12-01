@@ -97,6 +97,7 @@ import com.example.data.AppNotification
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.data.formatWilaya
+import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
@@ -141,6 +142,8 @@ fun NotificationScreen(
     val dismissedIds by viewModel.dismissedNotificationIds.collectAsState()
     val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
     val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
+    val currentAccessRole by viewModel.currentAccessRole.collectAsState()
+    val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsState()
 
     var selectedFilter by remember { mutableStateOf("ALL") }
     var showClearAllConfirmDialog by remember { mutableStateOf(false) }
@@ -285,7 +288,7 @@ fun NotificationScreen(
                             modifier = Modifier.testTag("notifications_refresh_button")
                         )
 
-                        if (!isReadOnly && notifications.isNotEmpty()) {
+                        if (notifications.isNotEmpty()) {
                             Spacer(modifier = Modifier.width(6.dp))
                             TactileCircleActionButton(
                                 icon = Icons.Default.ClearAll,
@@ -311,6 +314,51 @@ fun NotificationScreen(
                             .fillMaxSize()
                             .widthIn(max = 840.dp)
                     ) {
+                        if (currentAccessRole == AppAccessRole.USER || isReadOnly) {
+                            val scopedTargetName = selectedUserPersonnel?.let {
+                                "${formatRank(it.rank, currentLang)} / ${it.getLocalizedName(currentLang)}"
+                            } ?: AppStrings.get("user_select_persona_none", currentLang)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .liquidGlassPanel(
+                                        shape = RoundedCornerShape(16.dp),
+                                        cornerRadius = 16.dp,
+                                        isDark = effectiveDark,
+                                        accent = primaryAccent,
+                                        secondaryAccent = secondaryAccent,
+                                        isSelected = true,
+                                        softTintWhenSelected = true
+                                    )
+                                    .testTag("user_scoped_notifications_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = primaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "${AppStrings.get("user_notifications_scoped_hint", currentLang)} • $scopedTargetName",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
                         // Interactive Alert Summary Strip (4 tactile metric tiles)
                         Row(
                             modifier = Modifier
@@ -499,7 +547,7 @@ fun NotificationScreen(
                                             textAlign = TextAlign.Center
                                         )
 
-                                        if (!isReadOnly && dismissedIds.isNotEmpty()) {
+                                        if (dismissedIds.isNotEmpty()) {
                                             Spacer(modifier = Modifier.height(4.dp))
                                             com.example.ui.components.LiquidGlassActionButton(
                                                 text = "${AppStrings.get("restore_dismissed_btn", currentLang)} (${dismissedIds.size})",
@@ -543,16 +591,14 @@ fun NotificationScreen(
                                         haptic = haptic,
                                         isReadOnly = isReadOnly,
                                         onCardClick = { selectedNotificationForPopup = notification },
-                                        onTogglePin = { if (!isReadOnly) viewModel.togglePinNotification(notification.id) },
+                                        onTogglePin = { viewModel.togglePinNotification(notification.id) },
                                         onDismiss = {
-                                            if (!isReadOnly) {
-                                                viewModel.dismissNotification(notification.id)
-                                                Toast.makeText(
-                                                    context,
-                                                    AppStrings.get("dismiss_notification_toast", currentLang),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
+                                            viewModel.dismissNotification(notification.id)
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.get("dismiss_notification_toast", currentLang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         },
                                         onSelectPersonnel = {
                                             if (!isReadOnly && notification.personnelId != null && onSelectPersonnel != null) {
@@ -586,10 +632,8 @@ fun NotificationScreen(
             currentLang = currentLang,
             haptic = haptic,
             onTogglePin = {
-                if (!isReadOnly) {
-                    viewModel.togglePinNotification(activePopupNotification.id)
-                    selectedNotificationForPopup = activePopupNotification.copy(isPinned = !activePopupNotification.isPinned)
-                }
+                viewModel.togglePinNotification(activePopupNotification.id)
+                selectedNotificationForPopup = activePopupNotification.copy(isPinned = !activePopupNotification.isPinned)
             },
             onConfirmDuty = if (!isReadOnly && linkedPersonnel != null && !linkedPersonnel.isReturnedToDuty) {
                 {
@@ -1056,8 +1100,7 @@ private fun NotificationCard(
                         }
                     }
 
-                    if (!isReadOnly) {
-                        Row(
+                    Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -1121,7 +1164,6 @@ private fun NotificationCard(
                                 }
                             }
                         }
-                    }
                 }
 
                 // Title
@@ -1369,7 +1411,6 @@ private fun NotificationDetailPopup(
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (!isReadOnly) {
                                         Surface(
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1398,7 +1439,6 @@ private fun NotificationDetailPopup(
                                                 )
                                             }
                                         }
-                                    }
 
                                     Surface(
                                         onClick = {

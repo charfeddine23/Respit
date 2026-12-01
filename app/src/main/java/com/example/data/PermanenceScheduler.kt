@@ -105,6 +105,11 @@ data class PermanenceChainedResult(
     val historyUpToTargetMonth: List<PermanenceAssignment>
 )
 
+data class PermanenceReprogramUpdate(
+    val yearMonth: String,
+    val assignments: List<PermanenceAssignment>
+)
+
 object PermanenceScheduler {
 
     private const val DAY_MS = 86_400_000L
@@ -537,6 +542,109 @@ object PermanenceScheduler {
         return PermanenceChainedResult(emptyList(), accumulatedHistory)
     }
 
+    /**
+     * Reprograms unlocked weekdays from the manually edited day onward across [editedYearMonth],
+     * [targetFutureMonths] (always including the next month), strictly WITHOUT altering:
+     * - Existing weekend blocks (Thu-Fri-Sat) in any month
+     * - Custom personnel ordering (`customOrderIds`)
+     * - Any locked days (`isLocked == true`)
+     * - Days on or before [editedBlockEndDay] in [editedYearMonth]
+     */
+    fun reprogramFromManualEdit(
+        editedYearMonth: String,
+        editedBlockEndDay: Int,
+        anchorEditedWeekday: Int?,
+        allPersonnel: List<Personnel>,
+        allLeaves: List<LeaveRecord>,
+        historicalAssignments: List<PermanenceAssignment>,
+        targetFutureMonths: List<String>,
+        todayMillis: Long = System.currentTimeMillis(),
+        customOrderIds: List<Long> = emptyList()
+    ): List<PermanenceReprogramUpdate> {
+        if (isBeforeStartMonth(editedYearMonth)) return emptyList()
+        val eligible = sortEligibleByCustomOrder(
+            eligible = allPersonnel.filter { isEligibleForPermanence(it) },
+            customOrderIds = customOrderIds
+        )
+        if (eligible.isEmpty()) return emptyList()
+
+        val futureChain = targetFutureMonths
+            .filter { !isBeforeStartMonth(it) && compareYearMonths(it, editedYearMonth) > 0 }
+            .distinct()
+            .sortedWith { a, b -> compareYearMonths(a, b) }
+        val maxTargetYm = futureChain.lastOrNull() ?: editedYearMonth
+
+        val historyByMonth = historicalAssignments.groupBy { it.yearMonth }
+        val allChainMonths = monthsBetweenInclusive(PERMANENCE_START_YEAR_MONTH, maxTargetYm)
+        val accumulatedHistory = mutableListOf<PermanenceAssignment>()
+        var cursorState = MonthChainCursorState()
+        val updates = mutableListOf<PermanenceReprogramUpdate>()
+
+        for (ym in allChainMonths) {
+            val cmp = compareYearMonths(ym, editedYearMonth)
+            if (cmp < 0) {
+                val savedForYm = historyByMonth[ym].orEmpty()
+                val (ymRows, nextCursor) = simulateOrReplayMonth(
+                    yearMonth = ym,
+                    eligible = eligible,
+                    allLeaves = allLeaves,
+                    existingMonthAssignments = savedForYm,
+                    priorHistory = accumulatedHistory,
+                    initialCursorState = cursorState,
+                    preserveLocked = true,
+                    replayExistingOnly = savedForYm.isNotEmpty(),
+                    todayMillis = todayMillis
+                )
+                accumulatedHistory += ymRows
+                cursorState = nextCursor
+            } else if (cmp == 0) {
+                val savedEdited = historyByMonth[ym].orEmpty()
+                val (updatedEdited, nextCursor) = simulateOrReplayMonth(
+                    yearMonth = ym,
+                    eligible = eligible,
+                    allLeaves = allLeaves,
+                    existingMonthAssignments = savedEdited,
+                    priorHistory = accumulatedHistory,
+                    initialCursorState = cursorState,
+                    preserveLocked = true,
+                    replayExistingOnly = false,
+                    todayMillis = todayMillis,
+                    freezeThroughDayInclusive = editedBlockEndDay,
+                    anchorEditedWeekday = anchorEditedWeekday,
+                    preserveExistingWeekends = true
+                )
+                accumulatedHistory += updatedEdited
+                cursorState = nextCursor
+                if (updatedEdited.isNotEmpty()) {
+                    updates += PermanenceReprogramUpdate(ym, updatedEdited)
+                }
+            } else {
+                val savedFuture = historyByMonth[ym].orEmpty()
+                val (updatedFuture, nextCursor) = simulateOrReplayMonth(
+                    yearMonth = ym,
+                    eligible = eligible,
+                    allLeaves = allLeaves,
+                    existingMonthAssignments = savedFuture,
+                    priorHistory = accumulatedHistory,
+                    initialCursorState = cursorState,
+                    preserveLocked = true,
+                    replayExistingOnly = false,
+                    todayMillis = todayMillis,
+                    freezeThroughDayInclusive = 0,
+                    anchorEditedWeekday = null,
+                    preserveExistingWeekends = true
+                )
+                accumulatedHistory += updatedFuture
+                cursorState = nextCursor
+                if (updatedFuture.isNotEmpty()) {
+                    updates += PermanenceReprogramUpdate(ym, updatedFuture)
+                }
+            }
+        }
+
+        return updates
+    }
+
     private fun simulateOrReplayMonth(
         yearMonth: String,
         eligible: List<Personnel>,
@@ -546,7 +654,10 @@ object PermanenceScheduler {
         initialCursorState: MonthChainCursorState,
         preserveLocked: Boolean,
         replayExistingOnly: Boolean,
-        todayMillis: Long
+        todayMillis: Long,
+        freezeThroughDayInclusive: Int = 0,
+        anchorEditedWeekday: Int? = null,
+        preserveExistingWeekends: Boolean = false
     ): Pair<List<PermanenceAssignment>, MonthChainCursorState> {
         val (year, monthZeroBased) = parseYearMonth(yearMonth)
         val cal = Calendar.getInstance().apply {
@@ -622,15 +733,23 @@ object PermanenceScheduler {
             }
         }
 
-        // Map existing locked assignments first (preserving weekend unity)
+        // Map existing locked / preserved / frozen assignments first (preserving weekend unity)
+        val existingByDay = existingMonthAssignments.associateBy { it.dayOfMonth }
         val lockedByDay = if (preserveLocked) {
             existingMonthAssignments
-                .filter { it.isLocked && it.personnelId in eligibleIds }
+                .filter {
+                    it.isLocked && (
+                        it.personnelId in eligibleIds ||
+                            preserveExistingWeekends ||
+                            freezeThroughDayInclusive > 0
+                        ) && it.personnelId > 0L
+                }
                 .associateBy { it.dayOfMonth }
         } else emptyMap()
 
         val blockAssignments = arrayOfNulls<Long>(blocks.size)
         val blockLocked = BooleanArray(blocks.size)
+        val blockFixed = BooleanArray(blocks.size)
 
         for (i in blocks.indices) {
             val block = blocks[i]
@@ -638,6 +757,31 @@ object PermanenceScheduler {
             if (lockedDay != null) {
                 blockAssignments[i] = lockedDay.personnelId
                 blockLocked[i] = true
+                blockFixed[i] = true
+                continue
+            }
+
+            if (preserveExistingWeekends && block.isWeekend) {
+                val existingWkDay = block.days.firstNotNullOfOrNull { d ->
+                    existingByDay[d]?.takeIf { it.personnelId > 0L }
+                }
+                if (existingWkDay != null) {
+                    blockAssignments[i] = existingWkDay.personnelId
+                    blockLocked[i] = false
+                    blockFixed[i] = true
+                    continue
+                }
+            }
+
+            if (freezeThroughDayInclusive > 0 && block.endDay <= freezeThroughDayInclusive) {
+                val frozenDay = block.days.firstNotNullOfOrNull { d ->
+                    existingByDay[d]?.takeIf { it.personnelId > 0L }
+                }
+                if (frozenDay != null) {
+                    blockAssignments[i] = frozenDay.personnelId
+                    blockLocked[i] = frozenDay.isLocked
+                    blockFixed[i] = true
+                }
             }
         }
 
@@ -722,22 +866,22 @@ object PermanenceScheduler {
         for (idx in weekendIndices) {
             val block = blocks[idx]
 
+            if (blockFixed[idx]) {
+                val fixedPid = blockAssignments[idx]
+                if (fixedPid != null) {
+                    orderIndexById[fixedPid]?.let { fixedIdx ->
+                        weekendCursor = (fixedIdx + 1) % dutyOrder.size
+                    }
+                }
+                continue
+            }
+
             // Cross-month continuity: Friday/Saturday ALWAYS stay with Thursday's assignee from previous month
             val carryId = block.carryCandidatePersonnelId
             if (carryId != null && carryId in eligibleIds && isPersonAvailableForBlock(carryId, block)) {
                 blockAssignments[idx] = carryId
                 orderIndexById[carryId]?.let { carryOrderIdx ->
                     weekendCursor = (carryOrderIdx + 1) % dutyOrder.size
-                }
-                continue
-            }
-
-            if (blockLocked[idx]) {
-                val lockedPid = blockAssignments[idx]
-                if (lockedPid != null) {
-                    orderIndexById[lockedPid]?.let { lockedIdx ->
-                        weekendCursor = (lockedIdx + 1) % dutyOrder.size
-                    }
                 }
                 continue
             }
@@ -803,24 +947,31 @@ object PermanenceScheduler {
                 return minGap < idealRestGap
             }
 
-            // Locked day: honor locked person while accurately tracking cursor & deferredQueue
-            if (blockLocked[idx]) {
-                val lockedPid = blockAssignments[idx]
-                if (lockedPid != null && lockedPid in eligibleIds) {
-                    val wasPayback = lockedPid in deferredQueue && dutyOrder[weekdayCursor].id != lockedPid
-                    if (wasPayback) {
-                        deferredQueue.remove(lockedPid)
-                    } else {
-                        for (offset in 0 until dutyOrder.size) {
-                            val cand = dutyOrder[(weekdayCursor + offset) % dutyOrder.size]
-                            if (cand.id == lockedPid) break
-                            if (cand.id in availableIdsToday && hasSchedulingConflict(cand.id)) {
-                                if (cand.id !in deferredQueue) deferredQueue += cand.id
-                            }
+            // Fixed/locked/frozen day: honor assigned person while accurately updating cursor & deferredQueue
+            if (blockFixed[idx]) {
+                val fixedPid = blockAssignments[idx]
+                if (fixedPid != null && fixedPid in eligibleIds) {
+                    if (anchorEditedWeekday != null && anchorEditedWeekday in block.days) {
+                        deferredQueue.remove(fixedPid)
+                        orderIndexById[fixedPid]?.let { editedOrderIdx ->
+                            weekdayCursor = (editedOrderIdx + 1) % dutyOrder.size
                         }
-                        deferredQueue.remove(lockedPid)
-                        orderIndexById[lockedPid]?.let { lockedOrderIdx ->
-                            weekdayCursor = (lockedOrderIdx + 1) % dutyOrder.size
+                    } else {
+                        val wasPayback = fixedPid in deferredQueue && dutyOrder[weekdayCursor].id != fixedPid
+                        if (wasPayback) {
+                            deferredQueue.remove(fixedPid)
+                        } else {
+                            for (offset in 0 until dutyOrder.size) {
+                                val cand = dutyOrder[(weekdayCursor + offset) % dutyOrder.size]
+                                if (cand.id == fixedPid) break
+                                if (cand.id in availableIdsToday && hasSchedulingConflict(cand.id)) {
+                                    if (cand.id !in deferredQueue) deferredQueue += cand.id
+                                }
+                            }
+                            deferredQueue.remove(fixedPid)
+                            orderIndexById[fixedPid]?.let { fixedOrderIdx ->
+                                weekdayCursor = (fixedOrderIdx + 1) % dutyOrder.size
+                            }
                         }
                     }
                 }

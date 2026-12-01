@@ -432,25 +432,33 @@ class FirestoreCloudSyncManager(
                     normReg.isBlank() ||
                         matchedById.first.registrationNumber.trim().lowercase(Locale.ROOT) == normReg
                     ) -> {
-                    // Same ID + same person: pick local if pending edits or newer, else remote
-                    val chosen = if (hasDirtyLocalEdits) lp else matchedById.first
-                    finalLocalPersonnel.add(chosen)
-                    if (FirestoreSyncMapper.personnelSignature(chosen) !=
-                        FirestoreSyncMapper.personnelSignature(matchedById.first)
+                    val cloudLp = stripPinForCloud(lp)
+                    val cloudMatched = stripPinForCloud(matchedById.first)
+                    val chosenLocal = if (hasDirtyLocalEdits) lp else cloudMatched.copy(
+                        isPinned = lp.isPinned,
+                        pinnedAtMillis = lp.pinnedAtMillis
+                    )
+                    finalLocalPersonnel.add(chosenLocal)
+                    if (FirestoreSyncMapper.personnelSignature(stripPinForCloud(chosenLocal)) !=
+                        FirestoreSyncMapper.personnelSignature(cloudMatched)
                     ) {
-                        personnelToPush.add(chosen)
+                        personnelToPush.add(stripPinForCloud(chosenLocal))
                     }
                 }
                 matchedByReg != null -> {
                     // Same person existed under another ID -> adopt Cloud ID
                     val targetId = matchedByReg.first.id
                     idRemap[lp.id] = targetId
-                    val chosen = if (hasDirtyLocalEdits) lp.copy(id = targetId) else matchedByReg.first
-                    finalLocalPersonnel.add(chosen)
-                    if (FirestoreSyncMapper.personnelSignature(chosen) !=
-                        FirestoreSyncMapper.personnelSignature(matchedByReg.first)
+                    val cloudMatched = stripPinForCloud(matchedByReg.first)
+                    val chosenLocal = if (hasDirtyLocalEdits) lp.copy(id = targetId) else cloudMatched.copy(
+                        isPinned = lp.isPinned,
+                        pinnedAtMillis = lp.pinnedAtMillis
+                    )
+                    finalLocalPersonnel.add(chosenLocal)
+                    if (FirestoreSyncMapper.personnelSignature(stripPinForCloud(chosenLocal)) !=
+                        FirestoreSyncMapper.personnelSignature(cloudMatched)
                     ) {
-                        personnelToPush.add(chosen)
+                        personnelToPush.add(stripPinForCloud(chosenLocal))
                     }
                 }
                 matchedById != null -> {
@@ -459,21 +467,21 @@ class FirestoreCloudSyncManager(
                     idRemap[lp.id] = assignedId
                     val reassigned = lp.copy(id = assignedId)
                     finalLocalPersonnel.add(reassigned)
-                    personnelToPush.add(reassigned)
+                    personnelToPush.add(stripPinForCloud(reassigned))
                 }
                 else -> {
-                    // Purely new local person -> push as-is
+                    // Purely new local person -> push as-is (without pin state)
                     finalLocalPersonnel.add(lp)
-                    personnelToPush.add(lp)
+                    personnelToPush.add(stripPinForCloud(lp))
                 }
             }
         }
 
-        // Add any remote personnel that didn't exist locally
+        // Add any remote personnel that didn't exist locally (always local pin = false)
         val localIdsAfterMerge = finalLocalPersonnel.map { it.id }.toSet()
         for ((rp, _) in remotePersonnel) {
             if (rp.id !in localIdsAfterMerge) {
-                finalLocalPersonnel.add(rp)
+                finalLocalPersonnel.add(stripPinForCloud(rp))
             }
         }
 
@@ -641,9 +649,10 @@ class FirestoreCloudSyncManager(
                     anyPushed = true
                 }
                 for (p in localPersonnel) {
-                    val sig = FirestoreSyncMapper.personnelSignature(p)
+                    val cloudPersonnel = stripPinForCloud(p)
+                    val sig = FirestoreSyncMapper.personnelSignature(cloudPersonnel)
                     if (syncedPersonnelSignatures[p.id] != sig) {
-                        pushPersonnelDoc(db, uid, p)
+                        pushPersonnelDoc(db, uid, cloudPersonnel)
                         syncedPersonnelSignatures[p.id] = sig
                         anyPushed = true
                     }
@@ -733,17 +742,48 @@ class FirestoreCloudSyncManager(
         }
     }
 
+    private fun stripPinForCloud(p: Personnel): Personnel =
+        if (!p.isPinned && p.pinnedAtMillis == 0L) p else p.copy(isPinned = false, pinnedAtMillis = 0L)
+
+    suspend fun fetchCloudPersonnelForSelection(
+        uid: String? = activeUid ?: runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+    ): Result<List<Personnel>> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val safeUid = uid ?: return Result.failure(IllegalStateException("User not signed in"))
+        return try {
+            val snap = db.collection("users").document(safeUid).collection("personnel").get().await()
+            val remoteList = snap.documents.mapNotNull { doc ->
+                FirestoreSyncMapper.personnelFromSnapshot(doc)?.first?.let { stripPinForCloud(it) }
+            }
+            if (!hasDirtyLocalEdits || activeIsReadOnly) {
+                applyRemotePersonnelOnly(
+                    remoteList = remoteList,
+                    allowDeleteMissing = !snap.metadata.isFromCache
+                )
+            }
+            Result.success(
+                remoteList.filter { !it.isDeleted }.sortedBy { it.fullName.lowercase(Locale.ROOT) }
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "users/$safeUid/personnel")
+            Result.failure(e)
+        }
+    }
+
     private suspend fun pushPersonnelDoc(db: FirebaseFirestore, uid: String, personnel: Personnel) {
         if (personnel.id <= 0L) return
-        val docId = FirestoreSyncMapper.personnelDocId(personnel)
+        val cloudPersonnel = stripPinForCloud(personnel)
+        val docId = FirestoreSyncMapper.personnelDocId(cloudPersonnel)
         val docRef = db.collection("users").document(uid).collection("personnel").document(docId)
         val now = System.currentTimeMillis()
         upsertWithCreatedAtPreservation(
             docKeySet = knownRemotePersonnelIds,
             docId = docId,
             path = "users/$uid/personnel/$docId",
-            createPayload = { FirestoreSyncMapper.personnelToMap(personnel, now, includeCreatedAt = true) },
-            updatePayload = { FirestoreSyncMapper.personnelToMap(personnel, now, includeCreatedAt = false) },
+            createPayload = { FirestoreSyncMapper.personnelToMap(cloudPersonnel, now, includeCreatedAt = true) },
+            updatePayload = { FirestoreSyncMapper.personnelToMap(cloudPersonnel, now, includeCreatedAt = false) },
             docRef = docRef
         )
     }
@@ -1009,9 +1049,16 @@ class FirestoreCloudSyncManager(
             val localById = localList.associateBy { it.id }
             val remoteIds = remoteList.map { it.id }.toSet()
 
-            val toUpsert = remoteList.filter { rp ->
-                val lp = localById[rp.id]
-                lp == null || FirestoreSyncMapper.personnelSignature(lp) != FirestoreSyncMapper.personnelSignature(rp)
+            val toUpsert = remoteList.mapNotNull { rawRp ->
+                val lp = localById[rawRp.id]
+                // Never overwrite phone-local pinning from Cloud Sync
+                val merged = stripPinForCloud(rawRp).copy(
+                    isPinned = lp?.isPinned ?: false,
+                    pinnedAtMillis = lp?.pinnedAtMillis ?: 0L
+                )
+                val rpSig = FirestoreSyncMapper.personnelSignature(stripPinForCloud(merged))
+                val lpSig = lp?.let { FirestoreSyncMapper.personnelSignature(stripPinForCloud(it)) }
+                if (lp == null || lpSig != rpSig) merged else null
             }
             if (toUpsert.isNotEmpty()) {
                 repository.insertAll(toUpsert)
@@ -1022,7 +1069,7 @@ class FirestoreCloudSyncManager(
             }
             syncedPersonnelSignatures.clear()
             repository.getAllPersonnelIncludingDeletedOnce().forEach { p ->
-                syncedPersonnelSignatures[p.id] = FirestoreSyncMapper.personnelSignature(p)
+                syncedPersonnelSignatures[p.id] = FirestoreSyncMapper.personnelSignature(stripPinForCloud(p))
             }
         }
     }
@@ -1111,7 +1158,7 @@ class FirestoreCloudSyncManager(
         settings: SyncedAppSettings
     ) {
         syncedPersonnelSignatures.clear()
-        personnel.forEach { syncedPersonnelSignatures[it.id] = FirestoreSyncMapper.personnelSignature(it) }
+        personnel.forEach { syncedPersonnelSignatures[it.id] = FirestoreSyncMapper.personnelSignature(stripPinForCloud(it)) }
         syncedLeaveSignatures.clear()
         leaves.forEach { syncedLeaveSignatures[it.id] = FirestoreSyncMapper.leaveSignature(it) }
         syncedPermanenceSignatures.clear()

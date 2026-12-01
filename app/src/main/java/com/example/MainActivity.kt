@@ -163,6 +163,8 @@ import com.example.ui.components.AdminLoginScreen
 import com.example.ui.components.AdminRegisterScreen
 import com.example.ui.components.AdminWelcomeScreen
 import com.example.ui.components.AppBottomNavigationPanel
+import com.example.ui.components.UserPersonaPickerDialog
+import com.example.ui.components.UserPersonaSelectionScreen
 import com.example.ui.components.PersonnelLeaveHistoryDialog
 import com.example.ui.components.AppNavPage
 import com.example.ui.components.BiometricLockScreen
@@ -344,6 +346,7 @@ class MainActivity : FragmentActivity() {
 private enum class AuthPortalStep {
     ROLE_GATE,
     USER_LOGIN,
+    USER_SELECT_PERSONNEL,
     ADMIN_WELCOME,
     ADMIN_LOGIN,
     ADMIN_REGISTER
@@ -471,13 +474,20 @@ fun LeaveTrackerMainApp(
     val isUserLoginSavedState by viewModel.isUserLoginSaved.collectAsState()
     val isAdminLoginSavedState by viewModel.isAdminLoginSaved.collectAsState()
 
+    val selectedUserPersonnelIdState by viewModel.selectedUserPersonnelId.collectAsState()
+
     LaunchedEffect(Unit) {
         if (currentAccessRole == AppAccessRole.UNSELECTED && UserAuthHelper.isSignedIn()) {
             val email = UserAuthHelper.currentSignedInEmail()
             firebaseUserEmail = email
             when {
                 viewModel.wasUserRoleSaved && isUserLoginSavedState -> {
-                    viewModel.selectUserRole(email = email, saveLogin = true)
+                    if (viewModel.selectedUserPersonnelId.value > 0L) {
+                        viewModel.selectUserRole(email = email, saveLogin = true)
+                    } else {
+                        viewModel.prepareUserPersonaSelection(email = email, saveLogin = true)
+                        authStep = AuthPortalStep.USER_SELECT_PERSONNEL
+                    }
                 }
                 viewModel.wasAdminRoleSaved && isAdminLoginSavedState -> {
                     viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = true)
@@ -510,6 +520,35 @@ fun LeaveTrackerMainApp(
         }
     }
 
+    LaunchedEffect(currentAccessRole, authStep) {
+        if (currentAccessRole == AppAccessRole.UNSELECTED) {
+            viewModel.previewAuthSettingsProfile(
+                if (authStep == AuthPortalStep.USER_LOGIN || authStep == AuthPortalStep.USER_SELECT_PERSONNEL) {
+                    com.example.data.SettingsProfile.USER
+                } else {
+                    com.example.data.SettingsProfile.ADMIN
+                }
+            )
+        }
+    }
+
+    LaunchedEffect(isNoScreenshotEnabled) {
+        WindowSecurityHelper.applySecureFlag(context as? android.app.Activity, isNoScreenshotEnabled)
+    }
+
+    LaunchedEffect(isFitToScreenEnabled) {
+        val window = (context as? android.app.Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (isFitToScreenEnabled) {
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.statusBars())
+            }
+        }
+    }
+
     if (currentAccessRole == AppAccessRole.UNSELECTED) {
         when (authStep) {
             AuthPortalStep.ROLE_GATE -> {
@@ -522,10 +561,19 @@ fun LeaveTrackerMainApp(
                     onSelectUser = {
                         clearAuthFeedback()
                         if (isUserLoginSavedState && viewModel.wasUserRoleSaved && UserAuthHelper.isSignedIn()) {
-                            viewModel.selectUserRole(
-                                email = UserAuthHelper.currentSignedInEmail(),
-                                saveLogin = true
-                            )
+                            val savedEmail = UserAuthHelper.currentSignedInEmail()
+                            if (viewModel.selectedUserPersonnelId.value > 0L) {
+                                viewModel.selectUserRole(
+                                    email = savedEmail,
+                                    saveLogin = true
+                                )
+                            } else {
+                                viewModel.prepareUserPersonaSelection(
+                                    email = savedEmail,
+                                    saveLogin = true
+                                )
+                                authStep = AuthPortalStep.USER_SELECT_PERSONNEL
+                            }
                         } else {
                             authStep = AuthPortalStep.USER_LOGIN
                         }
@@ -570,11 +618,12 @@ fun LeaveTrackerMainApp(
                                 onSuccess = { signedEmail ->
                                     isEmailAuthLoading = false
                                     firebaseUserEmail = signedEmail
-                                    viewModel.selectUserRole(
+                                    viewModel.prepareUserPersonaSelection(
                                         email = signedEmail,
                                         passwordForSave = if (rememberLogin) password else null,
                                         saveLogin = rememberLogin
                                     )
+                                    authStep = AuthPortalStep.USER_SELECT_PERSONNEL
                                 },
                                 onError = { code, msg ->
                                     isEmailAuthLoading = false
@@ -582,6 +631,30 @@ fun LeaveTrackerMainApp(
                                 }
                             )
                         }
+                    }
+                )
+            }
+            AuthPortalStep.USER_SELECT_PERSONNEL -> {
+                val cloudSelectionPersonnel by viewModel.cloudSelectionPersonnel.collectAsState()
+                val isCloudSelectionLoading by viewModel.isCloudSelectionLoading.collectAsState()
+                val cloudSelectionError by viewModel.cloudSelectionError.collectAsState()
+                UserPersonaSelectionScreen(
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    animationsEnabled = isDynamicAnimationsEnabled,
+                    personnelList = cloudSelectionPersonnel,
+                    isLoading = isCloudSelectionLoading,
+                    errorMessage = cloudSelectionError,
+                    initialSelectedId = selectedUserPersonnelIdState,
+                    onBack = {
+                        clearAuthFeedback()
+                        authStep = AuthPortalStep.USER_LOGIN
+                    },
+                    onToggleTheme = { viewModel.toggleTheme() },
+                    onLanguageChange = { viewModel.setLanguage(it) },
+                    onRetry = { viewModel.refreshCloudPersonnelForSelection() },
+                    onConfirmSelection = { chosenPersonnelId ->
+                        viewModel.completeUserPersonaSelection(chosenPersonnelId)
                     }
                 )
             }
@@ -764,23 +837,6 @@ fun LeaveTrackerMainApp(
         return
     }
 
-    LaunchedEffect(isNoScreenshotEnabled) {
-        WindowSecurityHelper.applySecureFlag(context as? android.app.Activity, isNoScreenshotEnabled)
-    }
-
-    LaunchedEffect(isFitToScreenEnabled) {
-        val window = (context as? android.app.Activity)?.window
-        if (window != null) {
-            val controller = WindowCompat.getInsetsController(window, window.decorView)
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (isFitToScreenEnabled) {
-                controller.hide(WindowInsetsCompat.Type.statusBars())
-            } else {
-                controller.show(WindowInsetsCompat.Type.statusBars())
-            }
-        }
-    }
-
     val personnelList by viewModel.filteredPersonnel.collectAsState()
     val allPersonnelList by viewModel.allPersonnel.collectAsState()
     val allLeavesList by viewModel.allLeaves.collectAsState()
@@ -799,6 +855,10 @@ fun LeaveTrackerMainApp(
     val notificationsCount = notificationsList.size
     val todayMillis by viewModel.todayMillis.collectAsState()
     val cloudSyncState by viewModel.cloudSyncState.collectAsState()
+    val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsState()
+    val cloudSelectionPersonnel by viewModel.cloudSelectionPersonnel.collectAsState()
+    val isCloudSelectionLoading by viewModel.isCloudSelectionLoading.collectAsState()
+    val cloudSelectionError by viewModel.cloudSelectionError.collectAsState()
     val isDriveSyncEnabled by viewModel.isDriveSyncEnabled.collectAsState()
     val lastDriveBackupTime by viewModel.lastDriveBackupTime.collectAsState()
     val appUpdateState by viewModel.appUpdateState.collectAsState()
@@ -906,6 +966,7 @@ fun LeaveTrackerMainApp(
     var showFilterSortDialog by remember { mutableStateOf(false) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var showTrashBinDialog by remember { mutableStateOf(false) }
+    var showUserPersonaPickerDialog by remember { mutableStateOf(false) }
     var lastSwipeDeletedPerson by remember { mutableStateOf<Personnel?>(null) }
     var swipeUndoTicket by remember { mutableIntStateOf(0) }
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
@@ -985,7 +1046,12 @@ fun LeaveTrackerMainApp(
         }
     }
 
-    LaunchedEffect(isLocked) {
+    LaunchedEffect(
+        isLocked,
+        currentAccessRole,
+        selectedUserPersonnelIdState,
+        cloudSyncState.lastSyncTimeMillis
+    ) {
         if (!isLocked) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
@@ -1494,11 +1560,11 @@ fun LeaveTrackerMainApp(
                                                     selectedThemeEngineId = selectedThemeEngineId,
                                                     onSelectThemeEngine = { viewModel.setThemeEngine(it) },
                                                     dutyThreshold = dutyThreshold,
-                                                    onSaveThreshold = { if (!isReadOnlyUser) viewModel.setDutyThreshold(it) },
+                                                    onSaveThreshold = { viewModel.setDutyThreshold(it) },
                                                     isBiometricEnabled = isBiometricEnabled,
-                                                    onToggleBiometric = { enabled -> if (!isReadOnlyUser) viewModel.setBiometricLock(enabled) },
+                                                    onToggleBiometric = { enabled -> viewModel.setBiometricLock(enabled) },
                                                     isNoScreenshotEnabled = isNoScreenshotEnabled,
-                                                    onToggleNoScreenshot = { enabled -> if (!isReadOnlyUser) viewModel.setNoScreenshotEnabled(enabled) },
+                                                    onToggleNoScreenshot = { enabled -> viewModel.setNoScreenshotEnabled(enabled) },
                                                     onLockNow = { viewModel.lockApp() },
                                                     isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                     onToggleDynamicAnimations = { viewModel.setDynamicAnimationsEnabled(it) },
@@ -1527,6 +1593,15 @@ fun LeaveTrackerMainApp(
                                                     isFullScreenPage = true,
                                                     isReadOnly = isReadOnlyUser,
                                                     signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
+                                                    selectedUserPersonnel = selectedUserPersonnel,
+                                                    onChangeUserPersona = if (isReadOnlyUser) {
+                                                        {
+                                                            viewModel.refreshCloudPersonnelForSelection()
+                                                            showUserPersonaPickerDialog = true
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
                                                     onSwitchRole = handleSwitchRole,
                                                     cloudSyncState = cloudSyncState,
                                                     onTriggerCloudSync = { viewModel.triggerManualCloudSync() },
@@ -2850,6 +2925,29 @@ fun LeaveTrackerMainApp(
             onDismiss = { showTrashBinDialog = false },
             animationsEnabled = isDynamicAnimationsEnabled,
             isNoScreenshotEnabled = isNoScreenshotEnabled
+        )
+    }
+
+    if (isReadOnlyUser && showUserPersonaPickerDialog) {
+        val dialogCandidates = remember(cloudSelectionPersonnel, allPersonnelList) {
+            if (cloudSelectionPersonnel.isNotEmpty()) cloudSelectionPersonnel
+            else allPersonnelList.filter { !it.isDeleted }.sortedBy { it.fullName }
+        }
+        UserPersonaPickerDialog(
+            currentLang = currentLang,
+            isDarkMode = isDarkMode,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            personnelList = dialogCandidates,
+            isLoading = isCloudSelectionLoading,
+            errorMessage = cloudSelectionError,
+            currentSelectedId = selectedUserPersonnelIdState,
+            onRefresh = { viewModel.refreshCloudPersonnelForSelection() },
+            onConfirmSelection = { chosenId ->
+                viewModel.updateSelectedUserPersonnel(chosenId)
+                showUserPersonaPickerDialog = false
+            },
+            onDismiss = { showUserPersonaPickerDialog = false }
         )
     }
 }

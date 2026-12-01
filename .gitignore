@@ -18,5 +18,7 @@ local.properties
 debug.keystore
 *.apk
 *-debug.log
-
+!app/google-services.json
+!google-services.json
+!.env.example
 
