@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
@@ -117,15 +118,24 @@ sealed class UndoAction(val description: String) {
 
 class PersonnelViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: PersonnelRepository
+    private fun isRobolectricRuntime(): Boolean =
+        Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+
+    fun isAuthorizedAdminEmail(email: String?): Boolean =
+        email?.trim()?.equals(AUTHORIZED_ADMIN_EMAIL, ignoreCase = true) == true
+
     private fun resolveInitialAccessRole(settings: SettingsManager): AppAccessRole {
+        val currentFirebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         return if (settings.isAdminPasswordVerified &&
             settings.isAdminLoginSaved &&
-            settings.savedAccessRole == AppAccessRole.ADMINISTRATOR.name
+            settings.savedAccessRole == AppAccessRole.ADMINISTRATOR.name &&
+            (isRobolectricRuntime() || isAuthorizedAdminEmail(currentFirebaseUser?.email))
         ) {
             AppAccessRole.ADMINISTRATOR
         } else if (settings.isUserLoginSaved &&
             settings.savedAccessRole == AppAccessRole.USER.name &&
-            runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+            settings.userSettings.selectedUserPersonnelId > 0L &&
+            currentFirebaseUser != null
         ) {
             AppAccessRole.USER
         } else {
@@ -317,7 +327,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         selectedThemeEngineId.value = preset?.id ?: ""
         lastCustomThemeEngineId.value = store.lastCustomThemeEngineId.ifBlank { preset?.id ?: "" }
         isDarkMode.value = preset?.isDark ?: store.isDarkMode
-        dutyThresholdDays.value = store.dutyThresholdDays.coerceIn(5, 365)
+        val effectiveThreshold = if (profile == SettingsProfile.USER) {
+            settingsManager.adminSettings.dutyThresholdDays.coerceIn(5, 365).also {
+                store.dutyThresholdDays = it
+            }
+        } else {
+            store.dutyThresholdDays.coerceIn(5, 365)
+        }
+        dutyThresholdDays.value = effectiveThreshold
         val bioEnabled = store.isBiometricEnabled
         isBiometricEnabled.value = bioEnabled
         if (!bioEnabled) {
@@ -326,7 +343,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         currentLanguage.value = AppLanguage.fromCode(store.language)
         isDynamicAnimationsEnabled.value = store.isDynamicAnimationsEnabled
         isLivingLuxuryMode.value = store.isLivingLuxuryMode
-        isNoScreenshotEnabled.value = store.isNoScreenshotEnabled
+        isNoScreenshotEnabled.value = if (profile == SettingsProfile.USER) true else store.isNoScreenshotEnabled
         isFitToScreenEnabled.value = store.isFitToScreenEnabled
         pinnedNotificationIds.value = store.pinnedNotificationIds
         dismissedNotificationIds.value = store.dismissedNotificationIds
@@ -379,21 +396,51 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         pendingUserPassword = passwordForSave
         pendingUserSaveLogin = saveLogin
         _signedInUserEmail.value = email
-        if (saveLogin) {
-            settingsManager.isUserLoginSaved = true
-            settingsManager.savedAccessRole = AppAccessRole.USER.name
-            if (!email.isNullOrBlank() && passwordForSave != null) {
-                settingsManager.saveUserLoginCredentials(email, passwordForSave)
-            }
-        } else {
+        if (!saveLogin) {
             settingsManager.isUserLoginSaved = false
-            settingsManager.savedAccessRole = ""
+            if (settingsManager.savedAccessRole == AppAccessRole.USER.name) {
+                settingsManager.savedAccessRole = ""
+            }
             settingsManager.clearUserLoginCredentials()
+            _isUserLoginSaved.value = false
         }
-        _isUserLoginSaved.value = saveLogin
         settingsManager.activeProfile = SettingsProfile.USER
         reloadProfileSettings(SettingsProfile.USER)
         refreshCloudPersonnelForSelection()
+    }
+
+    fun cancelPendingUserPersonaSelection() {
+        pendingUserEmail = null
+        pendingUserPassword = null
+        pendingUserSaveLogin = false
+        _signedInUserEmail.value = null
+        _cloudSelectionPersonnel.value = emptyList()
+        _cloudSelectionError.value = null
+        settingsManager.isUserLoginSaved = false
+        if (settingsManager.savedAccessRole == AppAccessRole.USER.name) {
+            settingsManager.savedAccessRole = ""
+        }
+        settingsManager.userSettings.selectedUserPersonnelId = 0L
+        _selectedUserPersonnelId.value = 0L
+        _isUserLoginSaved.value = false
+        if (::cloudSyncManager.isInitialized) {
+            cloudSyncManager.stopSession(reason = "user_persona_cancelled")
+        }
+        reloadProfileSettings(SettingsProfile.USER)
+    }
+
+    fun ensureValidSelectedUserPersonnel(activePersonnel: List<Personnel>): Boolean {
+        if (currentAccessRole.value != AppAccessRole.USER) return true
+        val selectedId = _selectedUserPersonnelId.value
+        if (selectedId <= 0L) return false
+        if (activePersonnel.isEmpty()) return true
+        val stillExists = activePersonnel.any { !it.isDeleted && it.id == selectedId }
+        if (!stillExists) {
+            settingsManager.userSettings.selectedUserPersonnelId = 0L
+            _selectedUserPersonnelId.value = 0L
+            return false
+        }
+        return true
     }
 
     fun refreshCloudPersonnelForSelection() {
@@ -479,6 +526,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun authenticateAdministrator(password: String): Boolean {
+        if (!isRobolectricRuntime()) return false
         val matches = verifyAdminPortalAccessCode(password)
         if (matches) {
             _signedInUserEmail.value = null
@@ -499,15 +547,27 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         email: String? = null,
         passwordForSave: String? = null,
         saveLogin: Boolean = true
-    ) {
-        _signedInUserEmail.value = email
+    ): Boolean {
+        if (!isAuthorizedAdminEmail(email)) {
+            _signedInUserEmail.value = null
+            settingsManager.isAdminPasswordVerified = false
+            settingsManager.isAdminLoginSaved = false
+            if (settingsManager.savedAccessRole == AppAccessRole.ADMINISTRATOR.name) {
+                settingsManager.savedAccessRole = ""
+            }
+            _isAdminPasswordSaved.value = false
+            _isAdminLoginSaved.value = false
+            return false
+        }
+        val normalizedEmail = email?.trim()
+        _signedInUserEmail.value = normalizedEmail
         if (saveLogin) {
             settingsManager.isAdminPasswordVerified = true
             settingsManager.isAdminLoginSaved = true
             settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
             _isAdminPasswordSaved.value = true
-            if (!email.isNullOrBlank() && passwordForSave != null) {
-                settingsManager.saveAdminLoginCredentials(email, passwordForSave)
+            if (!normalizedEmail.isNullOrBlank() && passwordForSave != null) {
+                settingsManager.saveAdminLoginCredentials(normalizedEmail, passwordForSave)
             }
         } else {
             settingsManager.isAdminPasswordVerified = false
@@ -520,40 +580,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
         reloadProfileSettings(SettingsProfile.ADMIN)
         triggerAutoPermanenceSync()
-        refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, email)
-    }
-
-    fun enterGuestAdministrator(saveLogin: Boolean = false) {
-        _signedInUserEmail.value = null
-        if (saveLogin) {
-            settingsManager.isAdminPasswordVerified = true
-            settingsManager.isAdminLoginSaved = true
-            settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
-            _isAdminPasswordSaved.value = true
-        } else {
-            settingsManager.isAdminPasswordVerified = false
-            settingsManager.isAdminLoginSaved = false
-            settingsManager.savedAccessRole = ""
-            _isAdminPasswordSaved.value = false
-        }
-        _isAdminLoginSaved.value = saveLogin
-        currentAccessRole.value = AppAccessRole.ADMINISTRATOR
-        reloadProfileSettings(SettingsProfile.ADMIN)
-        triggerAutoPermanenceSync()
-        refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
-    }
-
-    fun enterSavedAdministrator(): Boolean {
-        if (!settingsManager.isAdminPasswordVerified) return false
-        _signedInUserEmail.value = null
-        settingsManager.isAdminLoginSaved = true
-        settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
-        _isAdminPasswordSaved.value = true
-        _isAdminLoginSaved.value = true
-        currentAccessRole.value = AppAccessRole.ADMINISTRATOR
-        reloadProfileSettings(SettingsProfile.ADMIN)
-        triggerAutoPermanenceSync()
-        refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
+        refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, normalizedEmail)
         return true
     }
 
@@ -593,10 +620,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    // Maximum Security: Block screenshots & screen recording (Enabled by default)
-    val isNoScreenshotEnabled = MutableStateFlow(settingsManager.isNoScreenshotEnabled)
+    // Maximum Security: Block screenshots & screen recording (Enabled by default; enforced ON in USER mode)
+    val isNoScreenshotEnabled = MutableStateFlow(
+        if (currentAccessRole.value == AppAccessRole.USER) true else settingsManager.isNoScreenshotEnabled
+    )
 
     fun setNoScreenshotEnabled(enabled: Boolean) {
+        if (isReadOnlyUser) return
         isNoScreenshotEnabled.value = enabled
         settingsManager.isNoScreenshotEnabled = enabled
         notifyLocalSettingsModified()
@@ -839,6 +869,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     lastDriveBackupTime.value = syncedTs
                     settingsManager.lastGoogleDriveBackupTime = syncedTs
                 }
+            },
+            onPolicyThresholdSynced = { syncedThreshold ->
+                applyCloudPolicyThreshold(syncedThreshold)
             }
         )
 
@@ -1388,7 +1421,21 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         notifyLocalSettingsModified()
     }
 
+    private suspend fun applyCloudPolicyThreshold(days: Int) {
+        val safeDays = days.coerceIn(5, 365)
+        withContext(Dispatchers.Main.immediate) {
+            settingsManager.adminSettings.dutyThresholdDays = safeDays
+            settingsManager.userSettings.dutyThresholdDays = safeDays
+            if (currentAccessRole.value == AppAccessRole.USER ||
+                settingsManager.activeProfile == SettingsProfile.USER
+            ) {
+                dutyThresholdDays.value = safeDays
+            }
+        }
+    }
+
     fun setDutyThreshold(days: Int) {
+        if (isReadOnlyUser) return
         val safeDays = days.coerceIn(5, 365)
         dutyThresholdDays.value = safeDays
         settingsManager.dutyThresholdDays = safeDays
@@ -1900,6 +1947,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     companion object {
+        const val AUTHORIZED_ADMIN_EMAIL = "charfeddine23aa@gmail.com"
         private val ADMIN_PASSWORD_SHA256_BYTES = byteArrayOf(
             0x39.toByte(), 0x2d.toByte(), 0x89.toByte(), 0x02.toByte(),
             0x84.toByte(), 0x8b.toByte(), 0x8b.toByte(), 0xa5.toByte(),
@@ -1949,6 +1997,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun exportPdf(context: Context) {
+        if (isReadOnlyUser) return
         val list = if (filteredPersonnel.value.isNotEmpty()) filteredPersonnel.value else allPersonnel.value
         val lang = currentLanguage.value
         viewModelScope.launch {

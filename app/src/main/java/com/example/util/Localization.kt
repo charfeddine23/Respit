@@ -730,7 +730,10 @@ object AppStrings {
         "cloud_sync_badge_offline" to "بانتظار الشبكة",
         "cloud_sync_badge_guest" to "محلي",
         "cloud_sync_badge_error" to "إعادة المزامنة",
-        "cloud_sync_counts_fmt" to "%1\$d فرد • %2\$d إجازة • %3\$d مداومة"
+        "cloud_sync_counts_fmt" to "%1\$d فرد • %2\$d إجازة • %3\$d مداومة",
+        "admin_unauthorized_email_error" to "هذا البريد غير مخوّل للدخول بصلاحية المسؤول",
+        "duty_threshold_readonly_note" to "حد استحقاق الإجازة يحدده المسؤول مركزيًا ولا يمكن تعديله في وضع المستخدم",
+        "no_screenshot_enforced_user_sub" to "مفعّل إجباريًا لحماية البيانات في وضع المستخدم"
     )
 
     private val stringsFr = mapOf(
@@ -1438,7 +1441,10 @@ object AppStrings {
         "cloud_sync_badge_offline" to "En attente",
         "cloud_sync_badge_guest" to "Local",
         "cloud_sync_badge_error" to "Réessayer",
-        "cloud_sync_counts_fmt" to "%1\$d pers. • %2\$d congés • %3\$d tours"
+        "cloud_sync_counts_fmt" to "%1\$d pers. • %2\$d congés • %3\$d tours",
+        "admin_unauthorized_email_error" to "Cet e-mail n'est pas autorisé pour l'accès Administrateur",
+        "duty_threshold_readonly_note" to "Le seuil d'éligibilité est défini par l'administrateur et reste en lecture seule",
+        "no_screenshot_enforced_user_sub" to "Activé obligatoirement en mode Utilisateur pour protéger les données"
     )
 
     private val stringsEn = mapOf(
@@ -2147,7 +2153,10 @@ object AppStrings {
         "cloud_sync_badge_offline" to "Pending",
         "cloud_sync_badge_guest" to "Local",
         "cloud_sync_badge_error" to "Retry Sync",
-        "cloud_sync_counts_fmt" to "%1\$d staff • %2\$d leaves • %3\$d shifts"
+        "cloud_sync_counts_fmt" to "%1\$d staff • %2\$d leaves • %3\$d shifts",
+        "admin_unauthorized_email_error" to "This email is not authorized for Administrator access",
+        "duty_threshold_readonly_note" to "Leave eligibility threshold is managed by the administrator (read-only)",
+        "no_screenshot_enforced_user_sub" to "Enforced automatically in User mode to protect records"
     )
 
     private val stringsTzm = mapOf(
@@ -2854,6 +2863,9 @@ object AppStrings {
         "cloud_sync_badge_offline" to "Yettraǧu",
         "cloud_sync_badge_guest" to "Adigan",
         "cloud_sync_badge_error" to "Ɛreḍ daɣen",
-        "cloud_sync_counts_fmt" to "%1\$d imd. • %2\$d imur. • %3\$d taɛess."
+        "cloud_sync_counts_fmt" to "%1\$d imd. • %2\$d imur. • %3\$d taɛess.",
+        "admin_unauthorized_email_error" to "Imayl-agi ur yesɛi ara ttesriḥ i unekcum n Unedbal",
+        "duty_threshold_readonly_note" to "Talast n umuras yettuseggem sɣur unedbal kan (i tmuɣli kan)",
+        "no_screenshot_enforced_user_sub" to "Yermed s tmara deg uskar n Useqdac i uḥraz n yisefka"
     )
 }

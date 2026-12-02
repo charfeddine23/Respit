@@ -135,6 +135,7 @@ fun AppBottomNavigationPanel(
     animationsEnabled: Boolean,
     currentLang: AppLanguage,
     modifier: Modifier = Modifier,
+    isReadOnly: Boolean = false,
     backdropLayer: GraphicsLayer? = null,
     backdropOffsetInRoot: Offset = Offset.Zero
 ) {
@@ -161,9 +162,12 @@ fun AppBottomNavigationPanel(
         p
     } else 0f
 
-    val tabBounds = remember { mutableStateMapOf<AppNavPage, Pair<Float, Float>>() }
+    val visibleTabs = remember(isReadOnly) {
+        if (isReadOnly) dockTabs.filter { it.page != AppNavPage.DATABASE } else dockTabs
+    }
+    val tabBounds = remember(isReadOnly) { mutableStateMapOf<AppNavPage, Pair<Float, Float>>() }
 
-    val selectedTabKey = if (selectedPage == AppNavPage.NOTIFICATIONS || selectedPage == AppNavPage.ANALYTICS) null else selectedPage
+    val selectedTabKey = if (selectedPage == AppNavPage.NOTIFICATIONS || selectedPage == AppNavPage.ANALYTICS || (isReadOnly && selectedPage == AppNavPage.DATABASE)) null else selectedPage
     val targetBounds = selectedTabKey?.let { tabBounds[it] }
     val hasMeasuredBounds = targetBounds != null && targetBounds.second > 0f
 
@@ -260,7 +264,7 @@ fun AppBottomNavigationPanel(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        dockTabs.forEach { tab ->
+                        visibleTabs.forEach { tab ->
                             val isSelected = selectedPage == tab.page
                             BottomNavItem(
                                 icon = if (isSelected) tab.selectedIcon else tab.unselectedIcon,

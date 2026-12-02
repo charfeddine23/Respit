@@ -601,7 +601,7 @@ fun NotificationScreen(
                                             ).show()
                                         },
                                         onSelectPersonnel = {
-                                            if (!isReadOnly && notification.personnelId != null && onSelectPersonnel != null) {
+                                            if (notification.personnelId != null && onSelectPersonnel != null) {
                                                 onSelectPersonnel(notification.personnelId)
                                                 onBack()
                                             }

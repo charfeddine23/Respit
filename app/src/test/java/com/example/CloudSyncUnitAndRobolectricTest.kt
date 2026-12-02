@@ -14,6 +14,7 @@ import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
 import com.example.data.PersonnelRepository
 import com.example.data.SettingsManager
+import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -189,9 +190,12 @@ class CloudSyncUnitAndRobolectricTest {
     }
 
     @Test
-    fun `guest mode stays local only and updates local settings timestamp`() {
+    fun `unauthorized admin emails are blocked and local robolectric mode stays local only`() {
         val vm = PersonnelViewModel(application)
-        vm.enterGuestAdministrator()
+        assertFalse(vm.enterAuthenticatedAdministrator(email = "intruder@example.com", saveLogin = true))
+        assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
+
+        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         vm.triggerCloudSyncOnAppEntry()
         vm.triggerManualCloudSync()
 
@@ -204,6 +208,94 @@ class CloudSyncUnitAndRobolectricTest {
         vm.logoutAccessRole()
         assertEquals(CloudSyncPhase.LOCAL_ONLY_GUEST, vm.cloudSyncState.value.phase)
         assertFalse(vm.isAdminPasswordSaved.value)
+    }
+
+    @Test
+    fun `user mode sync updates admin dutyThresholdDays policy without overwriting language or theme`() {
+        val db = AppDatabase.getDatabase(context)
+        val repository = PersonnelRepository(db.personnelDao(), db.leaveRecordDao(), db.permanenceDao())
+        val settingsManager = SettingsManager(context).apply {
+            activeProfile = com.example.data.SettingsProfile.USER
+            language = "fr"
+            themeMode = AppThemeMode.DARK
+            selectedThemeEngineId = "aurora_borealis_glass"
+            dutyThresholdDays = 45
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var syncedPolicyThreshold = -1
+        var applyRemoteSettingsCalled = false
+
+        val syncManager = FirestoreCloudSyncManager(
+            context = context,
+            repository = repository,
+            firestore = null,
+            scope = scope,
+            readLocalSettings = {
+                SyncedAppSettings(
+                    dutyThresholdDays = settingsManager.dutyThresholdDays,
+                    themeMode = settingsManager.themeMode.code,
+                    selectedThemeEngineId = settingsManager.selectedThemeEngineId,
+                    lastCustomThemeEngineId = settingsManager.lastCustomThemeEngineId,
+                    language = settingsManager.language,
+                    isDynamicAnimationsEnabled = settingsManager.isDynamicAnimationsEnabled,
+                    isLivingLuxuryMode = settingsManager.isLivingLuxuryMode,
+                    isBiometricEnabled = settingsManager.isBiometricEnabled,
+                    isNoScreenshotEnabled = settingsManager.isNoScreenshotEnabled,
+                    isFitToScreenEnabled = settingsManager.isFitToScreenEnabled,
+                    isDriveSyncEnabled = false,
+                    lastDriveBackupTime = 0L,
+                    selectedAnalyticsYear = 2026,
+                    pinnedNotificationIds = emptyList(),
+                    dismissedNotificationIds = emptyList(),
+                    recentSearches = emptyList(),
+                    permanenceCustomOrderIds = emptyList(),
+                    updatedAtMillis = 1L
+                )
+            },
+            applyRemoteSettings = { applyRemoteSettingsCalled = true },
+            onLastBackupTimestampSynced = {},
+            onPolicyThresholdSynced = { threshold -> syncedPolicyThreshold = threshold }
+        )
+
+        val remoteAdminSettings = SyncedAppSettings(
+            dutyThresholdDays = 75,
+            themeMode = "light",
+            selectedThemeEngineId = "arctic_diamond",
+            lastCustomThemeEngineId = "arctic_diamond",
+            language = "en",
+            isDynamicAnimationsEnabled = true,
+            isLivingLuxuryMode = false,
+            isBiometricEnabled = true,
+            isNoScreenshotEnabled = false,
+            isFitToScreenEnabled = false,
+            isDriveSyncEnabled = true,
+            lastDriveBackupTime = 999L,
+            selectedAnalyticsYear = 2027,
+            pinnedNotificationIds = emptyList(),
+            dismissedNotificationIds = emptyList(),
+            recentSearches = emptyList(),
+            permanenceCustomOrderIds = emptyList(),
+            updatedAtMillis = 5000L
+        )
+
+        try {
+            runBlocking(Dispatchers.IO) {
+                syncManager.applyRemoteStateAuthoritativeToLocal(
+                    remotePersonnel = emptyList(),
+                    remoteLeaves = emptyList(),
+                    remotePermanence = emptyList(),
+                    remoteSettings = remoteAdminSettings,
+                    allowDeleteMissing = false,
+                    isReadOnlyMode = true
+                )
+            }
+            assertFalse(applyRemoteSettingsCalled)
+            assertEquals(75, syncedPolicyThreshold)
+            assertEquals("fr", settingsManager.language)
+            assertEquals("aurora_borealis_glass", settingsManager.selectedThemeEngineId)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

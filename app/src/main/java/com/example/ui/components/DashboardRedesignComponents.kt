@@ -408,18 +408,20 @@ fun DashboardQuickActionRow(
             modifier = Modifier.weight(1f)
         )
 
-        // 3. Frosted Glass Button: "Room DB"
-        QuickActionGlassTile(
-            label = AppStrings.get("nav_database", currentLang),
-            icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-            iconTint = textPrimary,
-            textColor = textPrimary,
-            effectiveDark = effectiveDark,
-            badgeCount = 0,
-            testTag = "action_btn_room_db",
-            onClick = onOpenDatabase,
-            modifier = Modifier.weight(0.94f)
-        )
+        // 3. Frosted Glass Button: "Room DB" (Admin only)
+        if (!isReadOnly) {
+            QuickActionGlassTile(
+                label = AppStrings.get("nav_database", currentLang),
+                icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                iconTint = textPrimary,
+                textColor = textPrimary,
+                effectiveDark = effectiveDark,
+                badgeCount = 0,
+                testTag = "action_btn_room_db",
+                onClick = onOpenDatabase,
+                modifier = Modifier.weight(0.94f)
+            )
+        }
     }
 }
 

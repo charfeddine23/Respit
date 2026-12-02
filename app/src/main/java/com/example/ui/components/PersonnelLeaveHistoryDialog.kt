@@ -92,6 +92,7 @@ fun PersonnelLeaveHistoryDialog(
     currentLang: AppLanguage = AppLanguage.ARABIC,
     animationsEnabled: Boolean = true,
     isNoScreenshotEnabled: Boolean = false,
+    isReadOnly: Boolean = false,
     onExtendRecord: ((LeaveRecord) -> Unit)? = null
 ) {
     val personLeaves = remember(personnel, allLeaves) {
@@ -583,7 +584,8 @@ fun PersonnelLeaveHistoryDialog(
                                                         }
                                                     }
 
-                                                    if (wilayaDisplay.isNotBlank() || record.notes.isNotBlank()) {
+                                                    val showNotes = !isReadOnly && record.notes.isNotBlank()
+                                                    if (wilayaDisplay.isNotBlank() || showNotes) {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -607,7 +609,7 @@ fun PersonnelLeaveHistoryDialog(
                                                                     )
                                                                 }
                                                             }
-                                                            if (record.notes.isNotBlank()) {
+                                                            if (showNotes) {
                                                                 Text(
                                                                     text = record.notes,
                                                                     fontSize = 10.5.sp,

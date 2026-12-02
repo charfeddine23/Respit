@@ -769,7 +769,7 @@ fun PersonnelDetailScreen(
                             }
                         }
 
-                        if (personnel.notes.isNotBlank()) {
+                        if (!isReadOnly && personnel.notes.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = innerSurface,

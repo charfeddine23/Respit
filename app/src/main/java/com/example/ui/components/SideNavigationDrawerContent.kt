@@ -1291,21 +1291,28 @@ fun SideNavigationDrawerContent(
                         HorizontalDivider(color = dividerColor)
                         Spacer(modifier = Modifier.height(4.dp))
 
+                        val effectiveNoScreenshot = isNoScreenshotEnabled || isReadOnly
                         TactileSwitchSettingRow(
                             icon = Icons.Default.VisibilityOff,
                             iconTint = Color(0xFF10B981),
                             title = AppStrings.get("no_screenshot_title", currentLang),
                             subtitle = AppStrings.get(
-                                if (isNoScreenshotEnabled) "no_screenshot_active_sub" else "no_screenshot_inactive_sub",
+                                when {
+                                    isReadOnly -> "no_screenshot_enforced_user_sub"
+                                    effectiveNoScreenshot -> "no_screenshot_active_sub"
+                                    else -> "no_screenshot_inactive_sub"
+                                },
                                 currentLang
                             ),
-                            subtitleColor = if (isNoScreenshotEnabled) Color(0xFF10B981) else null,
-                            checked = isNoScreenshotEnabled,
+                            subtitleColor = if (effectiveNoScreenshot) Color(0xFF10B981) else null,
+                            checked = effectiveNoScreenshot,
+                            enabled = !isReadOnly,
                             trackColor = Color(0xFF10B981),
                             isDarkMode = isDarkMode,
                             haptic = haptic,
                             switchTag = "drawer_no_screenshot_toggle",
                             onToggle = { isChecked ->
+                                if (isReadOnly) return@TactileSwitchSettingRow
                                 onToggleNoScreenshot(isChecked)
                                 Toast.makeText(
                                     context,
@@ -1430,12 +1437,14 @@ fun SideNavigationDrawerContent(
                         Slider(
                             value = dutyThreshold.toFloat(),
                             onValueChange = { newVal ->
+                                if (isReadOnly) return@Slider
                                 val rounded = newVal.toInt()
                                 if (rounded != dutyThreshold) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                                 onSaveThreshold(rounded)
                             },
+                            enabled = !isReadOnly,
                             valueRange = 10f..180f,
                             steps = 33,
                             colors = SliderDefaults.colors(
@@ -1456,7 +1465,9 @@ fun SideNavigationDrawerContent(
                                 val selected = dutyThreshold == preset
                                 FilterChip(
                                     selected = selected,
+                                    enabled = !isReadOnly,
                                     onClick = {
+                                        if (isReadOnly) return@FilterChip
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSaveThreshold(preset)
                                     },
@@ -1479,6 +1490,18 @@ fun SideNavigationDrawerContent(
                                     )
                                 )
                             }
+                        }
+
+                        if (isReadOnly) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = AppStrings.get("duty_threshold_readonly_note", currentLang),
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = accentCyan,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("duty_threshold_readonly_note")
+                            )
                         }
                     }
 
@@ -1702,29 +1725,33 @@ fun SideNavigationDrawerContent(
                         )
                     }
 
-                    // 6.2 Export PDF Report
-                    DrawerNavigationItem(
-                        icon = Icons.Default.PictureAsPdf,
-                        iconTint = Color(0xFFDC2626),
-                        title = AppStrings.get("export_pdf", currentLang),
-                        subtitle = AppStrings.get("drawer_pdf_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = onExportPdf,
-                        testTag = "drawer_pdf_item"
-                    )
+                    // 6.2 Export PDF Report (Admin only)
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.PictureAsPdf,
+                            iconTint = Color(0xFFDC2626),
+                            title = AppStrings.get("export_pdf", currentLang),
+                            subtitle = AppStrings.get("drawer_pdf_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onExportPdf,
+                            testTag = "drawer_pdf_item"
+                        )
+                    }
 
-                    // 6.3 Export Database to Excel (.xlsx)
-                    DrawerNavigationItem(
-                        icon = Icons.Default.TableView,
-                        iconTint = EmeraldSuccess,
-                        title = AppStrings.get("room_export_xlsx_btn", currentLang),
-                        subtitle = AppStrings.get("excel_export_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = onExportExcel,
-                        testTag = "drawer_excel_item"
-                    )
+                    // 6.3 Export Database to Excel (.xlsx) (Admin only)
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.TableView,
+                            iconTint = EmeraldSuccess,
+                            title = AppStrings.get("room_export_xlsx_btn", currentLang),
+                            subtitle = AppStrings.get("excel_export_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onExportExcel,
+                            testTag = "drawer_excel_item"
+                        )
+                    }
 
                     // 6.4 Google Drive Backup Card (Admin only)
                     if (!isReadOnly) {
@@ -1776,17 +1803,19 @@ fun SideNavigationDrawerContent(
                         }
                     }
 
-                    // 6.5 Room DB Management
-                    DrawerNavigationItem(
-                        icon = Icons.Default.Storage,
-                        iconTint = accentCyan,
-                        title = AppStrings.get("nav_database", currentLang),
-                        subtitle = AppStrings.get("room_db_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = onOpenRoomDatabase,
-                        testTag = "drawer_room_db_item"
-                    )
+                    // 6.5 Room DB Management (Admin only)
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.Storage,
+                            iconTint = accentCyan,
+                            title = AppStrings.get("nav_database", currentLang),
+                            subtitle = AppStrings.get("room_db_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onOpenRoomDatabase,
+                            testTag = "drawer_room_db_item"
+                        )
+                    }
 
                     // 6.6 Restore Demo Data (Admin only)
                     if (!isReadOnly) {
@@ -2023,6 +2052,7 @@ private fun TactileSwitchSettingRow(
     subtitle: String,
     subtitleColor: Color? = null,
     checked: Boolean,
+    enabled: Boolean = true,
     trackColor: Color,
     isDarkMode: Boolean,
     haptic: HapticFeedback,
@@ -2035,25 +2065,28 @@ private fun TactileSwitchSettingRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1f,
+        targetValue = if (enabled && isPressed) 0.975f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
         label = "switchRowScale"
     )
 
     Surface(
         onClick = {
+            if (!enabled) return@Surface
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onToggle(!checked)
         },
+        enabled = enabled,
         interactionSource = interactionSource,
         shape = RoundedCornerShape(14.dp),
-        color = if (isPressed) iconTint.copy(alpha = if (effectiveDark) 0.14f else 0.09f) else Color.Transparent,
+        color = if (enabled && isPressed) iconTint.copy(alpha = if (effectiveDark) 0.14f else 0.09f) else Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                alpha = if (enabled) 1f else 0.72f
             }
             .then(if (rowTag != null) Modifier.testTag(rowTag) else Modifier)
     ) {
@@ -2106,7 +2139,9 @@ private fun TactileSwitchSettingRow(
             }
             Switch(
                 checked = checked,
+                enabled = enabled,
                 onCheckedChange = { newValue ->
+                    if (!enabled) return@Switch
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onToggle(newValue)
                 },

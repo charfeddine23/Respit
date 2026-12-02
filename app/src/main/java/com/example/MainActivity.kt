@@ -160,7 +160,6 @@ import androidx.fragment.app.FragmentActivity
 import com.example.ui.components.AddEditPersonnelDialog
 import com.example.ui.components.AddNewLeaveDialog
 import com.example.ui.components.AdminLoginScreen
-import com.example.ui.components.AdminRegisterScreen
 import com.example.ui.components.AdminWelcomeScreen
 import com.example.ui.components.AppBottomNavigationPanel
 import com.example.ui.components.UserPersonaPickerDialog
@@ -288,8 +287,8 @@ class MainActivity : FragmentActivity() {
             insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insetsController.hide(WindowInsetsCompat.Type.statusBars())
         }
-        // Enforce Maximum Security (No Screenshot) from very first frame when enabled
-        WindowSecurityHelper.applySecureFlag(this, viewModel.isNoScreenshotEnabled.value)
+        // Enforce Maximum Security (No Screenshot) from very first frame when enabled or in User mode
+        WindowSecurityHelper.applySecureFlag(this, viewModel.isNoScreenshotEnabled.value || viewModel.isReadOnlyUser)
         setContent {
             val themeMode by viewModel.currentThemeMode.collectAsState()
             val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsState()
@@ -348,8 +347,7 @@ private enum class AuthPortalStep {
     USER_LOGIN,
     USER_SELECT_PERSONNEL,
     ADMIN_WELCOME,
-    ADMIN_LOGIN,
-    ADMIN_REGISTER
+    ADMIN_LOGIN
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -383,6 +381,7 @@ fun LeaveTrackerMainApp(
     val lastUndo by viewModel.lastUndoAction.collectAsState()
     val currentLang by viewModel.currentLanguage.collectAsState()
     val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
+    val effectiveNoScreenshot = isNoScreenshotEnabled || isReadOnlyUser
     val isFitToScreenEnabled by viewModel.isFitToScreenEnabled.collectAsState()
     val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
 
@@ -426,11 +425,16 @@ fun LeaveTrackerMainApp(
             scope = authScope,
             onAuthSuccess = { email ->
                 isGoogleAuthLoading = false
-                firebaseUserEmail = email
-                viewModel.enterAuthenticatedAdministrator(
-                    email = email,
-                    saveLogin = rememberLogin
-                )
+                if (viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = rememberLogin)) {
+                    firebaseUserEmail = email
+                } else {
+                    UserAuthHelper.signOut(
+                        credentialManager = credentialManager,
+                        scope = authScope,
+                        onSignOutComplete = { firebaseUserEmail = null }
+                    )
+                    authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
+                }
             },
             onUnauthenticated = {
                 UserAuthHelper.onGoogleSignInClicked(
@@ -439,11 +443,16 @@ fun LeaveTrackerMainApp(
                     scope = authScope,
                     onAuthSuccess = { email ->
                         isGoogleAuthLoading = false
-                        firebaseUserEmail = email
-                        viewModel.enterAuthenticatedAdministrator(
-                            email = email,
-                            saveLogin = rememberLogin
-                        )
+                        if (viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = rememberLogin)) {
+                            firebaseUserEmail = email
+                        } else {
+                            UserAuthHelper.signOut(
+                                credentialManager = credentialManager,
+                                scope = authScope,
+                                onSignOutComplete = { firebaseUserEmail = null }
+                            )
+                            authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
+                        }
                     },
                     onAuthError = { msg ->
                         isGoogleAuthLoading = false
@@ -490,7 +499,13 @@ fun LeaveTrackerMainApp(
                     }
                 }
                 viewModel.wasAdminRoleSaved && isAdminLoginSavedState -> {
-                    viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = true)
+                    if (!viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = true)) {
+                        UserAuthHelper.signOut(
+                            credentialManager = credentialManager,
+                            scope = authScope,
+                            onSignOutComplete = { firebaseUserEmail = null }
+                        )
+                    }
                 }
                 else -> {
                     UserAuthHelper.signOut(
@@ -505,18 +520,17 @@ fun LeaveTrackerMainApp(
 
     val handleSwitchRole: () -> Unit = {
         clearAuthFeedback()
+        viewModel.logoutAccessRole()
         authStep = AuthPortalStep.ROLE_GATE
+        firebaseUserEmail = null
         if (UserAuthHelper.isSignedIn()) {
             UserAuthHelper.signOut(
                 credentialManager = credentialManager,
                 scope = authScope,
                 onSignOutComplete = {
                     firebaseUserEmail = null
-                    viewModel.logoutAccessRole()
                 }
             )
-        } else {
-            viewModel.logoutAccessRole()
         }
     }
 
@@ -532,8 +546,8 @@ fun LeaveTrackerMainApp(
         }
     }
 
-    LaunchedEffect(isNoScreenshotEnabled) {
-        WindowSecurityHelper.applySecureFlag(context as? android.app.Activity, isNoScreenshotEnabled)
+    LaunchedEffect(effectiveNoScreenshot) {
+        WindowSecurityHelper.applySecureFlag(context as? android.app.Activity, effectiveNoScreenshot)
     }
 
     LaunchedEffect(isFitToScreenEnabled) {
@@ -556,7 +570,6 @@ fun LeaveTrackerMainApp(
                     currentLang = currentLang,
                     isDarkMode = isDarkMode,
                     animationsEnabled = isDynamicAnimationsEnabled,
-                    isAdminPasswordSaved = false,
                     onLanguageChange = { viewModel.setLanguage(it) },
                     onSelectUser = {
                         clearAuthFeedback()
@@ -582,7 +595,6 @@ fun LeaveTrackerMainApp(
                         clearAuthFeedback()
                         authStep = AuthPortalStep.ADMIN_WELCOME
                     },
-                    onQuickAdminEnter = { viewModel.enterSavedAdministrator() },
                     onAttemptAdminUnlock = { code -> viewModel.verifyAdminPortalAccessCode(code) }
                 )
             }
@@ -648,6 +660,15 @@ fun LeaveTrackerMainApp(
                     initialSelectedId = selectedUserPersonnelIdState,
                     onBack = {
                         clearAuthFeedback()
+                        viewModel.cancelPendingUserPersonaSelection()
+                        firebaseUserEmail = null
+                        if (UserAuthHelper.isSignedIn()) {
+                            UserAuthHelper.signOut(
+                                credentialManager = credentialManager,
+                                scope = authScope,
+                                onSignOutComplete = { firebaseUserEmail = null }
+                            )
+                        }
                         authStep = AuthPortalStep.USER_LOGIN
                     },
                     onToggleTheme = { viewModel.toggleTheme() },
@@ -672,19 +693,11 @@ fun LeaveTrackerMainApp(
                     },
                     onToggleTheme = { viewModel.toggleTheme() },
                     onLanguageChange = { viewModel.setLanguage(it) },
-                    onRegisterNow = {
-                        clearAuthFeedback()
-                        authStep = AuthPortalStep.ADMIN_REGISTER
-                    },
                     onHaveAccount = {
                         clearAuthFeedback()
                         authStep = AuthPortalStep.ADMIN_LOGIN
                     },
-                    onContinueWithGoogle = { rememberLogin -> launchAdminGoogleSignIn(rememberLogin) },
-                    onGuestMode = { rememberLogin ->
-                        clearAuthFeedback()
-                        viewModel.enterGuestAdministrator(saveLogin = rememberLogin)
-                    }
+                    onContinueWithGoogle = { rememberLogin -> launchAdminGoogleSignIn(rememberLogin) }
                 )
             }
             AuthPortalStep.ADMIN_LOGIN -> {
@@ -708,31 +721,47 @@ fun LeaveTrackerMainApp(
                     onLanguageChange = { viewModel.setLanguage(it) },
                     onSignIn = { email, password, rememberLogin ->
                         val validationError = validateLoginInputs(email, password)
-                        if (validationError != null) {
-                            authErrorMessage = validationError
-                            authInfoMessage = null
-                        } else {
-                            isEmailAuthLoading = true
-                            authErrorMessage = null
-                            authInfoMessage = null
-                            UserAuthHelper.signInWithEmail(
-                                email = email,
-                                password = password,
-                                scope = authScope,
-                                onSuccess = { signedEmail ->
-                                    isEmailAuthLoading = false
-                                    firebaseUserEmail = signedEmail
-                                    viewModel.enterAuthenticatedAdministrator(
-                                        email = signedEmail,
-                                        passwordForSave = if (rememberLogin) password else null,
-                                        saveLogin = rememberLogin
-                                    )
-                                },
-                                onError = { code, msg ->
-                                    isEmailAuthLoading = false
-                                    authErrorMessage = mapFirebaseAuthError(code, msg)
-                                }
-                            )
+                        when {
+                            validationError != null -> {
+                                authErrorMessage = validationError
+                                authInfoMessage = null
+                            }
+                            !viewModel.isAuthorizedAdminEmail(email) -> {
+                                authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
+                                authInfoMessage = null
+                            }
+                            else -> {
+                                isEmailAuthLoading = true
+                                authErrorMessage = null
+                                authInfoMessage = null
+                                UserAuthHelper.signInWithEmail(
+                                    email = email,
+                                    password = password,
+                                    scope = authScope,
+                                    onSuccess = { signedEmail ->
+                                        isEmailAuthLoading = false
+                                        if (viewModel.enterAuthenticatedAdministrator(
+                                                email = signedEmail,
+                                                passwordForSave = if (rememberLogin) password else null,
+                                                saveLogin = rememberLogin
+                                            )
+                                        ) {
+                                            firebaseUserEmail = signedEmail
+                                        } else {
+                                            UserAuthHelper.signOut(
+                                                credentialManager = credentialManager,
+                                                scope = authScope,
+                                                onSignOutComplete = { firebaseUserEmail = null }
+                                            )
+                                            authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
+                                        }
+                                    },
+                                    onError = { code, msg ->
+                                        isEmailAuthLoading = false
+                                        authErrorMessage = mapFirebaseAuthError(code, msg)
+                                    }
+                                )
+                            }
                         }
                     },
                     onForgotPassword = { email ->
@@ -742,6 +771,9 @@ fun LeaveTrackerMainApp(
                             authInfoMessage = null
                         } else if (!Patterns.EMAIL_ADDRESS.matcher(trimmed).matches()) {
                             authErrorMessage = AppStrings.get("user_login_invalid_email", currentLang)
+                            authInfoMessage = null
+                        } else if (!viewModel.isAuthorizedAdminEmail(trimmed)) {
+                            authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
                             authInfoMessage = null
                         } else {
                             isEmailAuthLoading = true
@@ -766,71 +798,7 @@ fun LeaveTrackerMainApp(
                             )
                         }
                     },
-                    onNavigateToRegister = {
-                        clearAuthFeedback()
-                        authStep = AuthPortalStep.ADMIN_REGISTER
-                    },
-                    onContinueWithGoogle = { rememberLogin -> launchAdminGoogleSignIn(rememberLogin) },
-                    onGuestMode = { rememberLogin ->
-                        clearAuthFeedback()
-                        viewModel.enterGuestAdministrator(saveLogin = rememberLogin)
-                    }
-                )
-            }
-            AuthPortalStep.ADMIN_REGISTER -> {
-                AdminRegisterScreen(
-                    currentLang = currentLang,
-                    isDarkMode = isDarkMode,
-                    animationsEnabled = isDynamicAnimationsEnabled,
-                    isRegistering = isEmailAuthLoading,
-                    isGoogleSigningIn = isGoogleAuthLoading,
-                    initialRememberLogin = viewModel.isAdminCredentialsSaved || isAdminLoginSavedState,
-                    errorMessage = authErrorMessage,
-                    onBack = {
-                        clearAuthFeedback()
-                        authStep = AuthPortalStep.ADMIN_WELCOME
-                    },
-                    onToggleTheme = { viewModel.toggleTheme() },
-                    onLanguageChange = { viewModel.setLanguage(it) },
-                    onRegister = { email, password, confirmPassword, rememberLogin ->
-                        val baseValidation = validateLoginInputs(email, password)
-                        when {
-                            baseValidation != null -> authErrorMessage = baseValidation
-                            password.length < 6 -> authErrorMessage = AppStrings.get("admin_weak_password", currentLang)
-                            password != confirmPassword -> authErrorMessage = AppStrings.get("admin_password_mismatch", currentLang)
-                            else -> {
-                                isEmailAuthLoading = true
-                                authErrorMessage = null
-                                UserAuthHelper.registerWithEmail(
-                                    email = email,
-                                    password = password,
-                                    scope = authScope,
-                                    onSuccess = { signedEmail ->
-                                        isEmailAuthLoading = false
-                                        firebaseUserEmail = signedEmail
-                                        viewModel.enterAuthenticatedAdministrator(
-                                            email = signedEmail,
-                                            passwordForSave = if (rememberLogin) password else null,
-                                            saveLogin = rememberLogin
-                                        )
-                                    },
-                                    onError = { code, msg ->
-                                        isEmailAuthLoading = false
-                                        authErrorMessage = mapFirebaseAuthError(code, msg)
-                                    }
-                                )
-                            }
-                        }
-                    },
-                    onNavigateToLogin = {
-                        clearAuthFeedback()
-                        authStep = AuthPortalStep.ADMIN_LOGIN
-                    },
-                    onContinueWithGoogle = { rememberLogin -> launchAdminGoogleSignIn(rememberLogin) },
-                    onGuestMode = { rememberLogin ->
-                        clearAuthFeedback()
-                        viewModel.enterGuestAdministrator(saveLogin = rememberLogin)
-                    }
+                    onContinueWithGoogle = { rememberLogin -> launchAdminGoogleSignIn(rememberLogin) }
                 )
             }
         }
@@ -980,6 +948,16 @@ fun LeaveTrackerMainApp(
     LaunchedEffect(selectedDetailPersonnelId, allPersonnelList) {
         if (selectedDetailPersonnelId != null && allPersonnelList.none { it.id == selectedDetailPersonnelId }) {
             selectedDetailPersonnelId = null
+        }
+    }
+    LaunchedEffect(isReadOnlyUser, allPersonnelList, selectedUserPersonnelIdState) {
+        if (isReadOnlyUser) {
+            if (selectedNavPage == AppNavPage.DATABASE) {
+                selectedNavPage = AppNavPage.DASHBOARD
+            }
+            if (allPersonnelList.isNotEmpty() && !viewModel.ensureValidSelectedUserPersonnel(allPersonnelList)) {
+                showUserPersonaPickerDialog = true
+            }
         }
     }
     val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsState()
@@ -1367,10 +1345,15 @@ fun LeaveTrackerMainApp(
                             if (selectedDetailPerson == null) {
                                 AppBottomNavigationPanel(
                                     selectedPage = selectedNavPage,
-                                    onSelectPage = { selectedNavPage = it },
+                                    onSelectPage = { page ->
+                                        if (!isReadOnlyUser || page != AppNavPage.DATABASE) {
+                                            selectedNavPage = page
+                                        }
+                                    },
                                     isDarkMode = isDarkMode,
                                     animationsEnabled = isDynamicAnimationsEnabled,
                                     currentLang = currentLang,
+                                    isReadOnly = isReadOnlyUser,
                                     backdropLayer = backdropLayer,
                                     backdropOffsetInRoot = backdropOffsetInRoot
                                 )
@@ -1484,20 +1467,28 @@ fun LeaveTrackerMainApp(
                                             )
                                         }
                                         AppNavPage.DATABASE -> {
-                                            RoomDatabaseScreen(
-                                                viewModel = viewModel,
-                                                onBack = { selectedNavPage = AppNavPage.DASHBOARD },
-                                                isReadOnly = isReadOnlyUser,
-                                                topBarClearance = topBarClearance,
-                                                bottomDockClearance = bottomDockClearance
-                                            )
+                                            if (isReadOnlyUser) {
+                                                LaunchedEffect(Unit) {
+                                                    selectedNavPage = AppNavPage.DASHBOARD
+                                                }
+                                            } else {
+                                                RoomDatabaseScreen(
+                                                    viewModel = viewModel,
+                                                    onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                    isReadOnly = false,
+                                                    topBarClearance = topBarClearance,
+                                                    bottomDockClearance = bottomDockClearance
+                                                )
+                                            }
                                         }
                                         AppNavPage.ANALYTICS -> {
                                             AnalyticsDashboardScreen(
                                                 viewModel = viewModel,
                                                 onBack = { selectedNavPage = AppNavPage.DASHBOARD },
                                                 onSelectPersonnel = { personnelId ->
-                                                    if (!isReadOnlyUser) {
+                                                    if (isReadOnlyUser) {
+                                                        selectedDetailPersonnelId = personnelId
+                                                    } else {
                                                         val p = allPersonnelList.find { it.id == personnelId }
                                                         if (p != null) {
                                                             personnelToEdit = p
@@ -1514,7 +1505,9 @@ fun LeaveTrackerMainApp(
                                                 viewModel = viewModel,
                                                 onBack = { selectedNavPage = previousNavPage },
                                                 onSelectPersonnel = { personnelId ->
-                                                    if (!isReadOnlyUser) {
+                                                    if (isReadOnlyUser) {
+                                                        selectedDetailPersonnelId = personnelId
+                                                    } else {
                                                         val p = allPersonnelList.find { it.id == personnelId }
                                                         if (p != null) {
                                                             personnelToEdit = p
@@ -1546,12 +1539,22 @@ fun LeaveTrackerMainApp(
                                                         }
                                                     },
                                                     onCheckNotifications = { openNotificationsPage() },
-                                                    onExportPdf = { viewModel.exportPdf(context) },
+                                                    onExportPdf = {
+                                                        if (!isReadOnlyUser) {
+                                                            viewModel.exportPdf(context)
+                                                        }
+                                                    },
                                                     onExportExcel = {
-                                                        excelExportLauncher.launch(ExcelXlsxExporter.defaultFileName())
+                                                        if (!isReadOnlyUser) {
+                                                            excelExportLauncher.launch(ExcelXlsxExporter.defaultFileName())
+                                                        }
                                                     },
                                                     onOpenBackup = { if (!isReadOnlyUser) showExportDialog = true },
-                                                    onOpenRoomDatabase = { selectedNavPage = AppNavPage.DATABASE },
+                                                    onOpenRoomDatabase = {
+                                                        if (!isReadOnlyUser) {
+                                                            selectedNavPage = AppNavPage.DATABASE
+                                                        }
+                                                    },
                                                     onToggleTheme = { viewModel.toggleTheme() },
                                                     onOpenDeveloper = { showDeveloperDialog = true },
                                                     onResetSampleData = { if (!isReadOnlyUser) showResetConfirmDialog = true },
@@ -1560,11 +1563,19 @@ fun LeaveTrackerMainApp(
                                                     selectedThemeEngineId = selectedThemeEngineId,
                                                     onSelectThemeEngine = { viewModel.setThemeEngine(it) },
                                                     dutyThreshold = dutyThreshold,
-                                                    onSaveThreshold = { viewModel.setDutyThreshold(it) },
+                                                    onSaveThreshold = {
+                                                        if (!isReadOnlyUser) {
+                                                            viewModel.setDutyThreshold(it)
+                                                        }
+                                                    },
                                                     isBiometricEnabled = isBiometricEnabled,
                                                     onToggleBiometric = { enabled -> viewModel.setBiometricLock(enabled) },
-                                                    isNoScreenshotEnabled = isNoScreenshotEnabled,
-                                                    onToggleNoScreenshot = { enabled -> viewModel.setNoScreenshotEnabled(enabled) },
+                                                    isNoScreenshotEnabled = effectiveNoScreenshot,
+                                                    onToggleNoScreenshot = { enabled ->
+                                                        if (!isReadOnlyUser) {
+                                                            viewModel.setNoScreenshotEnabled(enabled)
+                                                        }
+                                                    },
                                                     onLockNow = { viewModel.lockApp() },
                                                     isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                     onToggleDynamicAnimations = { viewModel.setDynamicAnimationsEnabled(it) },
@@ -1874,7 +1885,9 @@ fun LeaveTrackerMainApp(
                                                     selectedNavPage = AppNavPage.NOTIFICATIONS
                                                 },
                                                 onOpenDatabase = {
-                                                    selectedNavPage = AppNavPage.DATABASE
+                                                    if (!isReadOnlyUser) {
+                                                        selectedNavPage = AppNavPage.DATABASE
+                                                    }
                                                 }
                                             )
                                         }
@@ -2710,7 +2723,8 @@ fun LeaveTrackerMainApp(
             isDarkMode = isDarkMode,
             currentLang = currentLang,
             animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
+            isReadOnly = isReadOnlyUser,
             onExtendRecord = if (isReadOnlyUser) {
                 null
             } else {
@@ -2824,7 +2838,7 @@ fun LeaveTrackerMainApp(
             onDismiss = { showFilterSortDialog = false },
             isDarkMode = isDarkMode,
             animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
             currentLang = currentLang
         )
     }
@@ -2836,7 +2850,7 @@ fun LeaveTrackerMainApp(
             onDismiss = { showDeveloperDialog = false },
             isDarkMode = isDarkMode,
             animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled
+            isNoScreenshotEnabled = effectiveNoScreenshot
         )
     }
 
@@ -2937,7 +2951,7 @@ fun LeaveTrackerMainApp(
             currentLang = currentLang,
             isDarkMode = isDarkMode,
             animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
             personnelList = dialogCandidates,
             isLoading = isCloudSelectionLoading,
             errorMessage = cloudSelectionError,

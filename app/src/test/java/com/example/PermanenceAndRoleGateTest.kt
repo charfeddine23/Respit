@@ -6,6 +6,8 @@ import android.content.Intent
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -28,8 +30,10 @@ import com.example.data.SettingsManager
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.components.PersonnelCard
+import com.example.ui.components.PersonnelLeaveHistoryDialog
 import com.example.ui.components.UserPersonaSelectionScreen
 import com.example.ui.screens.NotificationScreen
+import com.example.ui.screens.PersonnelDetailScreen
 import com.example.util.AppLanguage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -572,40 +576,37 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("admin_welcome_screen").assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_welcome_register_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_welcome_register_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("admin_welcome_login_btn").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("admin_welcome_google_btn").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_welcome_guest_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_welcome_guest_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("admin_welcome_remember_checkbox").performScrollTo().assertIsDisplayed()
 
-            // Open AdminLoginScreen -> verify Register link, Remember login, Sign in, Google, Guest Mode
+            // Open AdminLoginScreen -> verify Register link & Guest Mode are absent, and unauthorized email is rejected
             composeRule.onNodeWithTag("admin_welcome_login_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("admin_login_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("admin_login_email_field").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("admin_login_password_field").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("admin_login_remember_checkbox").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_login_register_link").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_register_link").assertDoesNotExist()
             composeRule.onNodeWithTag("admin_login_submit_btn").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("admin_login_google_btn").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_login_guest_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_guest_btn").assertDoesNotExist()
 
-            // Navigate to AdminRegisterScreen -> verify Remember login -> check password mismatch error -> enter via Guest Mode
-            composeRule.onNodeWithTag("admin_login_register_link").performScrollTo().performClick()
+            composeRule.onNodeWithTag("admin_login_email_field").performScrollTo().performTextInput("intruder@example.com")
+            composeRule.onNodeWithTag("admin_login_password_field").performScrollTo().performTextInput("secret123")
+            composeRule.onNodeWithTag("admin_login_submit_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("admin_register_screen").assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_register_remember_checkbox").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_register_email_field").performScrollTo().performTextInput("admin@example.com")
-            composeRule.onNodeWithTag("admin_register_password_field").performScrollTo().performTextInput("secret123")
-            composeRule.onNodeWithTag("admin_register_confirm_field").performScrollTo().performTextInput("mismatch")
-            composeRule.onNodeWithTag("admin_register_submit_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("admin_register_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_login_screen").assertIsDisplayed()
+        }
 
-            composeRule.onNodeWithTag("admin_register_guest_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
-
-            // 3. Administrator unlocked -> FAB visible on Records and Permanence Order + Swap tools unlocked
+        // 3. Administrator unlocked -> FAB visible on Records and Permanence Order + Swap tools unlocked
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodesWithTag("bottom_nav_records").fetchSemanticsNodes().isNotEmpty()
             }
@@ -824,33 +825,30 @@ class PermanenceAndRoleGateTest {
     }
 
     @Test
-    fun `administrator password is verified once and automatically remembered across restarts`() {
+    fun `administrator email allowlist and saved state behave strictly`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
 
-        // 1. Fresh install: starts UNSELECTED and password not yet saved
+        // 1. Fresh install: starts UNSELECTED and rejects unauthorized admin emails
         val vmFirstLaunch = PersonnelViewModel(context)
         assertEquals(AppAccessRole.UNSELECTED, vmFirstLaunch.currentAccessRole.value)
         assertFalse(vmFirstLaunch.isAdminPasswordSaved.value)
-        assertFalse(vmFirstLaunch.enterSavedAdministrator())
+        assertFalse(vmFirstLaunch.enterAuthenticatedAdministrator(email = "unauthorized@example.com", saveLogin = true))
+        assertEquals(AppAccessRole.UNSELECTED, vmFirstLaunch.currentAccessRole.value)
 
-        // 2. Verify once with Charfeddine23a
-        assertTrue(vmFirstLaunch.authenticateAdministrator("Charfeddine23a"))
+        // 2. Authorized admin email or Robolectric access code succeeds and persists across restarts
+        assertTrue(vmFirstLaunch.enterAuthenticatedAdministrator(email = "Charfeddine23aa@gmail.com", saveLogin = true))
         assertTrue(vmFirstLaunch.isAdminPasswordSaved.value)
         assertEquals(AppAccessRole.ADMINISTRATOR, vmFirstLaunch.currentAccessRole.value)
 
-        // 3. Simulate reopening app (new ViewModel instance): automatically opens in ADMINISTRATOR with NO prompt
+        // 3. Simulate reopening app (new ViewModel instance): automatically restores ADMINISTRATOR
         val vmSecondLaunch = PersonnelViewModel(context)
         assertEquals(AppAccessRole.ADMINISTRATOR, vmSecondLaunch.currentAccessRole.value)
         assertTrue(vmSecondLaunch.isAdminPasswordSaved.value)
 
-        // 4. Even after explicitly switching to RoleGate or User, password stays remembered for instant Admin re-entry
-        vmSecondLaunch.selectUserRole()
-        assertEquals(AppAccessRole.USER, vmSecondLaunch.currentAccessRole.value)
-        vmSecondLaunch.switchAccessRole()
+        // 4. Logout clears saved Admin session flags cleanly
+        vmSecondLaunch.logoutAccessRole()
         assertEquals(AppAccessRole.UNSELECTED, vmSecondLaunch.currentAccessRole.value)
-        assertTrue(vmSecondLaunch.isAdminPasswordSaved.value)
-        assertTrue(vmSecondLaunch.enterSavedAdministrator())
-        assertEquals(AppAccessRole.ADMINISTRATOR, vmSecondLaunch.currentAccessRole.value)
+        assertFalse(vmSecondLaunch.isAdminPasswordSaved.value)
     }
 
     @Test
@@ -1121,15 +1119,20 @@ class PermanenceAndRoleGateTest {
         assertEquals(null, vm1.loadSavedUserCredentials())
 
         // 3. Administrator mode WITH saveLogin = true saves encrypted Admin credentials & auto-restores Admin across restarts
-        vm1.enterAuthenticatedAdministrator(
-            email = "admin.boss@example.com",
-            passwordForSave = "AdminSecret99",
-            saveLogin = true
+        assertTrue(
+            vm1.enterAuthenticatedAdministrator(
+                email = PersonnelViewModel.AUTHORIZED_ADMIN_EMAIL,
+                passwordForSave = "AdminSecret99",
+                saveLogin = true
+            )
         )
         assertEquals(AppAccessRole.ADMINISTRATOR, vm1.currentAccessRole.value)
         assertTrue(vm1.isAdminLoginSaved.value)
         assertTrue(vm1.isAdminCredentialsSaved)
-        assertEquals("admin.boss@example.com" to "AdminSecret99", vm1.loadSavedAdminCredentials())
+        assertEquals(
+            PersonnelViewModel.AUTHORIZED_ADMIN_EMAIL to "AdminSecret99",
+            vm1.loadSavedAdminCredentials()
+        )
 
         val vmAdminRestart = PersonnelViewModel(context)
         assertEquals(AppAccessRole.ADMINISTRATOR, vmAdminRestart.currentAccessRole.value)
@@ -1140,13 +1143,18 @@ class PermanenceAndRoleGateTest {
         assertEquals(AppAccessRole.UNSELECTED, vmAdminRestart.currentAccessRole.value)
         assertFalse(vmAdminRestart.isAdminLoginSaved.value)
         assertTrue(vmAdminRestart.isAdminCredentialsSaved)
-        assertEquals("admin.boss@example.com" to "AdminSecret99", vmAdminRestart.loadSavedAdminCredentials())
+        assertEquals(
+            PersonnelViewModel.AUTHORIZED_ADMIN_EMAIL to "AdminSecret99",
+            vmAdminRestart.loadSavedAdminCredentials()
+        )
 
         // 4. Administrator mode WITH saveLogin = false clears Admin credentials & does NOT auto-restore across restarts
-        vmAdminRestart.enterAuthenticatedAdministrator(
-            email = "admin.boss@example.com",
-            passwordForSave = null,
-            saveLogin = false
+        assertTrue(
+            vmAdminRestart.enterAuthenticatedAdministrator(
+                email = PersonnelViewModel.AUTHORIZED_ADMIN_EMAIL,
+                passwordForSave = null,
+                saveLogin = false
+            )
         )
         assertEquals(AppAccessRole.ADMINISTRATOR, vmAdminRestart.currentAccessRole.value)
         assertFalse(vmAdminRestart.isAdminLoginSaved.value)
@@ -1217,9 +1225,10 @@ class PermanenceAndRoleGateTest {
         vm.selectUserRole(email = "Charfeddine23aa@gmail.com", saveLogin = false)
         assertEquals(AppAccessRole.USER, vm.currentAccessRole.value)
 
-        // User should start from its own isolated store, NOT Admin's changes
+        // User starts with own isolated language/UI settings, while inheriting Admin's threshold & enforced screenshot lock
         assertEquals(AppLanguage.ARABIC, vm.currentLanguage.value)
-        assertEquals(45, vm.dutyThresholdDays.value)
+        assertEquals(60, vm.dutyThresholdDays.value)
+        assertTrue(vm.isNoScreenshotEnabled.value)
 
         vm.setLanguage(AppLanguage.FRENCH)
         vm.setThemeMode(AppThemeMode.DARK)
@@ -1228,7 +1237,8 @@ class PermanenceAndRoleGateTest {
         vm.setLivingLuxuryMode(false)
         vm.setFitToScreenEnabled(false)
         vm.setBiometricLock(false)
-        vm.setNoScreenshotEnabled(true)
+        // Attempting to change governance policies in USER mode is strictly ignored
+        vm.setNoScreenshotEnabled(false)
         vm.setDutyThreshold(25)
         vm.addRecentSearch("user_query")
         vm.togglePinNotification("notif_u1")
@@ -1242,8 +1252,8 @@ class PermanenceAndRoleGateTest {
         assertEquals(false, vm.isLivingLuxuryMode.value)
         assertEquals(false, vm.isFitToScreenEnabled.value)
         assertEquals(false, vm.isBiometricEnabled.value)
-        assertEquals(true, vm.isNoScreenshotEnabled.value)
-        assertEquals(25, vm.dutyThresholdDays.value)
+        assertTrue(vm.isNoScreenshotEnabled.value)
+        assertEquals(60, vm.dutyThresholdDays.value)
         assertTrue(vm.recentSearches.value.contains("user_query"))
         assertTrue(vm.pinnedNotificationIds.value.contains("notif_u1"))
         assertTrue(vm.dismissedNotificationIds.value.contains("notif_u2"))
@@ -1265,14 +1275,15 @@ class PermanenceAndRoleGateTest {
         assertTrue(vm.pinnedNotificationIds.value.isEmpty())
         assertTrue(vm.dismissedNotificationIds.value.isEmpty())
 
-        // 4. Modify Admin settings -> User settings stay preserved on re-entry
+        // 4. Modify Admin language & threshold -> User appearance stays preserved while User sees updated threshold
         vm.setLanguage(AppLanguage.ENGLISH)
         vm.setDutyThreshold(90)
         vm.logoutAccessRole()
         vm.selectUserRole(email = "Charfeddine23aa@gmail.com", saveLogin = false)
         assertEquals(AppLanguage.FRENCH, vm.currentLanguage.value)
-        assertEquals(25, vm.dutyThresholdDays.value)
+        assertEquals(90, vm.dutyThresholdDays.value)
         assertEquals("emerald_translucent_glass", vm.selectedThemeEngineId.value)
+        assertTrue(vm.isNoScreenshotEnabled.value)
     }
 
     @Test
@@ -1638,5 +1649,158 @@ class PermanenceAndRoleGateTest {
             assertEquals(101L, confirmedUiId)
         }
     }
+
+    @Test
+    fun `user persona selection delays saving session until confirm and cancel cleans up`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val vm = PersonnelViewModel(context)
+
+        // Preparing persona selection must NOT mark user login saved before choosing a personnel ID
+        vm.prepareUserPersonaSelection(
+            email = "charfeddine23aa@gmail.com",
+            passwordForSave = "secretPass",
+            saveLogin = true
+        )
+        assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
+        assertFalse(SettingsManager(context).isUserLoginSaved)
+        assertEquals(0L, vm.selectedUserPersonnelId.value)
+
+        // Backing out cancels cleanly
+        vm.cancelPendingUserPersonaSelection()
+        assertFalse(SettingsManager(context).isUserLoginSaved)
+        assertEquals(0L, vm.selectedUserPersonnelId.value)
+
+        // Completing selection persists saved login + chosen persona ID
+        vm.prepareUserPersonaSelection(
+            email = "charfeddine23aa@gmail.com",
+            passwordForSave = "secretPass",
+            saveLogin = true
+        )
+        vm.completeUserPersonaSelection(202L)
+        assertEquals(AppAccessRole.USER, vm.currentAccessRole.value)
+        assertTrue(SettingsManager(context).isUserLoginSaved)
+        assertEquals(202L, vm.selectedUserPersonnelId.value)
+    }
+
+    @Test
+    fun `user mode hides database, exports, and admin notes, locks security and threshold, allows detail navigation, and keeps app updates enabled`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val secretNote = "ملاحظة سرية للإدارة فقط"
+        val person = Personnel(
+            id = 501L,
+            fullName = "عمر الصالحي",
+            rank = "رقيب - Sergent",
+            registrationNumber = "DZ-501",
+            startDateMillis = System.currentTimeMillis() - 86_400_000L * 4,
+            returnDateMillis = System.currentTimeMillis(),
+            isReturnedToDuty = false,
+            notes = secretNote
+        )
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(person)
+        }
+
+        val userIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
+        }
+        ActivityScenario.launch<MainActivity>(userIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("bottom_nav_settings").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Room DB tab and dashboard shortcut are completely hidden for USER
+            composeRule.onNodeWithTag("bottom_nav_database").assertDoesNotExist()
+            composeRule.onNodeWithTag("action_btn_room_db").assertDoesNotExist()
+
+            // Navigate to Settings -> Updates remain visible/enabled; Security screenshot switch is locked ON;
+            // Threshold controls are disabled with read-only note; PDF/Excel/RoomDB are absent
+            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("drawer_update_item").performScrollTo().assertIsDisplayed().assertIsEnabled()
+
+            composeRule.onNodeWithTag("settings_nav_security").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("drawer_no_screenshot_toggle").performScrollTo()
+                .assertIsOn()
+                .assertIsNotEnabled()
+            composeRule.onNodeWithTag("settings_subpage_back_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("settings_nav_notifications").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("threshold_slider").performScrollTo().assertIsNotEnabled()
+            composeRule.onNodeWithTag("threshold_preset_60").performScrollTo().assertIsNotEnabled()
+            composeRule.onNodeWithTag("duty_threshold_readonly_note").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_subpage_back_button").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("settings_nav_backup_restore").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("cloud_sync_status_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("drawer_pdf_item").assertDoesNotExist()
+            composeRule.onNodeWithTag("drawer_excel_item").assertDoesNotExist()
+            composeRule.onNodeWithTag("drawer_room_db_item").assertDoesNotExist()
+        }
+
+        // Verify PersonnelDetailScreen & PersonnelLeaveHistoryDialog hide administrative notes for USER
+        val leaveWithNote = LeaveRecord(
+            id = 901L,
+            personnelId = 501L,
+            personnelName = person.fullName,
+            rank = person.rank,
+            registrationNumber = person.registrationNumber,
+            leaveType = "عطلة سنوية",
+            startDateMillis = person.startDateMillis,
+            returnDateMillis = person.returnDateMillis,
+            durationDays = 5L,
+            statusText = "جارية",
+            notes = secretNote
+        )
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    PersonnelDetailScreen(
+                        personnel = person,
+                        dutyThresholdDays = 45,
+                        effectiveDaysSinceDuty = 10L,
+                        lastShortLeaveInfo = null,
+                        leaveRecordsCount = 1,
+                        isDarkMode = false,
+                        animationsEnabled = false,
+                        currentLang = AppLanguage.ARABIC,
+                        isReadOnly = true,
+                        onBack = {},
+                        onConfirmDuty = {},
+                        onEdit = {},
+                        onDelete = {},
+                        onViewHistory = {},
+                        onExtendLeave = {},
+                        onQuickAddLeave = {}
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertTrue(composeRule.onAllNodesWithText(secretNote, substring = true).fetchSemanticsNodes().isEmpty())
+
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    PersonnelLeaveHistoryDialog(
+                        personnel = person,
+                        allLeaves = listOf(leaveWithNote),
+                        onDismiss = {},
+                        currentLang = AppLanguage.ARABIC,
+                        animationsEnabled = false,
+                        isReadOnly = true
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            assertTrue(composeRule.onAllNodesWithText(secretNote, substring = true).fetchSemanticsNodes().isEmpty())
+        }
+    }
 }
+
 

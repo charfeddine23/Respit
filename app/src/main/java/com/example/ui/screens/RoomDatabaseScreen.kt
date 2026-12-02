@@ -718,54 +718,56 @@ private fun RoomDatabaseHeaderCard(
                         }
                     }
 
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onExportExcel()
-                        },
-                        interactionSource = exportInteraction,
-                        shape = buttonShape,
-                        color = Color.Transparent,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .graphicsLayer {
-                                scaleX = exportScale
-                                scaleY = exportScale
-                            }
-                            .liquidGlassPanel(
-                                shape = buttonShape,
-                                cornerRadius = buttonRadius,
-                                isDark = effectiveDark,
-                                accent = themePrimary,
-                                secondaryAccent = Color(0xFF0D9488),
-                                isSelected = true,
-                                softTintWhenSelected = false
-                            )
-                            .testTag("room_export_xlsx_btn")
-                    ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides contentLayoutDir) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.TableChart,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(17.dp)
+                    if (!isReadOnly) {
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onExportExcel()
+                            },
+                            interactionSource = exportInteraction,
+                            shape = buttonShape,
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .graphicsLayer {
+                                    scaleX = exportScale
+                                    scaleY = exportScale
+                                }
+                                .liquidGlassPanel(
+                                    shape = buttonShape,
+                                    cornerRadius = buttonRadius,
+                                    isDark = effectiveDark,
+                                    accent = themePrimary,
+                                    secondaryAccent = Color(0xFF0D9488),
+                                    isSelected = true,
+                                    softTintWhenSelected = false
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = AppStrings.get("room_export_xlsx_btn", currentLang),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                .testTag("room_export_xlsx_btn")
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides contentLayoutDir) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.TableChart,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = AppStrings.get("room_export_xlsx_btn", currentLang),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
