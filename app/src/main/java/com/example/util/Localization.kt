@@ -733,7 +733,16 @@ object AppStrings {
         "cloud_sync_counts_fmt" to "%1\$d فرد • %2\$d إجازة • %3\$d مداومة",
         "admin_unauthorized_email_error" to "هذا البريد غير مخوّل للدخول بصلاحية المسؤول",
         "duty_threshold_readonly_note" to "حد استحقاق الإجازة يحدده المسؤول مركزيًا ولا يمكن تعديله في وضع المستخدم",
-        "no_screenshot_enforced_user_sub" to "مفعّل إجباريًا لحماية البيانات في وضع المستخدم"
+        "no_screenshot_enforced_user_sub" to "مفعّل إجباريًا لحماية البيانات في وضع المستخدم",
+        "update_signature_mismatch" to "فشل التحقق من التوقيع الرقمي لملف التحديث — تم إلغاء التثبيت حمايةً للجهاز",
+        "notif_type_permanence" to "نوبة خفارة",
+        "filter_permanence" to "الخفارة",
+        "permanence_export_pdf_btn" to "تصدير PDF",
+        "permanence_pdf_col_roster" to "قائمة المناوبين",
+        "permanence_pdf_col_total" to "المجموع",
+        "permanence_pdf_col_weekend" to "نهاية الأسبوع",
+        "permanence_pdf_col_weekday" to "أيام الأسبوع",
+        "select_person_detail_hint" to "اختر فرداً من القائمة لعرض تفاصيل الإجازة وسجل الخدمة"
     )
 
     private val stringsFr = mapOf(
@@ -1444,7 +1453,16 @@ object AppStrings {
         "cloud_sync_counts_fmt" to "%1\$d pers. • %2\$d congés • %3\$d tours",
         "admin_unauthorized_email_error" to "Cet e-mail n'est pas autorisé pour l'accès Administrateur",
         "duty_threshold_readonly_note" to "Le seuil d'éligibilité est défini par l'administrateur et reste en lecture seule",
-        "no_screenshot_enforced_user_sub" to "Activé obligatoirement en mode Utilisateur pour protéger les données"
+        "no_screenshot_enforced_user_sub" to "Activé obligatoirement en mode Utilisateur pour protéger les données",
+        "update_signature_mismatch" to "Échec de vérification de la signature APK — installation bloquée par sécurité",
+        "notif_type_permanence" to "Permanence",
+        "filter_permanence" to "Permanence",
+        "permanence_export_pdf_btn" to "Exporter PDF",
+        "permanence_pdf_col_roster" to "Personnel de permanence",
+        "permanence_pdf_col_total" to "Total",
+        "permanence_pdf_col_weekend" to "Week-end",
+        "permanence_pdf_col_weekday" to "Semaine",
+        "select_person_detail_hint" to "Sélectionnez un membre dans la liste pour afficher ses détails"
     )
 
     private val stringsEn = mapOf(
@@ -2156,7 +2174,16 @@ object AppStrings {
         "cloud_sync_counts_fmt" to "%1\$d staff • %2\$d leaves • %3\$d shifts",
         "admin_unauthorized_email_error" to "This email is not authorized for Administrator access",
         "duty_threshold_readonly_note" to "Leave eligibility threshold is managed by the administrator (read-only)",
-        "no_screenshot_enforced_user_sub" to "Enforced automatically in User mode to protect records"
+        "no_screenshot_enforced_user_sub" to "Enforced automatically in User mode to protect records",
+        "update_signature_mismatch" to "APK digital signature verification failed — install blocked for security",
+        "notif_type_permanence" to "Duty Shift",
+        "filter_permanence" to "Permanence",
+        "permanence_export_pdf_btn" to "Export PDF",
+        "permanence_pdf_col_roster" to "Duty Roster",
+        "permanence_pdf_col_total" to "Total",
+        "permanence_pdf_col_weekend" to "Weekend",
+        "permanence_pdf_col_weekday" to "Weekday",
+        "select_person_detail_hint" to "Select a personnel member from the list to view full details"
     )
 
     private val stringsTzm = mapOf(
@@ -2866,6 +2893,15 @@ object AppStrings {
         "cloud_sync_counts_fmt" to "%1\$d imd. • %2\$d imur. • %3\$d taɛess.",
         "admin_unauthorized_email_error" to "Imayl-agi ur yesɛi ara ttesriḥ i unekcum n Unedbal",
         "duty_threshold_readonly_note" to "Talast n umuras yettuseggem sɣur unedbal kan (i tmuɣli kan)",
-        "no_screenshot_enforced_user_sub" to "Yermed s tmara deg uskar n Useqdac i uḥraz n yisefka"
+        "no_screenshot_enforced_user_sub" to "Yermed s tmara deg uskar n Useqdac i uḥraz n yisefka",
+        "update_signature_mismatch" to "Yecceḍ usenqed n uzmul umḍin n APK — asbeddi yettwaḥbes i tɣellist",
+        "notif_type_permanence" to "Taɛessast",
+        "filter_permanence" to "Taɛessast",
+        "permanence_export_pdf_btn" to "Sifeḍ PDF",
+        "permanence_pdf_col_roster" to "Tabdart n tɛessast",
+        "permanence_pdf_col_total" to "Aɣrud",
+        "permanence_pdf_col_weekend" to "Tagara n dduṛt",
+        "permanence_pdf_col_weekday" to "Ussan n dduṛt",
+        "select_person_detail_hint" to "Fren amdan seg tebdart akken ad twaliḍ talqayt n umuras d umahil"
     )
 }

@@ -785,7 +785,8 @@ class ExampleRobolectricTest {
         AppDatabase.MIGRATION_6_7,
         AppDatabase.MIGRATION_7_8,
         AppDatabase.MIGRATION_8_9,
-        AppDatabase.MIGRATION_9_10
+        AppDatabase.MIGRATION_9_10,
+        AppDatabase.MIGRATION_10_11
       )
       .allowMainThreadQueries()
       .build()
@@ -1171,7 +1172,7 @@ class ExampleRobolectricTest {
     sqliteDb.close()
 
     val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, "test_mig_7_8.db")
-      .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
+      .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11)
       .allowMainThreadQueries()
       .build()
 
@@ -1254,7 +1255,7 @@ class ExampleRobolectricTest {
     sqliteDb.close()
 
     val repairedDb = Room.databaseBuilder(context, AppDatabase::class.java, "test_mig_8_9_repair.db")
-      .addMigrations(AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10)
+      .addMigrations(AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11)
       .allowMainThreadQueries()
       .build()
 
@@ -1328,7 +1329,7 @@ class ExampleRobolectricTest {
     sqliteDb.close()
 
     val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, "test_mig_9_10.db")
-      .addMigrations(AppDatabase.MIGRATION_9_10)
+      .addMigrations(AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11)
       .allowMainThreadQueries()
       .build()
 

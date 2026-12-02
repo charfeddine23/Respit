@@ -291,12 +291,52 @@ object PdfExporter {
         }
     }
 
+    internal interface PermanencePdfAdapter {
+        fun startPage(width: Int, height: Int, pageNumber: Int): Canvas
+        fun finishPage()
+        fun writeTo(file: File)
+        fun close()
+    }
+
+    private class AndroidPdfDocumentAdapter : PermanencePdfAdapter {
+        private val doc = PdfDocument()
+        private var currentPage: PdfDocument.Page? = null
+
+        override fun startPage(width: Int, height: Int, pageNumber: Int): Canvas {
+            val info = PdfDocument.PageInfo.Builder(width, height, pageNumber).create()
+            val page = doc.startPage(info)
+            currentPage = page
+            return page.canvas
+        }
+
+        override fun finishPage() {
+            currentPage?.let { doc.finishPage(it) }
+            currentPage = null
+        }
+
+        override fun writeTo(file: File) {
+            FileOutputStream(file).use { fos ->
+                doc.writeTo(fos)
+            }
+        }
+
+        override fun close() {
+            doc.close()
+        }
+    }
+
     fun buildPermanencePdfFile(
         context: Context,
         summary: PermanenceMonthSummary,
         lang: AppLanguage = AppLanguage.ARABIC
+    ): File = buildPermanencePdfFileWithAdapter(context, summary, lang, AndroidPdfDocumentAdapter())
+
+    internal fun buildPermanencePdfFileWithAdapter(
+        context: Context,
+        summary: PermanenceMonthSummary,
+        lang: AppLanguage = AppLanguage.ARABIC,
+        pdfAdapter: PermanencePdfAdapter
     ): File {
-        val pdfDocument = PdfDocument()
         try {
             val pageWidth = 595
             val pageHeight = 842
@@ -367,9 +407,7 @@ object PdfExporter {
             val chunks = summary.dayEvaluations.chunked(itemsPerPage).ifEmpty { listOf(emptyList()) }
 
             chunks.forEachIndexed { pageIdx, rows ->
-                val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIdx + 1).create()
-                val page = pdfDocument.startPage(pageInfo)
-                val canvas: Canvas = page.canvas
+                val canvas: Canvas = pdfAdapter.startPage(pageWidth, pageHeight, pageIdx + 1)
 
                 canvas.drawText("Permanence du bureau", pageWidth / 2f, 40f, titlePaint)
                 canvas.drawText(
@@ -429,17 +467,87 @@ object PdfExporter {
                     y += rowHeight
                 }
 
-                pdfDocument.finishPage(page)
+                pdfAdapter.finishPage()
+            }
+
+            if (summary.rosterStats.isNotEmpty()) {
+                val canvas = pdfAdapter.startPage(pageWidth, pageHeight, chunks.size + 1)
+
+                canvas.drawText(
+                    ellipsizeText(AppStrings.get("permanence_pdf_col_roster", lang), titlePaint, 520f),
+                    pageWidth / 2f,
+                    40f,
+                    titlePaint
+                )
+                canvas.drawText(
+                    ellipsizeText("$monthLabel  •  ${summary.rosterStats.size}", subPaint, 520f),
+                    pageWidth / 2f,
+                    58f,
+                    subPaint
+                )
+
+                val margin = 24f
+                val tableTop = 76f
+                val rowHeight = 22f
+                canvas.drawRect(margin, tableTop, pageWidth - margin, tableTop + 24f, headerBg)
+                canvas.drawRect(margin, tableTop, pageWidth - margin, tableTop + 24f, borderPaint)
+
+                val colName = AppStrings.get("pdf_col_name", lang)
+                val colRank = AppStrings.get("pdf_col_rank", lang)
+                val colTotal = AppStrings.get("permanence_pdf_col_total", lang)
+                val colWknd = AppStrings.get("permanence_pdf_col_weekend", lang)
+                val colWkdy = AppStrings.get("permanence_pdf_col_weekday", lang)
+
+                if (isRtl) {
+                    canvas.drawText(ellipsizeText(colName, headerPaint, 165f), 564f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colRank, headerPaint, 110f), 388f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colTotal, headerPaint, 64f), 264f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colWknd, headerPaint, 82f), 190f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colWkdy, headerPaint, 82f), 98f, tableTop + 16f, headerPaint)
+                } else {
+                    canvas.drawText(ellipsizeText(colName, headerPaint, 165f), 30f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colRank, headerPaint, 110f), 205f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colTotal, headerPaint, 64f), 325f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colWknd, headerPaint, 82f), 398f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colWkdy, headerPaint, 82f), 490f, tableTop + 16f, headerPaint)
+                }
+
+                var y = tableTop + 24f
+                summary.rosterStats.take(30).forEachIndexed { idx, stat ->
+                    if (idx % 2 == 1) {
+                        canvas.drawRect(margin, y, pageWidth - margin, y + rowHeight, headerBg)
+                    }
+                    canvas.drawRect(margin, y, pageWidth - margin, y + rowHeight, borderPaint)
+                    val textY = y + 14.5f
+                    val nameStr = stat.personnel.getLocalizedName(lang)
+                    val rankStr = formatRank(stat.personnel.rank, lang)
+                    val totalStr = stat.totalDaysCount.toString()
+                    val wkndStr = stat.weekendDaysCount.toString()
+                    val wkdyStr = stat.weekdayCount.toString()
+                    if (isRtl) {
+                        canvas.drawText(ellipsizeText(nameStr, rowPaint, 165f), 564f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(rankStr, rowPaint, 110f), 388f, textY, rowPaint)
+                        canvas.drawText(totalStr, 264f, textY, rowPaint)
+                        canvas.drawText(wkndStr, 190f, textY, rowPaint)
+                        canvas.drawText(wkdyStr, 98f, textY, rowPaint)
+                    } else {
+                        canvas.drawText(ellipsizeText(nameStr, rowPaint, 165f), 30f, textY, rowPaint)
+                        canvas.drawText(ellipsizeText(rankStr, rowPaint, 110f), 205f, textY, rowPaint)
+                        canvas.drawText(totalStr, 325f, textY, rowPaint)
+                        canvas.drawText(wkndStr, 398f, textY, rowPaint)
+                        canvas.drawText(wkdyStr, 490f, textY, rowPaint)
+                    }
+                    y += rowHeight
+                }
+                pdfAdapter.finishPage()
             }
 
             val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
             val pdfFile = File(reportsDir, "permanence_du_bureau_${summary.yearMonth}.pdf")
-            FileOutputStream(pdfFile).use { fos ->
-                pdfDocument.writeTo(fos)
-            }
+            pdfAdapter.writeTo(pdfFile)
             return pdfFile
         } finally {
-            pdfDocument.close()
+            pdfAdapter.close()
         }
     }
 }

@@ -38,7 +38,7 @@ data class ParsedFullBackup(
 object FullBackupCodec {
 
     private const val BACKUP_FORMAT_VERSION = 2
-    private const val DB_SCHEMA_VERSION = 10
+    private const val DB_SCHEMA_VERSION = 11
 
     fun exportFullBackupJson(
         personnelList: List<Personnel>,

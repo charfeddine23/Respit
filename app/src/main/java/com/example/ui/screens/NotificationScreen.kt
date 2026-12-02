@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.PushPin
@@ -156,16 +157,20 @@ fun NotificationScreen(
         notifications.count { it.type == "APPROACHING_RETURN" || it.type == "APPROACHING_START" }
     }
     val eligibleCount = remember(notifications) { notifications.count { it.type == "ELIGIBLE" } }
+    val permanenceCount = remember(notifications) {
+        notifications.count { it.type == "PERMANENCE_TODAY" || it.type == "PERMANENCE_TOMORROW" }
+    }
     val pinnedCount = remember(notifications) { notifications.count { it.isPinned } }
 
     val filteredList = remember(notifications, selectedFilter) {
         when (selectedFilter) {
             "PINNED" -> notifications.filter { it.isPinned }
-            "URGENT" -> notifications.filter { it.type == "OVERDUE" || it.type == "RETURNING_TODAY" }
+            "URGENT" -> notifications.filter { it.type == "OVERDUE" || it.type == "RETURNING_TODAY" || it.type == "PERMANENCE_TODAY" }
             "RETURNING_TODAY" -> notifications.filter { it.type == "RETURNING_TODAY" }
             "OVERDUE" -> notifications.filter { it.type == "OVERDUE" }
             "APPROACHING" -> notifications.filter { it.type == "APPROACHING_RETURN" || it.type == "APPROACHING_START" }
             "ELIGIBLE" -> notifications.filter { it.type == "ELIGIBLE" }
+            "PERMANENCE" -> notifications.filter { it.type == "PERMANENCE_TODAY" || it.type == "PERMANENCE_TOMORROW" }
             else -> notifications
         }
     }
@@ -483,6 +488,16 @@ fun NotificationScreen(
                                 },
                                 isDark = effectiveDark,
                                 accentColor = EmeraldSuccess
+                            )
+                            NotificationFilterChip(
+                                label = "${AppStrings.get("filter_permanence", currentLang)} ($permanenceCount)",
+                                isSelected = selectedFilter == "PERMANENCE",
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedFilter = "PERMANENCE"
+                                },
+                                isDark = effectiveDark,
+                                accentColor = RoyalBlueAccent
                             )
                         }
 
@@ -899,6 +914,18 @@ private fun rememberNotificationVisualSpec(
                 secondaryColor = Color(0xFF0D9488),
                 icon = Icons.Default.Star,
                 label = AppStrings.get("notif_type_eligible", currentLang)
+            )
+            "PERMANENCE_TODAY" -> NotificationVisualSpec(
+                primaryColor = RoyalBlueAccent,
+                secondaryColor = CyanGlow,
+                icon = Icons.Default.Shield,
+                label = AppStrings.get("notif_type_permanence", currentLang)
+            )
+            "PERMANENCE_TOMORROW" -> NotificationVisualSpec(
+                primaryColor = Color(0xFF7C3AED),
+                secondaryColor = RoyalBlueAccent,
+                icon = Icons.Default.Shield,
+                label = AppStrings.get("notif_type_permanence", currentLang)
             )
             else -> NotificationVisualSpec(
                 primaryColor = fallbackPrimary,

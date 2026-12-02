@@ -1,0 +1,498 @@
+package com.example
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.example.auth.SavedCredentialVault
+import com.example.data.AppDatabase
+import com.example.data.PermanenceAssignment
+import com.example.data.PermanenceScheduler
+import com.example.data.Personnel
+import com.example.data.SettingsManager
+import com.example.ui.AppAccessRole
+import com.example.ui.NotificationCenterBuilder
+import com.example.ui.PersonnelViewModel
+import com.example.util.AppLanguage
+import com.example.util.AppUpdateManager
+import com.example.util.InstallLaunchResult
+import com.example.util.LeaveNotificationHelper
+import com.example.util.PdfExporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.Calendar
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ProImprovementsRobolectricTest {
+
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
+
+    private lateinit var context: Context
+
+    @Before
+    fun setupCleanState() {
+        context = ApplicationProvider.getApplicationContext()
+        runBlocking(Dispatchers.IO) {
+            AppDatabase.getDatabase(context).clearAllTables()
+        }
+        context.getSharedPreferences("app_settings_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("user_app_settings_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("app_saved_credentials_vault", Context.MODE_PRIVATE).edit().clear().commit()
+        SettingsManager(context).apply {
+            isAdminPasswordVerified = false
+            isAdminLoginSaved = false
+            isUserLoginSaved = false
+            savedAccessRole = ""
+            language = "ar"
+            clearUserLoginCredentials()
+            clearAdminLoginCredentials()
+        }
+    }
+
+    private fun startOfDayOffset(daysOffset: Int): Long {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, daysOffset)
+        }
+        return cal.timeInMillis
+    }
+
+    @Test
+    fun roomMigration_10_to_11_createsAllIndicesCleanlyAndPreservesRows() {
+        val dbName = "migration_10_11_test_db"
+        context.deleteDatabase(dbName)
+        val callback = object : SupportSQLiteOpenHelper.Callback(10) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS personnel (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        fullName TEXT NOT NULL,
+                        fullNameLatin TEXT NOT NULL DEFAULT '',
+                        rank TEXT NOT NULL,
+                        registrationNumber TEXT NOT NULL,
+                        startDateMillis INTEGER NOT NULL,
+                        returnDateMillis INTEGER NOT NULL,
+                        isReturnedToDuty INTEGER NOT NULL,
+                        leaveType TEXT NOT NULL,
+                        wilaya TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        addedAtMillis INTEGER NOT NULL DEFAULT 0,
+                        isPinned INTEGER NOT NULL DEFAULT 0,
+                        pinnedAtMillis INTEGER NOT NULL DEFAULT 0,
+                        isDeleted INTEGER NOT NULL DEFAULT 0,
+                        deletedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS leave_records (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        personnelId INTEGER NOT NULL,
+                        personnelName TEXT NOT NULL,
+                        personnelNameLatin TEXT NOT NULL DEFAULT '',
+                        personnelRank TEXT NOT NULL,
+                        registrationNumber TEXT NOT NULL,
+                        leaveType TEXT NOT NULL,
+                        startDateMillis INTEGER NOT NULL,
+                        returnDateMillis INTEGER NOT NULL,
+                        wilaya TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        recordedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS permanence_assignments (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        yearMonth TEXT NOT NULL,
+                        dayOfMonth INTEGER NOT NULL,
+                        dateMillis INTEGER NOT NULL,
+                        dayOfWeek INTEGER NOT NULL,
+                        isWeekendDay INTEGER NOT NULL,
+                        weekendGroupId TEXT NOT NULL DEFAULT '',
+                        personnelId INTEGER NOT NULL,
+                        isLocked INTEGER NOT NULL DEFAULT 0,
+                        updatedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "INSERT INTO personnel (id, fullName, rank, registrationNumber, startDateMillis, returnDateMillis, isReturnedToDuty, leaveType, wilaya, notes) " +
+                        "VALUES (77, 'أمين تجريبي', 'عريف', 'DZ-77', 1000, 2000, 1, 'إجازة سنوية', '16 - الجزائر', '')"
+                )
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        }
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build()
+        )
+        val db = helper.writableDatabase
+        AppDatabase.MIGRATION_10_11.migrate(db)
+
+        val expectedIndices = listOf(
+            "index_personnel_isDeleted",
+            "index_personnel_returnDateMillis",
+            "index_personnel_isPinned_pinnedAtMillis",
+            "index_leave_records_personnelId",
+            "index_leave_records_startDateMillis_returnDateMillis"
+        )
+        val foundIndices = mutableSetOf<String>()
+        db.query("SELECT name FROM sqlite_master WHERE type='index'").use { c ->
+            while (c.moveToNext()) {
+                foundIndices.add(c.getString(0))
+            }
+        }
+        assertTrue(expectedIndices.all { it in foundIndices })
+
+        db.query("SELECT fullName FROM personnel WHERE id = 77").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("أمين تجريبي", c.getString(0))
+        }
+        helper.close()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun notificationCenterBuilder_emitsPermanenceAlertsAndScopesForUserPersona() {
+        val today = startOfDayOffset(0)
+        val tomorrow = startOfDayOffset(1)
+        val p1 = Personnel(
+            id = 10L,
+            fullName = "سعيد جندي",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DZ-10",
+            startDateMillis = startOfDayOffset(-20),
+            returnDateMillis = startOfDayOffset(-10),
+            isReturnedToDuty = true
+        )
+        val p2 = Personnel(
+            id = 20L,
+            fullName = "ناصر عريف",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-20",
+            startDateMillis = startOfDayOffset(-20),
+            returnDateMillis = startOfDayOffset(-10),
+            isReturnedToDuty = true
+        )
+        val assignments = listOf(
+            PermanenceAssignment(
+                id = 1L,
+                yearMonth = "2026-12",
+                dayOfMonth = 2,
+                dateMillis = today,
+                dayOfWeek = Calendar.WEDNESDAY,
+                isWeekendDay = false,
+                personnelId = 10L
+            ),
+            PermanenceAssignment(
+                id = 2L,
+                yearMonth = "2026-12",
+                dayOfMonth = 3,
+                dateMillis = tomorrow,
+                dayOfWeek = Calendar.THURSDAY,
+                isWeekendDay = false,
+                personnelId = 20L
+            )
+        )
+
+        val adminNotifs = NotificationCenterBuilder.buildNotifications(
+            allPersonnel = listOf(p1, p2),
+            allLeaves = emptyList(),
+            permanenceAssignments = assignments,
+            pinnedIds = emptySet(),
+            dismissedIds = emptySet(),
+            role = AppAccessRole.ADMINISTRATOR,
+            selectedUserPersonnelId = -1L,
+            dutyThresholdDays = 30,
+            lang = AppLanguage.ARABIC,
+            nowMillis = today + 1000L
+        )
+        assertTrue(adminNotifs.any { it.type == "PERMANENCE_TODAY" && it.personnelId == 10L })
+        assertTrue(adminNotifs.any { it.type == "PERMANENCE_TOMORROW" && it.personnelId == 20L })
+
+        val userNotifs = NotificationCenterBuilder.buildNotifications(
+            allPersonnel = listOf(p1, p2),
+            allLeaves = emptyList(),
+            permanenceAssignments = assignments,
+            pinnedIds = emptySet(),
+            dismissedIds = emptySet(),
+            role = AppAccessRole.USER,
+            selectedUserPersonnelId = 10L,
+            dutyThresholdDays = 30,
+            lang = AppLanguage.ARABIC,
+            nowMillis = today + 1000L
+        )
+        assertTrue(userNotifs.isNotEmpty())
+        assertTrue(userNotifs.all { it.personnelId == 10L })
+        assertFalse(userNotifs.any { it.personnelId == 20L })
+    }
+
+    @Test
+    fun leaveNotificationHelper_checkDailyAlerts_postsScopedPermanenceNotification() {
+        Shadows.shadowOf(context as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val today = startOfDayOffset(0)
+        val p1 = Personnel(
+            id = 51L,
+            fullName = "طارق خفير",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DZ-51",
+            startDateMillis = startOfDayOffset(-20),
+            returnDateMillis = startOfDayOffset(-10),
+            isReturnedToDuty = true
+        )
+        val assignment = PermanenceAssignment(
+            id = 5L,
+            yearMonth = "2026-12",
+            dayOfMonth = 2,
+            dateMillis = today,
+            dayOfWeek = Calendar.WEDNESDAY,
+            isWeekendDay = false,
+            personnelId = 51L
+        )
+
+        LeaveNotificationHelper.checkDailyAlerts(
+            context = context,
+            personnelList = listOf(p1),
+            permanenceAssignments = listOf(assignment),
+            scopedPersonnelId = 51L,
+            allKnownIds = listOf(51L),
+            lang = "ar",
+            nowMillis = today + 1000L
+        )
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val posted = Shadows.shadowOf(nm).allNotifications
+        assertTrue(posted.isNotEmpty())
+    }
+
+    @Test
+    fun appUpdateManager_rejectsInvalidOrTamperedApkWithSignatureMismatch() {
+        val cacheUpdates = File(context.cacheDir, "updates").apply { mkdirs() }
+        val fakeApk = File(cacheUpdates, "tampered_update.apk")
+        fakeApk.writeText("NOT_A_VALID_SIGNED_APK_ARCHIVE")
+
+        assertFalse(AppUpdateManager.verifyApkSignatureMatchesCurrentApp(context, fakeApk))
+        val installResult = AppUpdateManager.launchSystemPackageInstaller(context, fakeApk)
+        assertEquals(InstallLaunchResult.SIGNATURE_MISMATCH, installResult)
+        assertFalse("Tampered APK should be deleted upon signature mismatch", fakeApk.exists())
+    }
+
+    @Test
+    fun savedCredentialVault_purgesCorruptedCiphertextGracefully() {
+        val vault = SavedCredentialVault(context)
+        vault.saveCredentials(SavedCredentialVault.ROLE_USER, "charfeddine23aa@gmail.com", "secret-123")
+        val loaded = vault.loadCredentials(SavedCredentialVault.ROLE_USER)
+        assertEquals("charfeddine23aa@gmail.com" to "secret-123", loaded)
+
+        val prefs = context.getSharedPreferences("app_saved_credentials_vault", Context.MODE_PRIVATE)
+        prefs.edit().putString("cred_v1_${SavedCredentialVault.ROLE_USER}", "corrupted:notbase64@@@").commit()
+
+        val afterCorruption = vault.loadCredentials(SavedCredentialVault.ROLE_USER)
+        assertNull(afterCorruption)
+        assertNull(prefs.getString("cred_v1_${SavedCredentialVault.ROLE_USER}", null))
+    }
+
+    @Test
+    fun permanencePdfExporter_createsMultiPagePdfAndViewModelBlocksUserExport() {
+        val roster = listOf(
+            Personnel(
+                id = 1L,
+                fullName = "أحمد خفارة",
+                rank = "جندي - Djoundi / Soldat",
+                registrationNumber = "DZ-01",
+                startDateMillis = startOfDayOffset(-30),
+                returnDateMillis = startOfDayOffset(-15),
+                isReturnedToDuty = true
+            ),
+            Personnel(
+                id = 2L,
+                fullName = "بلال خفارة",
+                rank = "عريف - Caporal",
+                registrationNumber = "DZ-02",
+                startDateMillis = startOfDayOffset(-30),
+                returnDateMillis = startOfDayOffset(-15),
+                isReturnedToDuty = true
+            )
+        )
+        val cal = Calendar.getInstance()
+        val yearMonth = "%04d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+        val assignments = PermanenceScheduler.generateSchedule(
+            yearMonth = yearMonth,
+            allPersonnel = roster,
+            allLeaves = emptyList()
+        )
+        val summary = PermanenceScheduler.evaluateMonth(
+            yearMonth = yearMonth,
+            monthAssignments = assignments,
+            allPersonnel = roster,
+            allLeaves = emptyList(),
+            historicalAssignments = emptyList()
+        )
+
+        val renderedPages = mutableListOf<Int>()
+        var closedCalled = false
+        val recordingAdapter = object : PdfExporter.PermanencePdfAdapter {
+            private var activeFinishedPages = 0
+            override fun startPage(width: Int, height: Int, pageNumber: Int): android.graphics.Canvas {
+                renderedPages.add(pageNumber)
+                return android.graphics.Canvas(
+                    android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+                )
+            }
+
+            override fun finishPage() {
+                activeFinishedPages++
+            }
+
+            override fun writeTo(file: File) {
+                file.writeText("%PDF-1.4\n%pages=$activeFinishedPages\n")
+            }
+
+            override fun close() {
+                closedCalled = true
+            }
+        }
+
+        val pdfFile = PdfExporter.buildPermanencePdfFileWithAdapter(
+            context = context,
+            summary = summary,
+            lang = AppLanguage.ARABIC,
+            pdfAdapter = recordingAdapter
+        )
+        assertTrue(pdfFile.exists())
+        assertTrue(pdfFile.length() > 10L)
+        assertTrue("Expected at least 2 pages (schedule + roster fairness summary)", renderedPages.size >= 2)
+        assertEquals(listOf(1, 2), renderedPages.take(2))
+        assertTrue(closedCalled)
+
+        // Verify USER role cannot invoke ViewModel.exportPermanencePdf
+        val vm = PersonnelViewModel(context.applicationContext as Application)
+        vm.setRobolectricTestRole(AppAccessRole.USER)
+        pdfFile.delete()
+        vm.exportPermanencePdf(context)
+        assertFalse("USER role must never export permanence PDF", pdfFile.exists())
+    }
+
+    @Test
+    fun notificationDeepLinkIntent_opensPersonnelDetailAndPermanenceTab() {
+        val targetPerson = Personnel(
+            id = 88L,
+            fullName = "مراد تنبيه",
+            fullNameLatin = "Mourad Alert",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-88",
+            startDateMillis = startOfDayOffset(-5),
+            returnDateMillis = startOfDayOffset(5),
+            isReturnedToDuty = false
+        )
+        runBlocking(Dispatchers.IO) {
+            AppDatabase.getDatabase(context).personnelDao().insert(targetPerson)
+        }
+
+        val detailIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+            putExtra("open_notifications", true)
+            putExtra("personnel_id", 88L)
+        }
+        ActivityScenario.launch<MainActivity>(detailIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("personnel_detail_back_btn").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("personnel_detail_screen").assertIsDisplayed()
+            assertTrue(composeRule.onAllNodesWithText("مراد تنبيه", substring = true).fetchSemanticsNodes().isNotEmpty())
+        }
+
+        val permIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+            putExtra("open_notifications", true)
+            putExtra("open_permanence", true)
+        }
+        ActivityScenario.launch<MainActivity>(permIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("permanence_screen").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_screen_title").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1000dp-h700dp")
+    fun expandedWidth_displaysNavigationRailAndDashboardListDetailSplitPane() {
+        val eligiblePerson = Personnel(
+            id = 99L,
+            fullName = "فريد توسيع",
+            fullNameLatin = "Farid Expanded",
+            rank = "رقيب - Sergent",
+            registrationNumber = "DZ-99",
+            startDateMillis = startOfDayOffset(-70),
+            returnDateMillis = startOfDayOffset(-50),
+            isReturnedToDuty = true
+        )
+        runBlocking(Dispatchers.IO) {
+            AppDatabase.getDatabase(context).personnelDao().insert(eligiblePerson)
+        }
+
+        val expandedIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(expandedIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("app_navigation_rail").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("app_navigation_rail").assertIsDisplayed()
+            assertTrue(composeRule.onAllNodesWithTag("bottom_nav_panel").fetchSemanticsNodes().isEmpty())
+            composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_detail_pane").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_detail_placeholder").assertIsDisplayed()
+
+            composeRule.onNodeWithTag("dashboard_lazy_column")
+                .performScrollToNode(hasTestTag("personnel_item_99"))
+            composeRule.onNodeWithTag("personnel_item_99").performClick()
+
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("personnel_detail_back_btn").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_detail_pane").assertIsDisplayed()
+        }
+    }
+}

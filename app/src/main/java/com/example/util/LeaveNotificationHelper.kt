@@ -21,10 +21,14 @@ import androidx.core.graphics.createBitmap
 import com.example.MainActivity
 import com.example.R
 import com.example.data.LeaveStatus
+import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
 import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.formatWilaya
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object LeaveNotificationHelper {
     const val CHANNEL_ID = "channel_leave_notifications_v1"
@@ -100,12 +104,14 @@ object LeaveNotificationHelper {
     private fun buildContentPendingIntent(
         context: Context,
         requestCode: Int,
-        personnelId: Long
+        personnelId: Long,
+        openPermanence: Boolean = false
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("open_notifications", true)
             putExtra("personnel_id", personnelId)
+            putExtra("open_permanence", openPermanence)
         }
         return PendingIntent.getActivity(
             context,
@@ -234,16 +240,64 @@ object LeaveNotificationHelper {
         } catch (_: SecurityException) {}
     }
 
+    fun checkDailyAlerts(
+        context: Context,
+        personnelList: List<Personnel>,
+        permanenceAssignments: List<PermanenceAssignment> = emptyList(),
+        scopedPersonnelId: Long? = null,
+        allKnownIds: Collection<Long> = personnelList.map { it.id },
+        lang: String = "ar",
+        nowMillis: Long = System.currentTimeMillis()
+    ): Int {
+        val scopedList = when {
+            scopedPersonnelId != null && scopedPersonnelId > 0L -> {
+                cancelNotificationsExceptPersonnel(context, scopedPersonnelId, allKnownIds)
+                personnelList.filter { it.id == scopedPersonnelId }
+            }
+            scopedPersonnelId != null -> {
+                cancelAllPersonnelNotifications(context, allKnownIds)
+                emptyList()
+            }
+            else -> personnelList
+        }
+
+        var count = checkApproachingLeaves(context, scopedList, lang, nowMillis)
+        if (!hasNotificationPermission(context)) return count
+        createNotificationChannel(context, lang)
+
+        val appLang = AppLanguage.fromCode(lang)
+        val today = Personnel.toStartOfDay(nowMillis)
+        val scopedMap = scopedList.associateBy { it.id }
+
+        permanenceAssignments.forEach { assignment ->
+            val person = scopedMap[assignment.personnelId] ?: return@forEach
+            if (person.isDeleted) return@forEach
+            val shiftDay = Personnel.toStartOfDay(assignment.dateMillis)
+            val daysUntilShift = Personnel.signedDaysBetween(today, shiftDay)
+            if (daysUntilShift in 0L..1L) {
+                sendPermanenceShiftNotification(context, person, assignment, daysUntilShift == 0L, appLang)
+                count++
+            }
+        }
+
+        return count
+    }
+
     /**
      * Check personnel list for overdue, returning today, approaching returns, and upcoming leaves.
      * Dispatches rich visual status-bar notifications + bundled InboxStyle summary when 2+ alerts fire.
      */
-    fun checkApproachingLeaves(context: Context, list: List<Personnel>, lang: String = "ar"): Int {
+    fun checkApproachingLeaves(
+        context: Context,
+        list: List<Personnel>,
+        lang: String = "ar",
+        nowMillis: Long = System.currentTimeMillis()
+    ): Int {
         if (!hasNotificationPermission(context)) return 0
         createNotificationChannel(context, lang)
 
         val appLang = AppLanguage.fromCode(lang)
-        val today = Personnel.toStartOfDay(System.currentTimeMillis())
+        val today = Personnel.toStartOfDay(nowMillis)
         val summaryLines = mutableListOf<String>()
 
         list.forEach { p ->
@@ -603,11 +657,86 @@ object LeaveNotificationHelper {
         } catch (_: SecurityException) {}
     }
 
+    private fun sendPermanenceShiftNotification(
+        context: Context,
+        personnel: Personnel,
+        assignment: PermanenceAssignment,
+        isToday: Boolean,
+        appLang: AppLanguage
+    ) {
+        val rankStr = formatRank(personnel.rank, appLang)
+        val displayName = personnel.getLocalizedName(appLang)
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(assignment.dateMillis))
+        val notifOffset = if (isToday) 50000 else 60000
+        val pendingIntent = buildContentPendingIntent(
+            context = context,
+            requestCode = personnel.id.toInt() + notifOffset,
+            personnelId = personnel.id,
+            openPermanence = true
+        )
+        val openActionLabel = AppStrings.get("notif_action_open", appLang)
+
+        val subText = when {
+            isToday && appLang == AppLanguage.TAMAZIGHT -> "Taɛessast ass-a"
+            isToday && appLang == AppLanguage.FRENCH -> "Permanence aujourd'hui"
+            isToday && appLang == AppLanguage.ENGLISH -> "Permanence Today"
+            isToday -> "خفارة اليوم"
+            appLang == AppLanguage.TAMAZIGHT -> "Taɛessast azekka"
+            appLang == AppLanguage.FRENCH -> "Permanence demain"
+            appLang == AppLanguage.ENGLISH -> "Permanence Tomorrow"
+            else -> "خفارة غداً"
+        }
+
+        val title = when (appLang) {
+            AppLanguage.TAMAZIGHT, AppLanguage.FRENCH, AppLanguage.ENGLISH -> "$rankStr • $displayName"
+            AppLanguage.ARABIC -> "$rankStr: $displayName"
+        }
+
+        val body = when {
+            isToday && appLang == AppLanguage.TAMAZIGHT -> "Taɛessast n tnarit ass-a ($dateStr)."
+            isToday && appLang == AppLanguage.FRENCH -> "Permanence de bureau assignée aujourd'hui ($dateStr)."
+            isToday && appLang == AppLanguage.ENGLISH -> "Assigned office permanence duty today ($dateStr)."
+            isToday -> "لديك نوبة خفارة المكتب اليوم ($dateStr)."
+            appLang == AppLanguage.TAMAZIGHT -> "Taɛessast n tnarit azekka ($dateStr)."
+            appLang == AppLanguage.FRENCH -> "Permanence de bureau prévue demain ($dateStr)."
+            appLang == AppLanguage.ENGLISH -> "Scheduled for office permanence tomorrow ($dateStr)."
+            else -> "تذكير مسبق: نوبة خفارة المكتب غداً ($dateStr)."
+        }
+
+        val badgeBitmap = createStatusBadgeBitmap(COLOR_BLUE, COLOR_CYAN, if (isToday) "P0" else "P1")
+        val channel = if (isToday) CHANNEL_URGENT_ID else CHANNEL_ID
+
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notif_pulse)
+            .setLargeIcon(badgeBitmap)
+            .setColor(COLOR_BLUE)
+            .setSubText(subText)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(title)
+                    .bigText(body)
+                    .setSummaryText(AppStrings.get("app_title", appLang))
+            )
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setGroup(GROUP_KEY_LEAVES)
+            .setContentIntent(pendingIntent)
+            .addAction(0, openActionLabel, pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(personnel.id.toInt() + notifOffset, notification)
+        } catch (_: SecurityException) {}
+    }
+
     fun cancelNotificationsForPersonnelId(context: Context, personnelId: Long) {
         if (personnelId <= 0L) return
         val nm = NotificationManagerCompat.from(context)
         val base = personnelId.toInt()
-        listOf(5000, 10000, 20000, 30000, 40000).forEach { offset ->
+        listOf(5000, 10000, 20000, 30000, 40000, 50000, 60000).forEach { offset ->
             runCatching { nm.cancel(base + offset) }
         }
     }

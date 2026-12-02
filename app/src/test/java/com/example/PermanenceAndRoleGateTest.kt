@@ -618,7 +618,7 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_smart_generate_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertDoesNotExist()
+            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_order_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertIsDisplayed()
 
@@ -670,6 +670,7 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_readonly_banner").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_order_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertDoesNotExist()
         }
@@ -1590,19 +1591,22 @@ class PermanenceAndRoleGateTest {
             }
 
             // In-app notifications & checkUpcomingNotifications MUST strictly return ONLY personA (101L)
-            assertEquals(1, vm.notifications.value.size)
-            assertEquals(101L, vm.notifications.value.first().personnelId)
-            assertEquals(1, vm.checkUpcomingNotifications())
+            assertTrue(vm.notifications.value.isNotEmpty())
+            assertTrue(vm.notifications.value.all { it.personnelId == 101L })
+            assertTrue(vm.notifications.value.any { it.type == "RETURNING_TODAY" && it.personnelId == 101L })
+            assertFalse(vm.notifications.value.any { it.personnelId == 102L })
+            assertEquals(vm.notifications.value.size, vm.checkUpcomingNotifications())
 
             // 3. Switch persona to personB (102L) -> notifications switch exclusively to personB
             vm.updateSelectedUserPersonnel(102L)
             repeat(40) {
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-                if (vm.notifications.value.singleOrNull()?.personnelId == 102L) return@repeat
+                if (vm.notifications.value.isNotEmpty() && vm.notifications.value.all { it.personnelId == 102L }) return@repeat
                 Thread.sleep(25)
             }
-            assertEquals(1, vm.notifications.value.size)
-            assertEquals(102L, vm.notifications.value.first().personnelId)
+            assertTrue(vm.notifications.value.isNotEmpty())
+            assertTrue(vm.notifications.value.all { it.personnelId == 102L })
+            assertFalse(vm.notifications.value.any { it.personnelId == 101L })
 
             // 4. Switch to Administrator -> receives ALL personnel notifications!
             vm.logoutAccessRole()

@@ -2,6 +2,8 @@ package com.example.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
@@ -15,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
@@ -56,6 +59,7 @@ sealed class AppUpdateState {
 enum class InstallLaunchResult {
     LAUNCHED_SYSTEM_INSTALLER,
     PERMISSION_REQUIRED,
+    SIGNATURE_MISMATCH,
     FAILED
 }
 
@@ -292,8 +296,62 @@ object AppUpdateManager {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun extractSignatureDigestsSha256(packageInfo: PackageInfo?): Set<String> {
+        if (packageInfo == null) return emptySet()
+        val rawSignatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = packageInfo.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners
+            } else {
+                signingInfo.signingCertificateHistory
+            }
+        } else {
+            packageInfo.signatures
+        } ?: return emptySet()
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        return rawSignatures.mapNotNull { sig ->
+            val bytes = sig?.toByteArray() ?: return@mapNotNull null
+            digest.digest(bytes).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
+    @Suppress("DEPRECATION")
+    fun verifyApkSignatureMatchesCurrentApp(context: Context, apkFile: File): Boolean {
+        if (!apkFile.exists() || !apkFile.isFile || apkFile.length() <= 0L) return false
+        return runCatching {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val currentInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageInfo(context.packageName, flags)
+            }
+            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(flags.toLong()))
+            } else {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            } ?: return@runCatching false
+
+            if (archiveInfo.packageName != context.packageName) return@runCatching false
+            val currentDigests = extractSignatureDigestsSha256(currentInfo)
+            val archiveDigests = extractSignatureDigestsSha256(archiveInfo)
+            currentDigests.isNotEmpty() && archiveDigests.isNotEmpty() &&
+                currentDigests.intersect(archiveDigests).isNotEmpty()
+        }.getOrDefault(false)
+    }
+
     fun launchSystemPackageInstaller(context: Context, apkFile: File): InstallLaunchResult {
         if (!apkFile.exists()) return InstallLaunchResult.FAILED
+        if (!verifyApkSignatureMatchesCurrentApp(context, apkFile)) {
+            runCatching { apkFile.delete() }
+            return InstallLaunchResult.SIGNATURE_MISMATCH
+        }
         if (!canInstallPackages(context)) {
             return InstallLaunchResult.PERMISSION_REQUIRED
         }

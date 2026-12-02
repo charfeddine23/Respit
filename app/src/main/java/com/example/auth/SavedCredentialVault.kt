@@ -46,7 +46,11 @@ internal class SavedCredentialVault(private val context: Context) {
             null
         } ?: return null
 
-        val plain = runCatching { decryptPayload(encoded) }.getOrNull() ?: return null
+        val plain = runCatching { decryptPayload(encoded) }.getOrNull()
+        if (plain == null) {
+            clearCredentials(roleKey)
+            return null
+        }
         return runCatching {
             val obj = JSONObject(plain)
             val email = obj.optString("e", "")

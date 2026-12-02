@@ -1,12 +1,19 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@Entity(tableName = "leave_records")
+@Entity(
+    tableName = "leave_records",
+    indices = [
+        Index(value = ["personnelId"]),
+        Index(value = ["startDateMillis", "returnDateMillis"])
+    ]
+)
 data class LeaveRecord(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

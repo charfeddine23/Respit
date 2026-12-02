@@ -876,6 +876,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         )
 
         sealCompletedPastPermanenceMonths(dayRefreshTrigger.value)
+        com.example.worker.DailyAlertScheduler.scheduleDailyCheck(application)
 
         if (currentAccessRole.value != AppAccessRole.UNSELECTED) {
             refreshCloudSyncSessionForRole(currentAccessRole.value, _signedInUserEmail.value)
@@ -1133,29 +1134,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun checkUpcomingNotifications(): Int {
         val role = currentAccessRole.value
         val targetId = _selectedUserPersonnelId.value
-        val scopeList = if (role == AppAccessRole.USER) {
-            val allKnownIds = allPersonnel.value.map { it.id }
-            if (targetId > 0L) {
-                LeaveNotificationHelper.cancelNotificationsExceptPersonnel(
-                    context = getApplication(),
-                    keepPersonnelId = targetId,
-                    allKnownPersonnelIds = allKnownIds
-                )
-                allPersonnel.value.filter { it.id == targetId }
-            } else {
-                LeaveNotificationHelper.cancelAllPersonnelNotifications(
-                    context = getApplication(),
-                    allKnownPersonnelIds = allKnownIds
-                )
-                emptyList()
-            }
-        } else {
-            allPersonnel.value
-        }
-        return LeaveNotificationHelper.checkApproachingLeaves(
-            getApplication(),
-            scopeList,
-            currentLanguage.value.code
+        val activeList = allPersonnel.value
+        val scopedId = if (role == AppAccessRole.USER) targetId else null
+        return LeaveNotificationHelper.checkDailyAlerts(
+            context = getApplication(),
+            personnelList = activeList,
+            permanenceAssignments = allPermanenceAssignments.value,
+            scopedPersonnelId = scopedId,
+            allKnownIds = activeList.map { it.id },
+            lang = currentLanguage.value.code
         )
     }
 
@@ -1172,205 +1159,22 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val notifications: StateFlow<List<AppNotification>> = combine(
         allPersonnel,
         allLeaves,
+        allPermanenceAssignments,
         combine(pinnedNotificationIds, dismissedNotificationIds, currentAccessRole, selectedUserPersonnelId) { pinned, dismissed, role, userPid ->
             Tuple4NotifScope(pinned, dismissed, role, userPid)
         },
         combine(dutyThresholdDays, currentLanguage, dayRefreshTrigger) { t, l, _ -> t to l }
-    ) { list, leavesList, scope, (threshold, lang) ->
-        val pinned = scope.pinned
-        val dismissed = scope.dismissed
-        val scopedList = if (scope.role == AppAccessRole.USER) {
-            if (scope.selectedUserPid > 0L) list.filter { it.id == scope.selectedUserPid } else emptyList()
-        } else {
-            list
-        }
-        val result = mutableListOf<AppNotification>()
-        val today = Personnel.toStartOfDay(System.currentTimeMillis())
-        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-
-        scopedList.forEach { p ->
-            val hasValidDates = p.startDateMillis > 0L && p.returnDateMillis > 0L
-            val startDay = if (hasValidDates) Personnel.toStartOfDay(p.startDateMillis) else 0L
-            val returnDay = if (hasValidDates) Personnel.toStartOfDay(p.returnDateMillis) else 0L
-            val daysUntilStart = if (hasValidDates) Personnel.signedDaysBetween(today, startDay) else Long.MIN_VALUE
-            val daysUntilReturn = if (hasValidDates) Personnel.signedDaysBetween(today, returnDay) else Long.MIN_VALUE
-            val localizedRank = formatRank(p.rank, lang)
-            val localizedLeaveType = formatLeaveType(p.leaveType, lang)
-            val displayName = p.getLocalizedName(lang)
-
-            // 1. Returning Today
-            if (!p.isReturnedToDuty && p.status == LeaveStatus.RETURNING_TODAY) {
-                val notifId = "ret_today_${p.id}"
-                if (notifId !in dismissed) {
-                    val title = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "Tuɣalin ɣer umahil ass-a"
-                        AppLanguage.FRENCH -> "Retour de congé aujourd'hui"
-                        AppLanguage.ENGLISH -> "Returning to Duty Today"
-                        else -> "موعد الدخول واستئناف العمل اليوم"
-                    }
-                    val msg = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "$localizedRank $displayName ad yuɣal ɣer umahil ass-a (${sdf.format(Date(p.returnDateMillis))})."
-                        AppLanguage.FRENCH -> "$localizedRank $displayName doit reprendre le service aujourd'hui (${sdf.format(Date(p.returnDateMillis))})."
-                        AppLanguage.ENGLISH -> "$localizedRank $displayName is scheduled to resume duty today (${sdf.format(Date(p.returnDateMillis))})."
-                        else -> "على $localizedRank: $displayName، الالتحاق واستئناف الخدمة اليوم (${sdf.format(Date(p.returnDateMillis))}) بعد إجازة مدتها (${p.totalLeaveDays}) يوم"
-                    }
-                    result.add(
-                        AppNotification(
-                            id = notifId,
-                            title = title,
-                            message = msg,
-                            timestamp = p.returnDateMillis,
-                            personnelId = p.id,
-                            type = "RETURNING_TODAY",
-                            isPinned = notifId in pinned,
-                            formattedDate = sdf.format(Date(p.returnDateMillis))
-                        )
-                    )
-                }
-            }
-
-            // 2. Overdue
-            if (!p.isReturnedToDuty && p.status == LeaveStatus.OVERDUE) {
-                val notifId = "overdue_${p.id}"
-                if (notifId !in dismissed) {
-                    val title = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "Aɛeṭṭel deg tuɣalin ɣer umahil"
-                        AppLanguage.FRENCH -> "Retard de reprise de service"
-                        AppLanguage.ENGLISH -> "Overdue Return to Duty"
-                        else -> "تنبيه: تأخر عن موعد الدخول"
-                    }
-                    val msg = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "$localizedRank $displayName yezri azemz n tuɣalin (${p.getCountdownText(lang)})."
-                        AppLanguage.FRENCH -> "$localizedRank $displayName a dépassé la date de retour (${p.getCountdownText(lang)})."
-                        AppLanguage.ENGLISH -> "$localizedRank $displayName is overdue for duty return (${p.getCountdownText(lang)})."
-                        else -> "تأخر $localizedRank: $displayName، عن موعد الدخول المقرر (${sdf.format(Date(p.returnDateMillis))}) بـ (${p.daysOverdue}) يوم"
-                    }
-                    result.add(
-                        AppNotification(
-                            id = notifId,
-                            title = title,
-                            message = msg,
-                            timestamp = p.returnDateMillis,
-                            personnelId = p.id,
-                            type = "OVERDUE",
-                            isPinned = notifId in pinned,
-                            formattedDate = sdf.format(Date(p.returnDateMillis))
-                        )
-                    )
-                }
-            }
-
-            // 3. Approaching return (1 or 2 days left)
-            if (hasValidDates && !p.isReturnedToDuty && daysUntilReturn in 1..2) {
-                val notifId = "appr_ret_${p.id}"
-                if (notifId !in dismissed) {
-                    val title = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "Tuɣalin ɣer umahil teqreb-d"
-                        AppLanguage.FRENCH -> "Retour de congé imminent"
-                        AppLanguage.ENGLISH -> "Duty Return Approaching"
-                        else -> "اقتراب موعد استئناف الخدمة"
-                    }
-                    val msg = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "Yeqqim-d $daysUntilReturn n wass/wussan i $localizedRank $displayName (${sdf.format(Date(p.returnDateMillis))})."
-                        AppLanguage.FRENCH -> "Il reste $daysUntilReturn jour(s) pour $localizedRank $displayName (${sdf.format(Date(p.returnDateMillis))})."
-                        AppLanguage.ENGLISH -> "$daysUntilReturn day(s) remaining for $localizedRank $displayName (${sdf.format(Date(p.returnDateMillis))})."
-                        else -> {
-                            val timeNotice = if (daysUntilReturn == 1L) "بقي يوم واحد (غداً)" else "بقي يومان (خلال يومين)"
-                            "$timeNotice لاستئناف $localizedRank: $displayName، للخدمة بتاريخ (${sdf.format(Date(p.returnDateMillis))})"
-                        }
-                    }
-                    result.add(
-                        AppNotification(
-                            id = notifId,
-                            title = title,
-                            message = msg,
-                            timestamp = p.returnDateMillis,
-                            personnelId = p.id,
-                            type = "APPROACHING_RETURN",
-                            isPinned = notifId in pinned,
-                            formattedDate = sdf.format(Date(p.returnDateMillis))
-                        )
-                    )
-                }
-            }
-
-            // 4. Approaching start of leave (starts within 0..2 days)
-            if (hasValidDates && !p.isReturnedToDuty && daysUntilStart in 0..2 && today <= startDay) {
-                val notifId = "appr_start_${p.id}"
-                if (notifId !in dismissed) {
-                    val title = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "Tazwara n yimuras teqreb-d"
-                        AppLanguage.FRENCH -> "Départ en congé imminent"
-                        AppLanguage.ENGLISH -> "Upcoming Leave"
-                        else -> "موعد انطلاق الإجازة"
-                    }
-                    val msg = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "$localizedRank $displayName ad yebdu amuras ass n ${sdf.format(Date(p.startDateMillis))} ($localizedLeaveType)."
-                        AppLanguage.FRENCH -> "$localizedRank $displayName commence son congé le ${sdf.format(Date(p.startDateMillis))} ($localizedLeaveType)."
-                        AppLanguage.ENGLISH -> "$localizedRank $displayName starts leave on ${sdf.format(Date(p.startDateMillis))} ($localizedLeaveType)."
-                        else -> "يستفيد $localizedRank: $displayName، من $localizedLeaveType مدتها (${p.totalLeaveDays}) يوم ابتداءً من (${sdf.format(Date(p.startDateMillis))})"
-                    }
-                    result.add(
-                        AppNotification(
-                            id = notifId,
-                            title = title,
-                            message = msg,
-                            timestamp = p.startDateMillis,
-                            personnelId = p.id,
-                            type = "APPROACHING_START",
-                            isPinned = notifId in pinned,
-                            formattedDate = sdf.format(Date(p.startDateMillis))
-                        )
-                    )
-                }
-            }
-
-            // 5. Eligible for leave (calculated from last leave returnDateMillis or addedAtMillis if no leave records exist)
-            val daysServedRef = p.computeDutyReferenceInfo(leavesList, today).daysSinceReference
-            if (p.isReturnedToDuty && daysServedRef >= threshold) {
-                val notifId = "eligible_${p.id}"
-                if (notifId !in dismissed) {
-                    val title = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "Yuklal amuras amaynut"
-                        AppLanguage.FRENCH -> "Éligible au congé"
-                        AppLanguage.ENGLISH -> "Eligible for Leave"
-                        else -> "استحقاق إجازة جديدة"
-                    }
-                    val msg = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "$localizedRank $displayName yesɛedda $daysServedRef n wussan deg umahil (talast : $threshold n wussan)."
-                        AppLanguage.FRENCH -> "$localizedRank $displayName a accompli $daysServedRef jours de service (seuil : $threshold jours)."
-                        AppLanguage.ENGLISH -> "$localizedRank $displayName has completed $daysServedRef duty days (threshold: $threshold days)."
-                        else -> "قضى $localizedRank: $displayName، مدة $daysServedRef يوم في الخدمة وتجاوز عتبة الاستحقاق ($threshold) يوم"
-                    }
-                    result.add(
-                        AppNotification(
-                            id = notifId,
-                            title = title,
-                            message = msg,
-                            timestamp = System.currentTimeMillis(),
-                            personnelId = p.id,
-                            type = "ELIGIBLE",
-                            isPinned = notifId in pinned,
-                            formattedDate = sdf.format(Date())
-                        )
-                    )
-                }
-            }
-        }
-
-        result.sortedWith(
-            compareByDescending<AppNotification> { it.isPinned }
-                .thenBy {
-                    when (it.type) {
-                        "OVERDUE" -> 0
-                        "RETURNING_TODAY" -> 1
-                        "APPROACHING_RETURN" -> 2
-                        "APPROACHING_START" -> 3
-                        "ELIGIBLE" -> 4
-                        else -> 5
-                    }
-                }
-                .thenByDescending { it.timestamp }
+    ) { list, leavesList, permAssignments, scope, (threshold, lang) ->
+        NotificationCenterBuilder.buildNotifications(
+            allPersonnel = list,
+            allLeaves = leavesList,
+            permanenceAssignments = permAssignments,
+            pinnedIds = scope.pinned,
+            dismissedIds = scope.dismissed,
+            role = scope.role,
+            selectedUserPersonnelId = scope.selectedUserPid,
+            dutyThresholdDays = threshold,
+            lang = lang
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -2556,6 +2360,11 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             )
             result.fold(
                 onSuccess = { apkFile ->
+                    if (!AppUpdateManager.verifyApkSignatureMatchesCurrentApp(app, apkFile)) {
+                        runCatching { apkFile.delete() }
+                        _appUpdateState.value = AppUpdateState.Error(messageKey = "update_signature_mismatch")
+                        return@fold
+                    }
                     val needsPerm = !AppUpdateManager.canInstallPackages(app)
                     _appUpdateState.value = AppUpdateState.ReadyToInstall(
                         versionName = available.versionName,
@@ -2596,6 +2405,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             InstallLaunchResult.PERMISSION_REQUIRED -> {
                 _appUpdateState.value = ready.copy(requiresPermission = true)
                 AppUpdateManager.openInstallPermissionSettings(app)
+            }
+            InstallLaunchResult.SIGNATURE_MISMATCH -> {
+                _appUpdateState.value = AppUpdateState.Error(messageKey = "update_signature_mismatch")
             }
             InstallLaunchResult.FAILED -> {
                 _appUpdateState.value = AppUpdateState.Error(messageKey = "update_install_failed")
@@ -3307,6 +3119,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun exportPermanencePdf(context: Context) {
+        if (isReadOnlyUser) return
         val summary = permanenceMonthSummary.value
         val lang = currentLanguage.value
         viewModelScope.launch {

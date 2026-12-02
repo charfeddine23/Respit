@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -71,7 +72,14 @@ data class LastShortLeaveInfo(
     }
 }
 
-@Entity(tableName = "personnel")
+@Entity(
+    tableName = "personnel",
+    indices = [
+        Index(value = ["isDeleted"]),
+        Index(value = ["returnDateMillis"]),
+        Index(value = ["isPinned", "pinnedAtMillis"])
+    ]
+)
 data class Personnel(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

@@ -1,0 +1,386 @@
+package com.example.ui.components
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.example.data.LeaveRecord
+import com.example.data.Personnel
+import com.example.data.formatRank
+import com.example.data.isShortLeaveType
+import com.example.ui.DashboardStats
+import com.example.ui.PersonnelViewModel
+import com.example.ui.SortOption
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.CoralRedAccent
+import com.example.ui.theme.RedDanger
+import com.example.util.AppLanguage
+import com.example.util.AppStrings
+import com.example.util.AppUpdateState
+
+@Composable
+fun DashboardDialogsHost(
+    context: Context,
+    viewModel: PersonnelViewModel,
+    isReadOnlyUser: Boolean,
+    isDarkMode: Boolean,
+    isDynamicAnimationsEnabled: Boolean,
+    isNoScreenshotEnabled: Boolean,
+    effectiveNoScreenshot: Boolean,
+    currentLang: AppLanguage,
+    allPersonnelList: List<Personnel>,
+    allLeavesList: List<LeaveRecord>,
+    trashedPersonnel: List<Personnel>,
+    uniqueRanks: List<String>,
+    stats: DashboardStats,
+    currentSort: SortOption,
+    selectedStatus: String,
+    selectedRank: String,
+    appUpdateState: AppUpdateState,
+    showUpdateDialog: Boolean,
+    cloudSelectionPersonnel: List<Personnel>,
+    isCloudSelectionLoading: Boolean,
+    cloudSelectionError: String?,
+    selectedUserPersonnelIdState: Long,
+    showAddEditDialog: Boolean,
+    personnelToEdit: Personnel?,
+    onDismissAddEditDialog: () -> Unit,
+    showAddLeaveDialog: Boolean,
+    quickLeavePersonnelId: Long?,
+    onDismissAddLeaveDialog: () -> Unit,
+    onOpenAddPersonnelFromLeave: () -> Unit,
+    onRequestExtendFromLeave: (Personnel) -> Unit,
+    personnelForHistory: Personnel?,
+    onDismissHistory: () -> Unit,
+    onOpenExtendRecordFromHistory: (Pair<Personnel, LeaveRecord>) -> Unit,
+    personnelToExtend: Personnel?,
+    onDismissExtendPersonnel: () -> Unit,
+    historyRecordToExtend: Pair<Personnel, LeaveRecord>?,
+    onDismissExtendHistoryRecord: () -> Unit,
+    personnelToDelete: Personnel?,
+    onDismissDeletePersonnel: () -> Unit,
+    showFilterSortDialog: Boolean,
+    onDismissFilterSortDialog: () -> Unit,
+    showDeveloperDialog: Boolean,
+    onDismissDeveloperDialog: () -> Unit,
+    showExportDialog: Boolean,
+    onDismissExportDialog: () -> Unit,
+    showResetConfirmDialog: Boolean,
+    onDismissResetConfirmDialog: () -> Unit,
+    showTrashBinDialog: Boolean,
+    onDismissTrashBinDialog: () -> Unit,
+    showUserPersonaPickerDialog: Boolean,
+    onDismissUserPersonaPickerDialog: () -> Unit
+) {
+    if (!isReadOnlyUser && showAddEditDialog) {
+        AddEditPersonnelDialog(
+            personnelToEdit = personnelToEdit,
+            onDismiss = onDismissAddEditDialog,
+            onSave = { id, fullName, fullNameLatin, rank, regNumber, startMillis, returnMillis, isDuty, leaveType, wilaya, notes ->
+                viewModel.savePersonnel(
+                    id = id,
+                    fullName = fullName,
+                    fullNameLatin = fullNameLatin,
+                    rank = rank,
+                    registrationNumber = regNumber,
+                    startDateMillis = startMillis,
+                    returnDateMillis = returnMillis,
+                    isReturnedToDuty = isDuty,
+                    leaveType = leaveType,
+                    wilaya = wilaya,
+                    notes = notes
+                )
+                onDismissAddEditDialog()
+                Toast.makeText(
+                    context,
+                    AppStrings.get("personnel_saved_success", currentLang),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            isDarkMode = isDarkMode,
+            currentLang = currentLang,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = isNoScreenshotEnabled
+        )
+    }
+
+    if (!isReadOnlyUser && showAddLeaveDialog) {
+        AddNewLeaveDialog(
+            personnelList = allPersonnelList,
+            initialPersonnelId = quickLeavePersonnelId,
+            onDismiss = onDismissAddLeaveDialog,
+            onOpenAddPersonnel = onOpenAddPersonnelFromLeave,
+            onExtendCurrentLeave = onRequestExtendFromLeave,
+            onConfirm = { personnelId, leaveType, startMillis, returnMillis ->
+                viewModel.grantNewLeaveWithType(
+                    personnelId = personnelId,
+                    leaveType = leaveType,
+                    startDateMillis = startMillis,
+                    returnDateMillis = returnMillis
+                )
+                onDismissAddLeaveDialog()
+                Toast.makeText(
+                    context,
+                    AppStrings.get(
+                        if (isShortLeaveType(leaveType)) {
+                            "short_leave_recorded_success"
+                        } else {
+                            "leave_added_success"
+                        },
+                        currentLang
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            isDarkMode = isDarkMode,
+            currentLang = currentLang,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = isNoScreenshotEnabled
+        )
+    }
+
+    personnelForHistory?.let { targetPerson ->
+        val liveTargetPerson = allPersonnelList.firstOrNull { it.id == targetPerson.id } ?: targetPerson
+        PersonnelLeaveHistoryDialog(
+            personnel = liveTargetPerson,
+            allLeaves = allLeavesList,
+            onDismiss = onDismissHistory,
+            isDarkMode = isDarkMode,
+            currentLang = currentLang,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
+            isReadOnly = isReadOnlyUser,
+            onExtendRecord = if (isReadOnlyUser) {
+                null
+            } else {
+                { record ->
+                    onOpenExtendRecordFromHistory(liveTargetPerson to record)
+                }
+            }
+        )
+    }
+
+    if (!isReadOnlyUser) {
+        personnelToExtend?.let { targetPerson ->
+            ExtendLeaveDialog(
+                personnel = targetPerson,
+                onDismiss = onDismissExtendPersonnel,
+                onConfirmExtend = { newReturnMillis, _, reasonNote ->
+                    viewModel.extendPersonnelLeave(
+                        personnelId = targetPerson.id,
+                        newReturnDateMillis = newReturnMillis,
+                        reasonNote = reasonNote
+                    )
+                    onDismissExtendPersonnel()
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("extend_leave_success", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                isDarkMode = isDarkMode,
+                currentLang = currentLang,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled
+            )
+        }
+    }
+
+    if (!isReadOnlyUser) {
+        historyRecordToExtend?.let { (targetPerson, targetRecord) ->
+            ExtendLeaveDialog(
+                personnel = targetPerson,
+                targetRecord = targetRecord,
+                onDismiss = onDismissExtendHistoryRecord,
+                onConfirmExtend = { newReturnMillis, _, reasonNote ->
+                    viewModel.extendLeaveRecord(
+                        record = targetRecord,
+                        newReturnDateMillis = newReturnMillis,
+                        reasonNote = reasonNote
+                    )
+                    onDismissExtendHistoryRecord()
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("extend_leave_success", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                isDarkMode = isDarkMode,
+                currentLang = currentLang,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled
+            )
+        }
+    }
+
+    if (!isReadOnlyUser) {
+        personnelToDelete?.let { target ->
+            val qMark = if (currentLang == AppLanguage.ARABIC) "؟" else "?"
+            LiquidGlassConfirmDialog(
+                title = AppStrings.get("confirm_delete_title", currentLang),
+                message = "${AppStrings.get("confirm_delete_message", currentLang)} ${formatRank(target.rank, currentLang)} / ${target.getLocalizedName(currentLang)} (${target.registrationNumber})$qMark",
+                confirmText = AppStrings.get("delete", currentLang),
+                cancelText = AppStrings.get("cancel", currentLang),
+                icon = Icons.Default.DeleteForever,
+                accentColor = RedDanger,
+                secondaryColor = CoralRedAccent,
+                isDarkMode = isDarkMode,
+                currentLang = currentLang,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled,
+                dialogTestTag = "delete_personnel_confirm_dialog",
+                confirmTestTag = "delete_personnel_confirm_button",
+                cancelTestTag = "delete_personnel_cancel_button",
+                onConfirm = {
+                    viewModel.deletePersonnel(target)
+                    onDismissDeletePersonnel()
+                    Toast.makeText(context, AppStrings.get("delete_success", currentLang), Toast.LENGTH_SHORT).show()
+                },
+                onDismiss = onDismissDeletePersonnel
+            )
+        }
+    }
+
+    if (showFilterSortDialog) {
+        FilterSortDialog(
+            selectedSort = currentSort,
+            onSelectSort = { viewModel.sortOption.value = it },
+            selectedStatus = selectedStatus,
+            onSelectStatus = { viewModel.selectedStatus.value = it },
+            selectedRank = selectedRank,
+            onSelectRank = { viewModel.selectedRank.value = it },
+            uniqueRanks = uniqueRanks,
+            stats = stats,
+            onResetFilters = {
+                viewModel.selectedStatus.value = "ALL"
+                viewModel.selectedRank.value = "ALL"
+                viewModel.sortOption.value = SortOption.RETURN_SOON
+            },
+            onDismiss = onDismissFilterSortDialog,
+            isDarkMode = isDarkMode,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
+            currentLang = currentLang
+        )
+    }
+
+    if (showDeveloperDialog) {
+        DeveloperInfoDialog(
+            currentLang = currentLang,
+            onDismiss = onDismissDeveloperDialog,
+            isDarkMode = isDarkMode,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = effectiveNoScreenshot
+        )
+    }
+
+    if (!isReadOnlyUser && showExportDialog) {
+        ExportDialog(
+            csvContent = viewModel.generateCsvContent(),
+            jsonContent = viewModel.generateJsonContent(),
+            onExportPdf = {
+                viewModel.exportPdf(context)
+            },
+            onImportJsonAsync = { jsonStr, replaceAll, onComplete ->
+                viewModel.importPersonnelFromJson(jsonStr, replaceAll, onComplete)
+            },
+            onDismiss = onDismissExportDialog,
+            currentLang = currentLang,
+            isDarkMode = isDarkMode,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = isNoScreenshotEnabled
+        )
+    }
+
+    if (!isReadOnlyUser && showResetConfirmDialog) {
+        LiquidGlassConfirmDialog(
+            title = AppStrings.get("reset_sample_dialog_title", currentLang),
+            message = AppStrings.get("reset_sample_dialog_desc", currentLang),
+            confirmText = AppStrings.get("drawer_reset_title", currentLang),
+            cancelText = AppStrings.get("cancel", currentLang),
+            icon = Icons.Default.Refresh,
+            accentColor = AmberWarning,
+            secondaryColor = CoralRedAccent,
+            isDarkMode = isDarkMode,
+            currentLang = currentLang,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            dialogTestTag = "reset_sample_confirm_dialog",
+            confirmTestTag = "reset_sample_confirm_button",
+            cancelTestTag = "reset_sample_cancel_button",
+            onConfirm = {
+                viewModel.resetToSampleData()
+                onDismissResetConfirmDialog()
+                Toast.makeText(context, AppStrings.get("reset_sample_success", currentLang), Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = onDismissResetConfirmDialog
+        )
+    }
+
+    if (showUpdateDialog) {
+        InAppUpdateDialog(
+            updateState = appUpdateState,
+            isDarkMode = isDarkMode,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            currentLang = currentLang,
+            onStartDownload = { viewModel.startAppUpdateDownload() },
+            onCancelDownload = { viewModel.cancelAppUpdateDownload() },
+            onInstallApk = { viewModel.installDownloadedApk() },
+            onRetryCheck = { viewModel.checkForAppUpdate(manual = true) },
+            onDismiss = { viewModel.dismissUpdateDialog() }
+        )
+    }
+
+    if (!isReadOnlyUser && showTrashBinDialog) {
+        TrashBinDialog(
+            trashedPersonnel = trashedPersonnel,
+            isDarkMode = isDarkMode,
+            currentLang = currentLang,
+            onRestore = { person ->
+                viewModel.restorePersonnelFromTrash(person)
+                Toast.makeText(context, AppStrings.get("trash_restored_toast", currentLang), Toast.LENGTH_SHORT).show()
+            },
+            onRestoreAll = {
+                viewModel.restoreAllFromTrash()
+                Toast.makeText(context, AppStrings.get("trash_restored_all_toast", currentLang), Toast.LENGTH_SHORT).show()
+            },
+            onDeleteForever = { person ->
+                viewModel.deletePersonnelPermanently(person)
+                Toast.makeText(context, AppStrings.get("delete_success", currentLang), Toast.LENGTH_SHORT).show()
+            },
+            onEmptyTrash = {
+                viewModel.emptyTrash()
+                Toast.makeText(context, AppStrings.get("trash_emptied_toast", currentLang), Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = onDismissTrashBinDialog,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = isNoScreenshotEnabled
+        )
+    }
+
+    if (isReadOnlyUser && showUserPersonaPickerDialog) {
+        val dialogCandidates = remember(cloudSelectionPersonnel, allPersonnelList) {
+            if (cloudSelectionPersonnel.isNotEmpty()) cloudSelectionPersonnel
+            else allPersonnelList.filter { !it.isDeleted }.sortedBy { it.fullName }
+        }
+        UserPersonaPickerDialog(
+            currentLang = currentLang,
+            isDarkMode = isDarkMode,
+            animationsEnabled = isDynamicAnimationsEnabled,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
+            personnelList = dialogCandidates,
+            isLoading = isCloudSelectionLoading,
+            errorMessage = cloudSelectionError,
+            currentSelectedId = selectedUserPersonnelIdState,
+            onRefresh = { viewModel.refreshCloudPersonnelForSelection() },
+            onConfirmSelection = { chosenId ->
+                viewModel.updateSelectedUserPersonnel(chosenId)
+                onDismissUserPersonaPickerDialog()
+            },
+            onDismiss = onDismissUserPersonaPickerDialog
+        )
+    }
+}
