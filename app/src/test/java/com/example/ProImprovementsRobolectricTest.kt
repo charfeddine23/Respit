@@ -805,11 +805,17 @@ class ProImprovementsRobolectricTest {
             composeRule.onNodeWithTag("optics_slider_refraction_curve").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("optics_slider_chromatic_dispersion").performScrollTo().assertIsDisplayed()
 
-            // Verify reset button restores optical uniforms while keeping full-app glass active
+            // Verify reset button restores all 10 optical uniforms while keeping full-app glass active
             SettingsManager(context).liquidGlassOpticsConfig = LiquidGlassOpticsConfig(
                 isFullAppGlassEnabled = true,
+                cornerRadiusDp = 16f,
+                blurIntensity = 12f,
+                refraction = 0.65f,
+                specularRim = 0.70f,
+                tintScrim = 0.40f,
+                accentGlow = 0.60f,
                 edgeFalloff = 0.50f,
-                lensZoom = 1.12f,
+                lensZoom = 0.96f,
                 refractionCurve = 3.6f,
                 dispersion = 0.25f
             )
@@ -817,10 +823,16 @@ class ProImprovementsRobolectricTest {
             composeRule.waitForIdle()
             val resetConfig = SettingsManager(context).liquidGlassOpticsConfig
             assertTrue(resetConfig.isFullAppGlassEnabled)
-            assertEquals(0.28f, resetConfig.edgeFalloff, 0.001f)
-            assertEquals(1.04f, resetConfig.lensZoom, 0.001f)
-            assertEquals(2.2f, resetConfig.refractionCurve, 0.001f)
-            assertEquals(0.08f, resetConfig.dispersion, 0.001f)
+            assertEquals(31f, resetConfig.cornerRadiusDp, 0.001f)
+            assertEquals(25f, resetConfig.blurIntensity, 0.001f)
+            assertEquals(0.16f, resetConfig.refraction, 0.001f)
+            assertEquals(0.19f, resetConfig.specularRim, 0.001f)
+            assertEquals(0.09f, resetConfig.tintScrim, 0.001f)
+            assertEquals(0.16f, resetConfig.accentGlow, 0.001f)
+            assertEquals(0.10f, resetConfig.edgeFalloff, 0.001f)
+            assertEquals(1.15f, resetConfig.lensZoom, 0.001f)
+            assertEquals(2.5f, resetConfig.refractionCurve, 0.001f)
+            assertEquals(0.12f, resetConfig.dispersion, 0.001f)
 
             // Verify toggling switch inside the Lab disables full-app AGSL glass cleanly
             composeRule.onNodeWithTag("liquid_glass_full_app_switch").performClick()
