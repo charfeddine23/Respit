@@ -1590,12 +1590,13 @@ class PermanenceAndRoleGateTest {
                 Thread.sleep(25)
             }
 
-            // In-app notifications & checkUpcomingNotifications MUST strictly return ONLY personA (101L)
+            // In-app notifications MUST strictly return ONLY personA (101L), while foreground status-bar
+            // dispatch returns 0 in USER mode (deferred strictly to the scheduled daily notification time)
             assertTrue(vm.notifications.value.isNotEmpty())
             assertTrue(vm.notifications.value.all { it.personnelId == 101L })
             assertTrue(vm.notifications.value.any { it.type == "RETURNING_TODAY" && it.personnelId == 101L })
             assertFalse(vm.notifications.value.any { it.personnelId == 102L })
-            assertEquals(vm.notifications.value.size, vm.checkUpcomingNotifications())
+            assertEquals(0, vm.checkUpcomingNotifications())
 
             // 3. Switch persona to personB (102L) -> notifications switch exclusively to personB
             vm.updateSelectedUserPersonnel(102L)

@@ -40,9 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -111,6 +114,7 @@ fun DashboardListPane(
     isDarkMode: Boolean,
     isDynamicAnimationsEnabled: Boolean,
     isReadOnlyUser: Boolean,
+    greetingUserName: String = "",
     onSwitchRole: () -> Unit,
     onNavigatePage: (AppNavPage) -> Unit,
     onOpenNotifications: () -> Unit,
@@ -182,13 +186,44 @@ fun DashboardListPane(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    val greetingPrefix = AppStrings.get(greetingKey, currentLang)
+                    val cleanGreetingUser = greetingUserName.trim()
+                    val dashAccent = activeThemePreset?.primary
+                        ?: if (effectiveDashDark) CyanGlow else VibrantCyan
+                    val greetingAnnotatedText = remember(
+                        greetingPrefix,
+                        cleanGreetingUser,
+                        dashTextSecondary,
+                        dashAccent
+                    ) {
+                        buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = dashTextSecondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            ) {
+                                append(greetingPrefix)
+                            }
+                            if (cleanGreetingUser.isNotEmpty()) {
+                                append(" ")
+                                withStyle(
+                                    SpanStyle(
+                                        color = dashAccent,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                ) {
+                                    append(cleanGreetingUser)
+                                }
+                            }
+                        }
+                    }
                     Text(
-                        text = AppStrings.get(greetingKey, currentLang),
+                        text = greetingAnnotatedText,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = dashTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("dashboard_greeting_text")
                     )
                     Text(
                         text = AppStrings.get("personnel_overview_title", currentLang),

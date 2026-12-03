@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
@@ -64,19 +67,27 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TableView
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -115,11 +126,14 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.CloudSyncStatusSnapshot
+import com.example.cloud.UserAccessLogEntry
 import com.example.data.AppThemeMode
+import com.example.data.LiquidGlassOpticsConfig
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.ui.DashboardStats
 import com.example.ui.UndoAction
+import com.example.ui.screens.LiquidGlassLabScreen
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
@@ -144,8 +158,10 @@ private enum class SettingsRoute {
     HOME,
     LANGUAGE,
     APPEARANCE,
+    LIQUID_GLASS_LAB,
     SECURITY,
     NOTIFICATIONS,
+    USER_ACCESS_LOG,
     BACKUP_RESTORE
 }
 
@@ -200,6 +216,16 @@ fun SideNavigationDrawerContent(
     onSwitchRole: () -> Unit = {},
     cloudSyncState: CloudSyncStatusSnapshot = CloudSyncStatusSnapshot(),
     onTriggerCloudSync: () -> Unit = {},
+    userNotificationHour: Int = 20,
+    userNotificationMinute: Int = 0,
+    onSaveUserNotificationSchedule: (Int, Int) -> Unit = { _, _ -> },
+    userAccessLogs: List<UserAccessLogEntry> = emptyList(),
+    isUserAccessLogsLoading: Boolean = false,
+    onRefreshUserAccessLogs: () -> Unit = {},
+    onClearUserAccessLogs: () -> Unit = {},
+    liquidGlassOptics: LiquidGlassOpticsConfig = LiquidGlassOpticsConfig.Default,
+    onUpdateLiquidGlassOptics: ((LiquidGlassOpticsConfig) -> LiquidGlassOpticsConfig) -> Unit = {},
+    onResetLiquidGlassOptics: () -> Unit = {},
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -207,6 +233,7 @@ fun SideNavigationDrawerContent(
     val haptic = LocalHapticFeedback.current
     var currentRoute by rememberSaveable { mutableStateOf(SettingsRoute.HOME) }
     var showThemeEngineDialog by remember { mutableStateOf(false) }
+    var showClearLogsConfirmDialog by remember { mutableStateOf(false) }
     val activeThemePreset = LocalThemePreset.current
     val sdf = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     val effectiveDark = activeThemePreset?.isDark ?: isDarkMode
@@ -224,14 +251,50 @@ fun SideNavigationDrawerContent(
         )
     }
 
+    if (showClearLogsConfirmDialog && !isReadOnly) {
+        LiquidGlassConfirmDialog(
+            title = AppStrings.get("user_access_log_clear_title", currentLang),
+            message = AppStrings.get("user_access_log_clear_desc", currentLang),
+            confirmText = AppStrings.get("delete", currentLang),
+            cancelText = AppStrings.get("cancel", currentLang),
+            icon = Icons.Default.DeleteSweep,
+            accentColor = CoralRedAccent,
+            isDarkMode = isDarkMode,
+            currentLang = currentLang,
+            dialogTestTag = "clear_user_access_logs_dialog",
+            confirmTestTag = "confirm_clear_user_access_logs",
+            cancelTestTag = "cancel_clear_user_access_logs",
+            onConfirm = {
+                onClearUserAccessLogs()
+                showClearLogsConfirmDialog = false
+                Toast.makeText(
+                    context,
+                    AppStrings.get("user_access_log_cleared_toast", currentLang),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { showClearLogsConfirmDialog = false }
+        )
+    }
+
     LaunchedEffect(drawerIsOpen) {
         if (!drawerIsOpen && currentRoute != SettingsRoute.HOME) {
             currentRoute = SettingsRoute.HOME
         }
     }
 
+    LaunchedEffect(isReadOnly, currentRoute) {
+        if (isReadOnly && currentRoute == SettingsRoute.USER_ACCESS_LOG) {
+            currentRoute = SettingsRoute.HOME
+        }
+    }
+
     BackHandler(enabled = drawerIsOpen && currentRoute != SettingsRoute.HOME) {
-        currentRoute = SettingsRoute.HOME
+        currentRoute = if (currentRoute == SettingsRoute.LIQUID_GLASS_LAB) {
+            SettingsRoute.APPEARANCE
+        } else {
+            SettingsRoute.HOME
+        }
     }
 
     AnimatedContent(
@@ -580,6 +643,56 @@ fun SideNavigationDrawerContent(
                         },
                         testTag = "settings_nav_notifications"
                     )
+
+                    if (!isReadOnly) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.History,
+                            iconTint = RoyalBlueAccent,
+                            title = AppStrings.get("user_access_log_title", currentLang),
+                            subtitle = AppStrings.get("user_access_log_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = {
+                                onRefreshUserAccessLogs()
+                                currentRoute = SettingsRoute.USER_ACCESS_LOG
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (userAccessLogs.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier.liquidGlassPanel(
+                                                shape = RoundedCornerShape(50.dp),
+                                                cornerRadius = 50.dp,
+                                                isDark = effectiveDark,
+                                                accent = RoyalBlueAccent,
+                                                secondaryAccent = RoyalBlueAccent,
+                                                isSelected = true,
+                                                softTintWhenSelected = true
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (userAccessLogs.size > 99) "99+" else "${userAccessLogs.size}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = RoyalBlueAccent,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            testTag = "settings_nav_user_access_log"
+                        )
+                    }
 
                     if (!isReadOnly) {
                         DrawerNavigationItem(
@@ -1194,10 +1307,69 @@ fun SideNavigationDrawerContent(
                         )
                     }
 
+                    // 2.4 Liquid Glass Lab (AGSL) Entry
+                    CleanSettingsCard(isDarkMode = isDarkMode) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.Tune,
+                            iconTint = RoyalBlueAccent,
+                            title = AppStrings.get("liquid_glass_lab_title", currentLang),
+                            subtitle = AppStrings.get("liquid_glass_lab_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = { currentRoute = SettingsRoute.LIQUID_GLASS_LAB },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.liquidGlassPanel(
+                                            shape = RoundedCornerShape(50.dp),
+                                            cornerRadius = 50.dp,
+                                            isDark = effectiveDark,
+                                            accent = RoyalBlueAccent,
+                                            secondaryAccent = accentCyan,
+                                            isSelected = true,
+                                            softTintWhenSelected = true
+                                        )
+                                    ) {
+                                        Text(
+                                            text = "AGSL",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = RoyalBlueAccent,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            testTag = "appearance_liquid_glass_lab_button"
+                        )
+                    }
+
                     if (isFullScreenPage) {
                         Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))
                     }
                 }
+            }
+
+            SettingsRoute.LIQUID_GLASS_LAB -> {
+                LiquidGlassLabScreen(
+                    config = liquidGlassOptics,
+                    onUpdateConfig = onUpdateLiquidGlassOptics,
+                    onResetConfig = onResetLiquidGlassOptics,
+                    isDarkMode = isDarkMode,
+                    currentLang = currentLang,
+                    onBack = { currentRoute = SettingsRoute.APPEARANCE },
+                    topBarClearance = topBarClearance,
+                    bottomDockClearance = bottomDockClearance
+                )
             }
 
             SettingsRoute.SECURITY -> {
@@ -1505,8 +1677,525 @@ fun SideNavigationDrawerContent(
                         }
                     }
 
+                    // 4.3 Daily User Notification Time (Admin-editable, read-only for User)
+                    CleanSettingsCard(isDarkMode = isDarkMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_user_notif_time_card"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(RoyalBlueAccent.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        tint = RoyalBlueAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = AppStrings.get("user_notif_schedule_title", currentLang),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDarkMode) Color.White else Color(0xFF0F172A)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50.dp),
+                                color = RoyalBlueAccent.copy(alpha = if (isDarkMode) 0.22f else 0.12f),
+                                border = BorderStroke(1.dp, RoyalBlueAccent.copy(alpha = 0.4f)),
+                                modifier = Modifier.testTag("user_notif_time_badge")
+                            ) {
+                                Text(
+                                    text = String.format(Locale.US, "%02d:%02d", userNotificationHour, userNotificationMinute),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = RoyalBlueAccent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = AppStrings.get("user_notif_schedule_desc", currentLang),
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+                        )
+
+                        if (!isReadOnly) {
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Hour Adjuster
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .liquidGlassPanel(
+                                            shape = RoundedCornerShape(14.dp),
+                                            cornerRadius = 14.dp,
+                                            isDark = effectiveDark,
+                                            accent = RoyalBlueAccent,
+                                            secondaryAccent = accentCyan
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            text = AppStrings.get("user_notif_hour_label", currentLang),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Surface(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val nextHour = (userNotificationHour + 23) % 24
+                                                    onSaveUserNotificationSchedule(nextHour, userNotificationMinute)
+                                                },
+                                                shape = CircleShape,
+                                                color = RoyalBlueAccent.copy(alpha = 0.14f),
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("notif_hour_minus")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Remove,
+                                                        contentDescription = AppStrings.get("user_notif_hour_label", currentLang),
+                                                        tint = RoyalBlueAccent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = String.format(Locale.US, "%02d", userNotificationHour),
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (isDarkMode) Color.White else Color(0xFF0F172A)
+                                            )
+                                            Surface(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val nextHour = (userNotificationHour + 1) % 24
+                                                    onSaveUserNotificationSchedule(nextHour, userNotificationMinute)
+                                                },
+                                                shape = CircleShape,
+                                                color = RoyalBlueAccent.copy(alpha = 0.14f),
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("notif_hour_plus")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Add,
+                                                        contentDescription = AppStrings.get("user_notif_hour_label", currentLang),
+                                                        tint = RoyalBlueAccent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Minute Adjuster
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .liquidGlassPanel(
+                                            shape = RoundedCornerShape(14.dp),
+                                            cornerRadius = 14.dp,
+                                            isDark = effectiveDark,
+                                            accent = RoyalBlueAccent,
+                                            secondaryAccent = accentCyan
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                        Text(
+                                            text = AppStrings.get("user_notif_minute_label", currentLang),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Surface(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val nextMinute = (userNotificationMinute + 55) % 60
+                                                    onSaveUserNotificationSchedule(userNotificationHour, nextMinute)
+                                                },
+                                                shape = CircleShape,
+                                                color = RoyalBlueAccent.copy(alpha = 0.14f),
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("notif_minute_minus")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Remove,
+                                                        contentDescription = AppStrings.get("user_notif_minute_label", currentLang),
+                                                        tint = RoyalBlueAccent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = String.format(Locale.US, "%02d", userNotificationMinute),
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (isDarkMode) Color.White else Color(0xFF0F172A)
+                                            )
+                                            Surface(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val nextMinute = (userNotificationMinute + 5) % 60
+                                                    onSaveUserNotificationSchedule(userNotificationHour, nextMinute)
+                                                },
+                                                shape = CircleShape,
+                                                color = RoyalBlueAccent.copy(alpha = 0.14f),
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("notif_minute_plus")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Add,
+                                                        contentDescription = AppStrings.get("user_notif_minute_label", currentLang),
+                                                        tint = RoyalBlueAccent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(19, 20, 21, 22).forEach { presetHour ->
+                                    val selected = userNotificationHour == presetHour && userNotificationMinute == 0
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSaveUserNotificationSchedule(presetHour, 0)
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.get("user_notif_saved_toast", currentLang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        label = {
+                                            Text(
+                                                text = "$presetHour:00",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("notif_preset_${presetHour}_00"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = if (isDarkMode) Color(0x33334155) else Color(0xFFF1F5F9),
+                                            selectedContainerColor = RoyalBlueAccent,
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+
+                            if (userNotificationHour != 20 || userNotificationMinute != 0) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                TactileActionPillButton(
+                                    text = AppStrings.get("user_notif_reset_default", currentLang),
+                                    icon = Icons.Default.RestartAlt,
+                                    accentColor = RoyalBlueAccent,
+                                    isFilled = false,
+                                    isDarkMode = isDarkMode,
+                                    haptic = haptic,
+                                    onClick = {
+                                        onSaveUserNotificationSchedule(20, 0)
+                                        Toast.makeText(
+                                            context,
+                                            AppStrings.get("user_notif_saved_toast", currentLang),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("notif_reset_default_btn")
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    AppStrings.get("user_notif_schedule_readonly_note", currentLang),
+                                    userNotificationHour,
+                                    userNotificationMinute
+                                ),
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = RoyalBlueAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("user_notif_schedule_readonly_note")
+                            )
+                        }
+                    }
+
                     if (isFullScreenPage) {
                         Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))
+                    }
+                }
+            }
+
+            SettingsRoute.USER_ACCESS_LOG -> {
+                if (isReadOnly) {
+                    Box(modifier = Modifier.fillMaxWidth())
+                } else {
+                    val logsScroll = rememberScrollState()
+                    val logDateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth()
+                            .verticalScroll(logsScroll)
+                            .padding(16.dp)
+                            .testTag("settings_user_access_log_page"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isFullScreenPage && topBarClearance > 0.dp) {
+                            Spacer(modifier = Modifier.height(topBarClearance))
+                        }
+                        SettingsSubPageHeader(
+                            title = AppStrings.get("user_access_log_title", currentLang),
+                            subtitle = AppStrings.get("user_access_log_sub", currentLang),
+                            icon = Icons.Default.History,
+                            accentColor = RoyalBlueAccent,
+                            isDarkMode = isDarkMode,
+                            backContentDesc = AppStrings.get("back", currentLang),
+                            haptic = haptic,
+                            onBack = { currentRoute = SettingsRoute.HOME }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TactileActionPillButton(
+                                text = AppStrings.get("user_access_log_refresh", currentLang),
+                                icon = Icons.Default.Refresh,
+                                accentColor = accentCyan,
+                                isFilled = false,
+                                isDarkMode = isDarkMode,
+                                haptic = haptic,
+                                onClick = onRefreshUserAccessLogs,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("user_access_log_refresh_btn")
+                            )
+                            TactileActionPillButton(
+                                text = AppStrings.get("delete", currentLang),
+                                icon = Icons.Default.DeleteSweep,
+                                accentColor = CoralRedAccent,
+                                isFilled = false,
+                                isDarkMode = isDarkMode,
+                                haptic = haptic,
+                                onClick = {
+                                    if (userAccessLogs.isNotEmpty()) {
+                                        showClearLogsConfirmDialog = true
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("user_access_log_clear_btn")
+                            )
+                        }
+
+                        if (isUserAccessLogsLoading && userAccessLogs.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = accentCyan)
+                            }
+                        } else if (userAccessLogs.isEmpty()) {
+                            CleanSettingsCard(isDarkMode = isDarkMode) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 24.dp)
+                                        .testTag("user_access_log_empty"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = null,
+                                        tint = RoyalBlueAccent.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                    Text(
+                                        text = AppStrings.get("user_access_log_empty", currentLang),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
+                                    )
+                                }
+                            }
+                        } else {
+                            userAccessLogs.forEach { entry ->
+                                val eventLabel = when (entry.eventType) {
+                                    "PERSONA_SELECTED" -> AppStrings.get("access_event_selected", currentLang)
+                                    "PERSONA_SWITCHED" -> AppStrings.get("access_event_switched", currentLang)
+                                    else -> AppStrings.get("access_event_login", currentLang)
+                                }
+                                val eventTint = when (entry.eventType) {
+                                    "PERSONA_SELECTED" -> EmeraldSuccess
+                                    "PERSONA_SWITCHED" -> AmberWarning
+                                    else -> RoyalBlueAccent
+                                }
+                                val displayName = if (currentLang == AppLanguage.ARABIC) {
+                                    entry.personnelName.ifBlank { entry.personnelNameLatin }
+                                } else {
+                                    entry.personnelNameLatin.ifBlank { entry.personnelName }
+                                }.ifBlank { "#${entry.personnelId}" }
+
+                                CleanSettingsCard(isDarkMode = isDarkMode) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("user_access_log_item_${entry.docId}"),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(32.dp)
+                                                        .clip(CircleShape)
+                                                        .background(eventTint.copy(alpha = 0.15f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Person,
+                                                        contentDescription = null,
+                                                        tint = eventTint,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = displayName,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = if (isDarkMode) Color.White else SlateTextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    if (entry.rank.isNotBlank()) {
+                                                        Text(
+                                                            text = formatRank(entry.rank, currentLang),
+                                                            fontSize = 10.5.sp,
+                                                            color = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(50.dp),
+                                                color = eventTint.copy(alpha = if (isDarkMode) 0.22f else 0.12f),
+                                                border = BorderStroke(1.dp, eventTint.copy(alpha = 0.35f))
+                                            ) {
+                                                Text(
+                                                    text = eventLabel,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = eventTint,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+
+                                        HorizontalDivider(color = dividerColor)
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = entry.deviceInfo.ifBlank { entry.email }.ifBlank { "-" },
+                                                fontSize = 10.5.sp,
+                                                color = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = if (entry.timestampMillis > 0L) logDateFormat.format(Date(entry.timestampMillis)) else "-",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = accentCyan
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isFullScreenPage) {
+                            Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))
+                        }
                     }
                 }
             }

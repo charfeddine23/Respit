@@ -13,8 +13,10 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +45,8 @@ class FirestoreCloudSyncManager(
     private val readLocalSettings: () -> SyncedAppSettings,
     private val applyRemoteSettings: suspend (SyncedAppSettings) -> Unit,
     private val onLastBackupTimestampSynced: (Long) -> Unit,
-    private val onPolicyThresholdSynced: (suspend (Int) -> Unit)? = null
+    private val onPolicyThresholdSynced: (suspend (Int) -> Unit)? = null,
+    private val onUserNotificationScheduleSynced: (suspend (Int, Int) -> Unit)? = null
 ) {
     private val syncPrefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("cloud_sync_meta_prefs", Context.MODE_PRIVATE)
@@ -58,6 +61,12 @@ class FirestoreCloudSyncManager(
         )
     )
     val syncState: StateFlow<CloudSyncStatusSnapshot> = _syncState.asStateFlow()
+
+    private val _userAccessLogs = MutableStateFlow<List<UserAccessLogEntry>>(emptyList())
+    val userAccessLogs: StateFlow<List<UserAccessLogEntry>> = _userAccessLogs.asStateFlow()
+
+    private val _isUserAccessLogsLoading = MutableStateFlow(false)
+    val isUserAccessLogsLoading: StateFlow<Boolean> = _isUserAccessLogsLoading.asStateFlow()
 
     private val settingsDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
     private val dataDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
@@ -165,6 +174,9 @@ class FirestoreCloudSyncManager(
             launch { observeRemoteLeaves(db, verifiedUid) }
             launch { observeRemotePermanence(db, verifiedUid) }
             launch { observeRemoteSettings(db, verifiedUid) }
+            if (!isReadOnly) {
+                launch { observeUserAccessLogs(db, verifiedUid) }
+            }
 
             // 3. For Administrator: automatically push local Room & Settings changes
             if (!isReadOnly) {
@@ -236,6 +248,8 @@ class FirestoreCloudSyncManager(
         syncedLeaveSignatures.clear()
         syncedPermanenceSignatures.clear()
         syncedSettingsSignature = null
+        _userAccessLogs.value = emptyList()
+        _isUserAccessLogsLoading.value = false
         if (clearState) {
             _syncState.value = CloudSyncStatusSnapshot(
                 phase = CloudSyncPhase.LOCAL_ONLY_GUEST,
@@ -246,6 +260,107 @@ class FirestoreCloudSyncManager(
             )
         }
         Log.d(TAG, "Cloud sync session stopped ($reason)")
+    }
+
+    suspend fun logUserAccess(entry: UserAccessLogEntry): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val uid = activeUid?.takeIf { it.isNotBlank() && authUser?.uid == it } ?: authUser?.uid
+            ?: return Result.failure(IllegalStateException("User not signed in"))
+        val ts = if (entry.timestampMillis > 0L) entry.timestampMillis else System.currentTimeMillis()
+        val logId = "log_${ts}_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+        val path = "users/$uid/user_access_logs/$logId"
+        return try {
+            val payload = FirestoreSyncMapper.userAccessLogToMap(
+                entry.copy(timestampMillis = ts, docId = logId)
+            )
+            db.collection("users")
+                .document(uid)
+                .collection("user_access_logs")
+                .document(logId)
+                .set(payload)
+                .await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun refreshUserAccessLogs(): Result<List<UserAccessLogEntry>> {
+        if (activeIsReadOnly) return Result.success(emptyList())
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val authUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        val uid = activeUid?.takeIf { it.isNotBlank() && it == authUid } ?: authUid
+            ?: return Result.failure(IllegalStateException("User not signed in"))
+        _isUserAccessLogsLoading.value = true
+        return try {
+            val snap = db.collection("users")
+                .document(uid)
+                .collection("user_access_logs")
+                .orderBy("timestampMillis", Query.Direction.DESCENDING)
+                .limit(200)
+                .get()
+                .await()
+            val list = snap.documents.mapNotNull { FirestoreSyncMapper.userAccessLogFromSnapshot(it) }
+            _userAccessLogs.value = list
+            Result.success(list)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "users/$uid/user_access_logs")
+            Result.failure(e)
+        } finally {
+            _isUserAccessLogsLoading.value = false
+        }
+    }
+
+    suspend fun clearAllUserAccessLogs(): Result<Unit> {
+        if (activeIsReadOnly) return Result.failure(IllegalStateException("Read-only access"))
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val authUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        val uid = activeUid?.takeIf { it.isNotBlank() && it == authUid } ?: authUid
+            ?: return Result.failure(IllegalStateException("User not signed in"))
+        return try {
+            val col = db.collection("users").document(uid).collection("user_access_logs")
+            val snap = col.get().await()
+            val docs = snap.documents
+            for (chunk in docs.chunked(400)) {
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+            _userAccessLogs.value = emptyList()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid/user_access_logs")
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun observeUserAccessLogs(db: FirebaseFirestore, uid: String) {
+        db.collection("users")
+            .document(uid)
+            .collection("user_access_logs")
+            .orderBy("timestampMillis", Query.Direction.DESCENDING)
+            .limit(200)
+            .snapshots()
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val root = firestoreError ?: error
+                handleFirestoreError(Exception(root), OperationType.LIST, "users/$uid/user_access_logs")
+            }
+            .collect { snapshot ->
+                val entries = snapshot.documents.mapNotNull { FirestoreSyncMapper.userAccessLogFromSnapshot(it) }
+                _userAccessLogs.value = entries
+            }
     }
 
     private suspend fun reconcileWithCloud(
@@ -1015,6 +1130,10 @@ class FirestoreCloudSyncManager(
                         val remoteSettings = FirestoreSyncMapper.settingsFromSnapshot(doc) ?: return@withLock
                         withRemoteApplySuppressed {
                             onPolicyThresholdSynced?.invoke(remoteSettings.dutyThresholdDays)
+                            onUserNotificationScheduleSynced?.invoke(
+                                remoteSettings.userNotificationHour,
+                                remoteSettings.userNotificationMinute
+                            )
                         }
                         return@withLock
                     }
@@ -1041,6 +1160,10 @@ class FirestoreCloudSyncManager(
             if (isReadOnlyMode) {
                 withRemoteApplySuppressed {
                     onPolicyThresholdSynced?.invoke(remoteSettings.dutyThresholdDays)
+                    onUserNotificationScheduleSynced?.invoke(
+                        remoteSettings.userNotificationHour,
+                        remoteSettings.userNotificationMinute
+                    )
                 }
             } else {
                 applyRemoteSettingsOnly(remoteSettings)

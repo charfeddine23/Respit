@@ -145,6 +145,8 @@
         "dismissedNotificationIds": { "type": "array", "items": { "type": "string" } },
         "recentSearches": { "type": "array", "items": { "type": "string" } },
         "permanenceCustomOrderIds": { "type": "array", "items": { "type": "integer" } },
+        "userNotificationHour": { "type": "integer", "description": "Daily hour (0-23) when USER alerts trigger" },
+        "userNotificationMinute": { "type": "integer", "description": "Daily minute (0-59) when USER alerts trigger" },
         "updatedAtMillis": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -167,7 +169,38 @@
         "dismissedNotificationIds",
         "recentSearches",
         "permanenceCustomOrderIds",
+        "userNotificationHour",
+        "userNotificationMinute",
         "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserAccessLog": {
+      "title": "UserAccessLog",
+      "description": "Audit log entry recorded whenever a USER opens or switches persona in the app.",
+      "type": "object",
+      "properties": {
+        "personnelId": { "type": "integer", "description": "Selected personnel ID (0 if unknown)" },
+        "personnelName": { "type": "string", "description": "Arabic or display name of active user" },
+        "personnelNameLatin": { "type": "string", "description": "Latin name of active user" },
+        "rank": { "type": "string", "description": "Rank of selected personnel" },
+        "eventType": { "type": "string", "description": "APP_LOGIN, PERSONA_SELECTED, or PERSONA_SWITCHED" },
+        "email": { "type": "string", "description": "Signed-in account email" },
+        "deviceInfo": { "type": "string", "description": "Compact Android device model/OS summary" },
+        "timestampMillis": { "type": "integer", "description": "Epoch millis when access occurred" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "personnelId",
+        "personnelName",
+        "personnelNameLatin",
+        "rank",
+        "eventType",
+        "email",
+        "deviceInfo",
+        "timestampMillis",
         "createdAt",
         "updatedAt"
       ]
@@ -189,6 +222,10 @@
     "/users/{userId}/preferences/{preferenceId}": {
       "schema": { "$ref": "#/entities/AppSettings" },
       "description": "User-scoped synchronized application settings (app_settings)."
+    },
+    "/users/{userId}/user_access_logs/{logId}": {
+      "schema": { "$ref": "#/entities/UserAccessLog" },
+      "description": "Append-only user session access audit logs visible to the administrator."
     }
   }
 }

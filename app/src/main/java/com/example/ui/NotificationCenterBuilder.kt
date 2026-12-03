@@ -8,6 +8,7 @@ import com.example.data.Personnel
 import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.util.AppLanguage
+import com.example.util.LeaveNotificationHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,7 +73,8 @@ internal object NotificationCenterBuilder {
                             personnelId = p.id,
                             type = "RETURNING_TODAY",
                             isPinned = notifId in pinnedIds,
-                            formattedDate = sdf.format(Date(p.returnDateMillis))
+                            formattedDate = sdf.format(Date(p.returnDateMillis)),
+                            occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey("RETURNING_TODAY", p.id, p.returnDateMillis)
                         )
                     )
                 }
@@ -102,7 +104,8 @@ internal object NotificationCenterBuilder {
                             personnelId = p.id,
                             type = "OVERDUE",
                             isPinned = notifId in pinnedIds,
-                            formattedDate = sdf.format(Date(p.returnDateMillis))
+                            formattedDate = sdf.format(Date(p.returnDateMillis)),
+                            occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey("OVERDUE", p.id, p.returnDateMillis)
                         )
                     )
                 }
@@ -135,7 +138,8 @@ internal object NotificationCenterBuilder {
                             personnelId = p.id,
                             type = "APPROACHING_RETURN",
                             isPinned = notifId in pinnedIds,
-                            formattedDate = sdf.format(Date(p.returnDateMillis))
+                            formattedDate = sdf.format(Date(p.returnDateMillis)),
+                            occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey("APPROACHING_RETURN", p.id, p.returnDateMillis)
                         )
                     )
                 }
@@ -165,7 +169,8 @@ internal object NotificationCenterBuilder {
                             personnelId = p.id,
                             type = "APPROACHING_START",
                             isPinned = notifId in pinnedIds,
-                            formattedDate = sdf.format(Date(p.startDateMillis))
+                            formattedDate = sdf.format(Date(p.startDateMillis)),
+                            occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey("APPROACHING_START", p.id, p.startDateMillis)
                         )
                     )
                 }
@@ -196,7 +201,8 @@ internal object NotificationCenterBuilder {
                             personnelId = p.id,
                             type = "ELIGIBLE",
                             isPinned = notifId in pinnedIds,
-                            formattedDate = sdf.format(Date(nowMillis))
+                            formattedDate = sdf.format(Date(nowMillis)),
+                            occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey("ELIGIBLE", p.id, nowMillis)
                         )
                     )
                 }
@@ -251,7 +257,14 @@ internal object NotificationCenterBuilder {
                     personnelId = person.id,
                     type = type,
                     isPinned = notifId in pinnedIds,
-                    formattedDate = dateStr
+                    formattedDate = dateStr,
+                    occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey(
+                        type = type,
+                        personnelId = person.id,
+                        referenceMillis = assignment.dateMillis,
+                        yearMonth = assignment.yearMonth,
+                        dayOfMonth = assignment.dayOfMonth
+                    )
                 )
             )
         }

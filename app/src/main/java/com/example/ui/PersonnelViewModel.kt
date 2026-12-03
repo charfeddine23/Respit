@@ -10,6 +10,8 @@ import com.example.R
 import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.cloud.FirestoreCloudSyncManager
 import com.example.cloud.SyncedAppSettings
+import com.example.cloud.UserAccessLogEntry
+import com.example.data.LiquidGlassOpticsConfig
 import com.example.data.AppDatabase
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -310,6 +312,20 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _cloudSelectionError = MutableStateFlow<String?>(null)
     val cloudSelectionError: StateFlow<String?> = _cloudSelectionError.asStateFlow()
 
+    val userNotificationHour = MutableStateFlow(settingsManager.userNotificationHour)
+    val userNotificationMinute = MutableStateFlow(settingsManager.userNotificationMinute)
+    val liquidGlassOptics = MutableStateFlow(settingsManager.liquidGlassOpticsConfig)
+
+    private val _userAccessLogsFallback = MutableStateFlow<List<UserAccessLogEntry>>(emptyList())
+    val userAccessLogs: StateFlow<List<UserAccessLogEntry>>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.userAccessLogs else _userAccessLogsFallback
+
+    private val _isUserAccessLogsLoadingFallback = MutableStateFlow(false)
+    val isUserAccessLogsLoading: StateFlow<Boolean>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.isUserAccessLogsLoading else _isUserAccessLogsLoadingFallback
+
+    private var sessionAccessLoggedKey: String? = null
+
     private var pendingUserEmail: String? = null
     private var pendingUserPassword: String? = null
     private var pendingUserSaveLogin: Boolean = false
@@ -350,6 +366,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         recentSearches.value = store.recentSearches
         selectedAnalyticsYear.value = store.selectedAnalyticsYear
         localPersonnelPinsFlow.value = store.pinnedPersonnelMap
+        userNotificationHour.value = store.userNotificationHour
+        userNotificationMinute.value = store.userNotificationMinute
+        liquidGlassOptics.value = store.liquidGlassOpticsConfig
     }
 
     fun previewAuthSettingsProfile(profile: SettingsProfile) {
@@ -498,14 +517,31 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             selectedPersonnelId = personnelId
         )
         pendingUserPassword = null
-        checkUpcomingNotifications()
+        com.example.worker.DailyAlertScheduler.scheduleDailyCheck(
+            context = getApplication(),
+            overrideHour = userNotificationHour.value,
+            overrideMinute = userNotificationMinute.value
+        )
+        sessionAccessLoggedKey = "USER:$personnelId"
+        recordUserAccessEvent(eventType = "PERSONA_SELECTED", personnelId = personnelId)
     }
 
     fun updateSelectedUserPersonnel(personnelId: Long) {
         if (personnelId <= 0L) return
         settingsManager.userSettings.selectedUserPersonnelId = personnelId
         _selectedUserPersonnelId.value = personnelId
-        checkUpcomingNotifications()
+        LeaveNotificationHelper.cancelNotificationsExceptPersonnel(
+            context = getApplication(),
+            keepPersonnelId = personnelId,
+            allKnownPersonnelIds = allPersonnel.value.map { it.id }
+        )
+        com.example.worker.DailyAlertScheduler.scheduleDailyCheck(
+            context = getApplication(),
+            overrideHour = userNotificationHour.value,
+            overrideMinute = userNotificationMinute.value
+        )
+        sessionAccessLoggedKey = "USER:$personnelId"
+        recordUserAccessEvent(eventType = "PERSONA_SWITCHED", personnelId = personnelId)
     }
 
     fun updateSignedInUserEmail(email: String?) {
@@ -585,6 +621,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun switchAccessRole() {
+        sessionAccessLoggedKey = null
         _signedInUserEmail.value = null
         settingsManager.savedAccessRole = ""
         currentAccessRole.value = AppAccessRole.UNSELECTED
@@ -593,6 +630,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun logoutAccessRole() {
+        sessionAccessLoggedKey = null
         _signedInUserEmail.value = null
         settingsManager.isAdminPasswordVerified = false
         settingsManager.isAdminLoginSaved = false
@@ -751,6 +789,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             dismissedNotificationIds = adminStore.dismissedNotificationIds.toList().sorted(),
             recentSearches = adminStore.recentSearches,
             permanenceCustomOrderIds = permanenceCustomOrderIds.value,
+            userNotificationHour = adminStore.userNotificationHour.coerceIn(0, 23),
+            userNotificationMinute = adminStore.userNotificationMinute.coerceIn(0, 59),
             updatedAtMillis = adminStore.settingsUpdatedAtMillis
         )
     }
@@ -787,6 +827,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             adminStore.pinnedNotificationIds = s.pinnedNotificationIds.toSet()
             adminStore.dismissedNotificationIds = s.dismissedNotificationIds.toSet()
             adminStore.recentSearches = s.recentSearches
+            val safeHour = s.userNotificationHour.coerceIn(0, 23)
+            val safeMinute = s.userNotificationMinute.coerceIn(0, 59)
+            adminStore.userNotificationHour = safeHour
+            adminStore.userNotificationMinute = safeMinute
+            settingsManager.userSettings.userNotificationHour = safeHour
+            settingsManager.userSettings.userNotificationMinute = safeMinute
             adminStore.settingsUpdatedAtMillis = s.updatedAtMillis
 
             settingsManager.isGoogleDriveSyncEnabled = s.isDriveSyncEnabled
@@ -804,6 +850,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             ) {
                 reloadProfileSettings(SettingsProfile.ADMIN)
             }
+            com.example.worker.DailyAlertScheduler.scheduleDailyCheck(getApplication(), safeHour, safeMinute)
         }
     }
 
@@ -872,6 +919,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             },
             onPolicyThresholdSynced = { syncedThreshold ->
                 applyCloudPolicyThreshold(syncedThreshold)
+            },
+            onUserNotificationScheduleSynced = { syncedHour, syncedMinute ->
+                applyCloudUserNotificationSchedule(syncedHour, syncedMinute)
             }
         )
 
@@ -1133,17 +1183,113 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun checkUpcomingNotifications(): Int {
         val role = currentAccessRole.value
-        val targetId = _selectedUserPersonnelId.value
         val activeList = allPersonnel.value
-        val scopedId = if (role == AppAccessRole.USER) targetId else null
+        if (role == AppAccessRole.USER) {
+            // USER role receives mandatory scheduled alerts only at the Admin-configured evening hour (default 20:00)
+            // and never on app entry, resume, or persona switch.
+            val targetId = _selectedUserPersonnelId.value
+            if (targetId > 0L) {
+                LeaveNotificationHelper.cancelNotificationsExceptPersonnel(
+                    context = getApplication(),
+                    keepPersonnelId = targetId,
+                    allKnownPersonnelIds = activeList.map { it.id }
+                )
+            }
+            com.example.worker.DailyAlertScheduler.scheduleDailyCheck(
+                context = getApplication(),
+                overrideHour = userNotificationHour.value,
+                overrideMinute = userNotificationMinute.value
+            )
+            return 0
+        }
+        if (role != AppAccessRole.ADMINISTRATOR) return 0
+
+        val store = settingsManager.adminSettings
         return LeaveNotificationHelper.checkDailyAlerts(
             context = getApplication(),
             personnelList = activeList,
             permanenceAssignments = allPermanenceAssignments.value,
-            scopedPersonnelId = scopedId,
+            scopedPersonnelId = null,
             allKnownIds = activeList.map { it.id },
-            lang = currentLanguage.value.code
+            lang = currentLanguage.value.code,
+            alreadyDispatchedKeys = store.dispatchedNotificationKeys,
+            viewedKeys = store.viewedNotificationKeys,
+            onDispatchedKeys = { dispatched -> store.markNotificationsDispatched(dispatched) }
         )
+    }
+
+    fun markNotificationViewed(notification: AppNotification) {
+        val key = notification.occurrenceKey.ifBlank { notification.id }
+        markNotificationKeyViewed(key)
+    }
+
+    fun markNotificationKeyViewed(key: String) {
+        if (key.isBlank()) return
+        val profile = if (currentAccessRole.value == AppAccessRole.USER) {
+            SettingsProfile.USER
+        } else {
+            SettingsProfile.ADMIN
+        }
+        settingsManager.storeFor(profile).markNotificationViewed(key)
+    }
+
+    fun updateLiquidGlassOptics(transform: (LiquidGlassOpticsConfig) -> LiquidGlassOpticsConfig) {
+        val updated = transform(liquidGlassOptics.value).clamped()
+        liquidGlassOptics.value = updated
+        settingsManager.liquidGlassOpticsConfig = updated
+    }
+
+    fun resetLiquidGlassOptics() {
+        val defaults = LiquidGlassOpticsConfig.Default
+        liquidGlassOptics.value = defaults
+        settingsManager.liquidGlassOpticsConfig = defaults
+    }
+
+    fun recordUserAccessSessionIfNeeded() {
+        if (currentAccessRole.value != AppAccessRole.USER) return
+        val pid = _selectedUserPersonnelId.value
+        if (pid <= 0L) return
+        val sessionKey = "USER:$pid"
+        if (sessionAccessLoggedKey == sessionKey) return
+        sessionAccessLoggedKey = sessionKey
+        recordUserAccessEvent(eventType = "APP_LOGIN", personnelId = pid)
+    }
+
+    private fun recordUserAccessEvent(eventType: String, personnelId: Long) {
+        if (!::cloudSyncManager.isInitialized) return
+        val person = allPersonnel.value.firstOrNull { it.id == personnelId }
+            ?: _cloudSelectionPersonnel.value.firstOrNull { it.id == personnelId }
+        val email = _signedInUserEmail.value
+            ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull()
+            ?: ""
+        val deviceInfo = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})".trim().take(150)
+        val entry = UserAccessLogEntry(
+            personnelId = personnelId.coerceAtLeast(0L),
+            personnelName = person?.fullName.orEmpty(),
+            personnelNameLatin = person?.fullNameLatin.orEmpty(),
+            rank = person?.rank.orEmpty(),
+            eventType = eventType,
+            email = email,
+            deviceInfo = deviceInfo,
+            timestampMillis = System.currentTimeMillis()
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncManager.logUserAccess(entry)
+        }
+    }
+
+    fun refreshUserAccessLogs() {
+        if (isReadOnlyUser || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncManager.refreshUserAccessLogs()
+        }
+    }
+
+    fun clearUserAccessLogs() {
+        if (isReadOnlyUser || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch(Dispatchers.IO) {
+            cloudSyncManager.clearAllUserAccessLogs()
+        }
     }
 
     val pinnedNotificationIds = MutableStateFlow<Set<String>>(settingsManager.pinnedNotificationIds)
@@ -1191,6 +1337,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun dismissNotification(id: String) {
+        notifications.value.firstOrNull { it.id == id }?.let { markNotificationViewed(it) }
         val dismissed = settingsManager.dismissedNotificationIds.toMutableSet()
         dismissed.add(id)
         settingsManager.dismissedNotificationIds = dismissed
@@ -1206,7 +1353,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun clearAllNotifications() {
-        val allIds = notifications.value.map { it.id }.toSet()
+        val currentNotifs = notifications.value
+        val occurrenceKeys = currentNotifs.map { it.occurrenceKey.ifBlank { it.id } }
+        val profile = if (currentAccessRole.value == AppAccessRole.USER) SettingsProfile.USER else SettingsProfile.ADMIN
+        settingsManager.storeFor(profile).markNotificationsViewed(occurrenceKeys)
+
+        val allIds = currentNotifs.map { it.id }.toSet()
         val dismissed = settingsManager.dismissedNotificationIds.toMutableSet()
         dismissed.addAll(allIds)
         settingsManager.dismissedNotificationIds = dismissed
@@ -1236,6 +1388,34 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 dutyThresholdDays.value = safeDays
             }
         }
+    }
+
+    private suspend fun applyCloudUserNotificationSchedule(hour: Int, minute: Int) {
+        val safeHour = hour.coerceIn(0, 23)
+        val safeMinute = minute.coerceIn(0, 59)
+        withContext(Dispatchers.Main.immediate) {
+            settingsManager.adminSettings.userNotificationHour = safeHour
+            settingsManager.adminSettings.userNotificationMinute = safeMinute
+            settingsManager.userSettings.userNotificationHour = safeHour
+            settingsManager.userSettings.userNotificationMinute = safeMinute
+            userNotificationHour.value = safeHour
+            userNotificationMinute.value = safeMinute
+            com.example.worker.DailyAlertScheduler.scheduleDailyCheck(getApplication(), safeHour, safeMinute)
+        }
+    }
+
+    fun setUserNotificationSchedule(hour: Int, minute: Int) {
+        if (isReadOnlyUser) return
+        val safeHour = hour.coerceIn(0, 23)
+        val safeMinute = minute.coerceIn(0, 59)
+        settingsManager.adminSettings.userNotificationHour = safeHour
+        settingsManager.adminSettings.userNotificationMinute = safeMinute
+        settingsManager.userSettings.userNotificationHour = safeHour
+        settingsManager.userSettings.userNotificationMinute = safeMinute
+        userNotificationHour.value = safeHour
+        userNotificationMinute.value = safeMinute
+        com.example.worker.DailyAlertScheduler.scheduleDailyCheck(getApplication(), safeHour, safeMinute)
+        notifyLocalSettingsModified()
     }
 
     fun setDutyThreshold(days: Int) {

@@ -107,7 +107,26 @@ function makeSettingsPayload(overrides = {}) {
     dismissedNotificationIds: ["notif_2"],
     recentSearches: ["DZ-160492"],
     permanenceCustomOrderIds: [1, 2, 3],
+    userNotificationHour: 20,
+    userNotificationMinute: 0,
     updatedAtMillis: 1732000000000,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+function makeAccessLogPayload(overrides = {}) {
+  const ts = nowServerTs();
+  return {
+    personnelId: 1,
+    personnelName: "عبد الرحمن بلقاسمي",
+    personnelNameLatin: "Abderrahmane Belkacemi",
+    rank: "ملازم أول - Lieutenant",
+    eventType: "APP_LOGIN",
+    email: "user@example.com",
+    deviceInfo: "Pixel 8 (Android 15)",
+    timestampMillis: 1732000000000,
     createdAt: ts,
     updatedAt: ts,
     ...overrides,
@@ -311,6 +330,8 @@ test("owner can create, read, and update app_settings preference doc only", asyn
     docRef.update({
       dutyThresholdDays: 60,
       language: "fr",
+      userNotificationHour: 21,
+      userNotificationMinute: 30,
       updatedAtMillis: 1732900000000,
       updatedAt: nowServerTs(),
     })
@@ -322,5 +343,49 @@ test("owner can create, read, and update app_settings preference doc only", asyn
       updatedAt: nowServerTs(),
     })
   );
+  await assertFails(
+    docRef.update({
+      userNotificationHour: 24,
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    docRef.update({
+      userNotificationMinute: 60,
+      updatedAt: nowServerTs(),
+    })
+  );
   await assertFails(docRef.delete());
+});
+
+test("owner can create, list, and delete user_access_logs but cannot update or forge invalid events", async () => {
+  const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  const userBDb = testEnv.authenticatedContext("uid-b").firestore(DATABASE_ID);
+  const col = userADb.collection("users").doc("uid-a").collection("user_access_logs");
+  const docRef = col.doc("log_1732000000000");
+
+  await assertSucceeds(docRef.set(makeAccessLogPayload()));
+  await assertSucceeds(col.get());
+
+  // Cross-user access fails
+  await assertFails(
+    userBDb.collection("users").doc("uid-a").collection("user_access_logs").get()
+  );
+
+  // Updates are disallowed on append-only logs
+  await assertFails(
+    docRef.update({
+      eventType: "PERSONA_SELECTED",
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Invalid eventType or invalid doc ID fails
+  await assertFails(col.doc("bad").set(makeAccessLogPayload()));
+  await assertFails(
+    col.doc("log_1732000000001").set(makeAccessLogPayload({ eventType: "UNKNOWN_EVENT" }))
+  );
+
+  // Owner delete succeeds (clear logs)
+  await assertSucceeds(docRef.delete());
 });

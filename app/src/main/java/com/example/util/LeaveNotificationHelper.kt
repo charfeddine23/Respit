@@ -101,17 +101,42 @@ object LeaveNotificationHelper {
         }
     }
 
+    fun buildOccurrenceKey(
+        type: String,
+        personnelId: Long,
+        referenceMillis: Long = 0L,
+        yearMonth: String = "",
+        dayOfMonth: Int = 0
+    ): String = when (type) {
+        "PERMANENCE_TODAY", "PERMANENCE_TOMORROW" -> {
+            val slot = if (yearMonth.isNotBlank() && dayOfMonth > 0) {
+                "${yearMonth}_${dayOfMonth}"
+            } else {
+                Personnel.toStartOfDay(referenceMillis).toString()
+            }
+            "$type:$slot:$personnelId"
+        }
+        "OVERDUE", "RETURNING_TODAY", "APPROACHING_START", "APPROACHING_RETURN" -> {
+            "$type:$personnelId:${Personnel.toStartOfDay(referenceMillis)}"
+        }
+        else -> "$type:$personnelId"
+    }
+
     private fun buildContentPendingIntent(
         context: Context,
         requestCode: Int,
         personnelId: Long,
-        openPermanence: Boolean = false
+        openPermanence: Boolean = false,
+        occurrenceKey: String = ""
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("open_notifications", true)
             putExtra("personnel_id", personnelId)
             putExtra("open_permanence", openPermanence)
+            if (occurrenceKey.isNotBlank()) {
+                putExtra("notif_key", occurrenceKey)
+            }
         }
         return PendingIntent.getActivity(
             context,
@@ -247,7 +272,10 @@ object LeaveNotificationHelper {
         scopedPersonnelId: Long? = null,
         allKnownIds: Collection<Long> = personnelList.map { it.id },
         lang: String = "ar",
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        alreadyDispatchedKeys: Set<String> = emptySet(),
+        viewedKeys: Set<String> = emptySet(),
+        onDispatchedKeys: (Set<String>) -> Unit = {}
     ): Int {
         val scopedList = when {
             scopedPersonnelId != null && scopedPersonnelId > 0L -> {
@@ -261,8 +289,22 @@ object LeaveNotificationHelper {
             else -> personnelList
         }
 
-        var count = checkApproachingLeaves(context, scopedList, lang, nowMillis)
-        if (!hasNotificationPermission(context)) return count
+        val blockedKeys = alreadyDispatchedKeys + viewedKeys
+        val newlyDispatched = linkedSetOf<String>()
+
+        var count = checkApproachingLeaves(
+            context = context,
+            list = scopedList,
+            lang = lang,
+            nowMillis = nowMillis,
+            alreadyDispatchedKeys = blockedKeys,
+            viewedKeys = viewedKeys,
+            onDispatchedKeys = { newlyDispatched.addAll(it) }
+        )
+        if (!hasNotificationPermission(context)) {
+            if (newlyDispatched.isNotEmpty()) onDispatchedKeys(newlyDispatched)
+            return count
+        }
         createNotificationChannel(context, lang)
 
         val appLang = AppLanguage.fromCode(lang)
@@ -275,11 +317,25 @@ object LeaveNotificationHelper {
             val shiftDay = Personnel.toStartOfDay(assignment.dateMillis)
             val daysUntilShift = Personnel.signedDaysBetween(today, shiftDay)
             if (daysUntilShift in 0L..1L) {
-                sendPermanenceShiftNotification(context, person, assignment, daysUntilShift == 0L, appLang)
-                count++
+                val isToday = daysUntilShift == 0L
+                val key = buildOccurrenceKey(
+                    type = if (isToday) "PERMANENCE_TODAY" else "PERMANENCE_TOMORROW",
+                    personnelId = person.id,
+                    referenceMillis = assignment.dateMillis,
+                    yearMonth = assignment.yearMonth,
+                    dayOfMonth = assignment.dayOfMonth
+                )
+                if (key !in blockedKeys) {
+                    sendPermanenceShiftNotification(context, person, assignment, isToday, appLang, key)
+                    newlyDispatched.add(key)
+                    count++
+                }
             }
         }
 
+        if (newlyDispatched.isNotEmpty()) {
+            onDispatchedKeys(newlyDispatched)
+        }
         return count
     }
 
@@ -291,7 +347,10 @@ object LeaveNotificationHelper {
         context: Context,
         list: List<Personnel>,
         lang: String = "ar",
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        alreadyDispatchedKeys: Set<String> = emptySet(),
+        viewedKeys: Set<String> = emptySet(),
+        onDispatchedKeys: (Set<String>) -> Unit = {}
     ): Int {
         if (!hasNotificationPermission(context)) return 0
         createNotificationChannel(context, lang)
@@ -299,6 +358,8 @@ object LeaveNotificationHelper {
         val appLang = AppLanguage.fromCode(lang)
         val today = Personnel.toStartOfDay(nowMillis)
         val summaryLines = mutableListOf<String>()
+        val blockedKeys = alreadyDispatchedKeys + viewedKeys
+        val newlyDispatched = linkedSetOf<String>()
 
         list.forEach { p ->
             val hasValidDates = p.startDateMillis > 0L && p.returnDateMillis > 0L
@@ -309,26 +370,45 @@ object LeaveNotificationHelper {
 
             when {
                 !p.isReturnedToDuty && p.status == LeaveStatus.OVERDUE -> {
-                    sendOverdueNotification(context, p, appLang)
-                    summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — +${p.daysOverdue}d")
+                    val key = buildOccurrenceKey("OVERDUE", p.id, p.returnDateMillis)
+                    if (key !in blockedKeys) {
+                        sendOverdueNotification(context, p, appLang, key)
+                        newlyDispatched.add(key)
+                        summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — +${p.daysOverdue}d")
+                    }
                 }
                 !p.isReturnedToDuty && p.status == LeaveStatus.RETURNING_TODAY -> {
-                    sendReturningTodayNotification(context, p, appLang)
-                    summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${p.formattedReturnDate}")
+                    val key = buildOccurrenceKey("RETURNING_TODAY", p.id, p.returnDateMillis)
+                    if (key !in blockedKeys) {
+                        sendReturningTodayNotification(context, p, appLang, key)
+                        newlyDispatched.add(key)
+                        summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${p.formattedReturnDate}")
+                    }
                 }
                 hasValidDates && !p.isReturnedToDuty && daysUntilStart in 0..2 && today <= startDay -> {
-                    sendApproachingStartNotification(context, p, daysUntilStart, appLang)
-                    summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${p.formattedStartDate}")
+                    val key = buildOccurrenceKey("APPROACHING_START", p.id, p.startDateMillis)
+                    if (key !in blockedKeys) {
+                        sendApproachingStartNotification(context, p, daysUntilStart, appLang, key)
+                        newlyDispatched.add(key)
+                        summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${p.formattedStartDate}")
+                    }
                 }
                 hasValidDates && !p.isReturnedToDuty && daysUntilReturn in 1..2 -> {
-                    sendApproachingReturnNotification(context, p, daysUntilReturn, appLang)
-                    summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${p.formattedReturnDate}")
+                    val key = buildOccurrenceKey("APPROACHING_RETURN", p.id, p.returnDateMillis)
+                    if (key !in blockedKeys) {
+                        sendApproachingReturnNotification(context, p, daysUntilReturn, appLang, key)
+                        newlyDispatched.add(key)
+                        summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${p.formattedReturnDate}")
+                    }
                 }
             }
         }
 
         if (summaryLines.size >= 2) {
             postSummaryNotification(context, summaryLines, appLang)
+        }
+        if (newlyDispatched.isNotEmpty()) {
+            onDispatchedKeys(newlyDispatched)
         }
 
         return summaryLines.size
@@ -372,11 +452,17 @@ object LeaveNotificationHelper {
     private fun sendOverdueNotification(
         context: Context,
         personnel: Personnel,
-        appLang: AppLanguage
+        appLang: AppLanguage,
+        occurrenceKey: String
     ) {
         val rankStr = formatRank(personnel.rank, appLang)
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
-        val pendingIntent = buildContentPendingIntent(context, personnel.id.toInt() + 6000, personnel.id)
+        val pendingIntent = buildContentPendingIntent(
+            context = context,
+            requestCode = personnel.id.toInt() + 6000,
+            personnelId = personnel.id,
+            occurrenceKey = occurrenceKey
+        )
         val openActionLabel = AppStrings.get("notif_action_open", appLang)
 
         val subText = when (appLang) {
@@ -442,12 +528,18 @@ object LeaveNotificationHelper {
         context: Context,
         personnel: Personnel,
         daysUntilStart: Long,
-        appLang: AppLanguage
+        appLang: AppLanguage,
+        occurrenceKey: String
     ) {
         val rankStr = formatRank(personnel.rank, appLang)
         val leaveTypeStr = formatLeaveType(personnel.leaveType, appLang)
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
-        val pendingIntent = buildContentPendingIntent(context, personnel.id.toInt() + 2000, personnel.id)
+        val pendingIntent = buildContentPendingIntent(
+            context = context,
+            requestCode = personnel.id.toInt() + 2000,
+            personnelId = personnel.id,
+            occurrenceKey = occurrenceKey
+        )
         val openActionLabel = AppStrings.get("notif_action_open", appLang)
 
         val timeText = when (daysUntilStart) {
@@ -529,11 +621,17 @@ object LeaveNotificationHelper {
     private fun sendReturningTodayNotification(
         context: Context,
         personnel: Personnel,
-        appLang: AppLanguage
+        appLang: AppLanguage,
+        occurrenceKey: String
     ) {
         val rankStr = formatRank(personnel.rank, appLang)
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
-        val pendingIntent = buildContentPendingIntent(context, personnel.id.toInt() + 3000, personnel.id)
+        val pendingIntent = buildContentPendingIntent(
+            context = context,
+            requestCode = personnel.id.toInt() + 3000,
+            personnelId = personnel.id,
+            occurrenceKey = occurrenceKey
+        )
         val openActionLabel = AppStrings.get("notif_action_open", appLang)
 
         val subText = when (appLang) {
@@ -595,11 +693,17 @@ object LeaveNotificationHelper {
         context: Context,
         personnel: Personnel,
         daysUntilReturn: Long,
-        appLang: AppLanguage
+        appLang: AppLanguage,
+        occurrenceKey: String
     ) {
         val rankStr = formatRank(personnel.rank, appLang)
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
-        val pendingIntent = buildContentPendingIntent(context, personnel.id.toInt() + 4000, personnel.id)
+        val pendingIntent = buildContentPendingIntent(
+            context = context,
+            requestCode = personnel.id.toInt() + 4000,
+            personnelId = personnel.id,
+            occurrenceKey = occurrenceKey
+        )
         val openActionLabel = AppStrings.get("notif_action_open", appLang)
 
         val subText = when (appLang) {
@@ -662,7 +766,8 @@ object LeaveNotificationHelper {
         personnel: Personnel,
         assignment: PermanenceAssignment,
         isToday: Boolean,
-        appLang: AppLanguage
+        appLang: AppLanguage,
+        occurrenceKey: String
     ) {
         val rankStr = formatRank(personnel.rank, appLang)
         val displayName = personnel.getLocalizedName(appLang)
@@ -672,7 +777,8 @@ object LeaveNotificationHelper {
             context = context,
             requestCode = personnel.id.toInt() + notifOffset,
             personnelId = personnel.id,
-            openPermanence = true
+            openPermanence = true,
+            occurrenceKey = occurrenceKey
         )
         val openActionLabel = AppStrings.get("notif_action_open", appLang)
 

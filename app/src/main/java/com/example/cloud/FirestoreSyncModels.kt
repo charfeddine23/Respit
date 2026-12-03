@@ -1,10 +1,12 @@
 package com.example.cloud
 
+import androidx.annotation.Keep
 import com.example.data.LeaveRecord
 import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.IgnoreExtraProperties
 
 enum class CloudSyncPhase {
     LOCAL_ONLY_GUEST,
@@ -44,7 +46,23 @@ data class SyncedAppSettings(
     val dismissedNotificationIds: List<String>,
     val recentSearches: List<String>,
     val permanenceCustomOrderIds: List<Long>,
+    val userNotificationHour: Int = 20,
+    val userNotificationMinute: Int = 0,
     val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserAccessLogEntry(
+    val docId: String = "",
+    val personnelId: Long = 0L,
+    val personnelName: String = "",
+    val personnelNameLatin: String = "",
+    val rank: String = "",
+    val eventType: String = "APP_LOGIN",
+    val email: String = "",
+    val deviceInfo: String = "",
+    val timestampMillis: Long = 0L
 )
 
 object FirestoreSyncMapper {
@@ -118,7 +136,8 @@ object FirestoreSyncMapper {
         append(s.pinnedNotificationIds.joinToString(",")).append('|')
         append(s.dismissedNotificationIds.joinToString(",")).append('|')
         append(s.recentSearches.joinToString(",")).append('|')
-        append(s.permanenceCustomOrderIds.joinToString(","))
+        append(s.permanenceCustomOrderIds.joinToString(",")).append('|')
+        append(s.userNotificationHour).append(':').append(s.userNotificationMinute)
     }
 
     fun personnelToMap(
@@ -311,6 +330,8 @@ object FirestoreSyncMapper {
             "dismissedNotificationIds" to s.dismissedNotificationIds.distinct().take(500),
             "recentSearches" to s.recentSearches.distinct().take(10),
             "permanenceCustomOrderIds" to s.permanenceCustomOrderIds.distinct().filter { it > 0L }.take(500),
+            "userNotificationHour" to s.userNotificationHour.coerceIn(0, 23),
+            "userNotificationMinute" to s.userNotificationMinute.coerceIn(0, 59),
             "updatedAtMillis" to updatedAtMillis.coerceAtLeast(0L),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -359,7 +380,44 @@ object FirestoreSyncMapper {
             dismissedNotificationIds = dismissed,
             recentSearches = recent,
             permanenceCustomOrderIds = permOrder,
+            userNotificationHour = (doc.getLong("userNotificationHour") ?: 20L).toInt().coerceIn(0, 23),
+            userNotificationMinute = (doc.getLong("userNotificationMinute") ?: 0L).toInt().coerceIn(0, 59),
             updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
+        )
+    }
+
+    fun userAccessLogToMap(entry: UserAccessLogEntry): Map<String, Any> {
+        val allowedEvent = if (entry.eventType in setOf("APP_LOGIN", "PERSONA_SELECTED", "PERSONA_SWITCHED")) {
+            entry.eventType
+        } else {
+            "APP_LOGIN"
+        }
+        return linkedMapOf(
+            "personnelId" to entry.personnelId.coerceAtLeast(0L),
+            "personnelName" to entry.personnelName.take(200),
+            "personnelNameLatin" to entry.personnelNameLatin.take(200),
+            "rank" to entry.rank.take(120),
+            "eventType" to allowedEvent,
+            "email" to entry.email.take(200),
+            "deviceInfo" to entry.deviceInfo.take(160),
+            "timestampMillis" to entry.timestampMillis.coerceAtLeast(0L),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+    }
+
+    fun userAccessLogFromSnapshot(doc: DocumentSnapshot): UserAccessLogEntry? {
+        if (!doc.exists()) return null
+        return UserAccessLogEntry(
+            docId = doc.id,
+            personnelId = (doc.getLong("personnelId") ?: 0L).coerceAtLeast(0L),
+            personnelName = doc.getString("personnelName") ?: "",
+            personnelNameLatin = doc.getString("personnelNameLatin") ?: "",
+            rank = doc.getString("rank") ?: "",
+            eventType = doc.getString("eventType") ?: "APP_LOGIN",
+            email = doc.getString("email") ?: "",
+            deviceInfo = doc.getString("deviceInfo") ?: "",
+            timestampMillis = (doc.getLong("timestampMillis") ?: 0L).coerceAtLeast(0L)
         )
     }
 }

@@ -11,7 +11,10 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -19,6 +22,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.auth.SavedCredentialVault
 import com.example.data.AppDatabase
+import com.example.data.LiquidGlassOpticsConfig
 import com.example.data.PermanenceAssignment
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
@@ -31,6 +35,7 @@ import com.example.util.AppUpdateManager
 import com.example.util.InstallLaunchResult
 import com.example.util.LeaveNotificationHelper
 import com.example.util.PdfExporter
+import com.example.worker.DailyAlertScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -493,6 +498,322 @@ class ProImprovementsRobolectricTest {
             }
             composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_detail_pane").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun dashboardGreeting_displaysSelectedUserNameDirectlyAfterGreeting() {
+        val selectedUser = Personnel(
+            id = 77L,
+            fullName = "كريم المستخدم",
+            fullNameLatin = "Karim User",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-77",
+            startDateMillis = startOfDayOffset(-20),
+            returnDateMillis = startOfDayOffset(-10),
+            isReturnedToDuty = true
+        )
+        runBlocking(Dispatchers.IO) {
+            AppDatabase.getDatabase(context).personnelDao().insert(selectedUser)
+        }
+        SettingsManager(context).userSettings.selectedUserPersonnelId = 77L
+
+        val userIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
+        }
+        ActivityScenario.launch<MainActivity>(userIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("dashboard_greeting_text").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("كريم المستخدم", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText("كريم المستخدم", substring = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            )
+        }
+
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("dashboard_greeting_text").fetchSemanticsNodes().isNotEmpty() &&
+                    composeRule.onAllNodesWithText("المسؤول", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun adminNotifications_sendOnceAndSuppressPermanentlyAfterViewing() {
+        Shadows.shadowOf(context as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val today = startOfDayOffset(0)
+        val person = Personnel(
+            id = 61L,
+            fullName = "ياسين إشعار",
+            rank = "رقيب - Sergent",
+            registrationNumber = "DZ-61",
+            startDateMillis = startOfDayOffset(-5),
+            returnDateMillis = startOfDayOffset(1),
+            isReturnedToDuty = false
+        )
+        val settingsManager = SettingsManager(context)
+        val adminStore = settingsManager.adminSettings
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val shadowNm = Shadows.shadowOf(nm)
+
+        // First dispatch: posts alert and records its occurrenceKey
+        val dispatchedKeys = mutableListOf<String>()
+        val firstCount = LeaveNotificationHelper.checkApproachingLeaves(
+            context = context,
+            list = listOf(person),
+            lang = "ar",
+            nowMillis = today + 1_000L,
+            alreadyDispatchedKeys = adminStore.dispatchedNotificationKeys,
+            viewedKeys = adminStore.viewedNotificationKeys,
+            onDispatchedKeys = { dispatchedKeys.addAll(it) }
+        )
+        assertTrue(firstCount > 0)
+        assertTrue(dispatchedKeys.isNotEmpty())
+        adminStore.markNotificationsDispatched(dispatchedKeys)
+
+        // Re-running on re-entry must NOT repeat already dispatched alert
+        nm.cancelAll()
+        val repeatCount = LeaveNotificationHelper.checkApproachingLeaves(
+            context = context,
+            list = listOf(person),
+            lang = "ar",
+            nowMillis = today + 2_000L,
+            alreadyDispatchedKeys = adminStore.dispatchedNotificationKeys,
+            viewedKeys = adminStore.viewedNotificationKeys
+        )
+        assertEquals(0, repeatCount)
+
+        // Mark viewed and verify permanent suppression even if dispatched store is cleared
+        adminStore.markNotificationsViewed(dispatchedKeys)
+        adminStore.dispatchedNotificationKeys = emptySet()
+        val afterViewCount = LeaveNotificationHelper.checkApproachingLeaves(
+            context = context,
+            list = listOf(person),
+            lang = "ar",
+            nowMillis = today + 3_000L,
+            alreadyDispatchedKeys = adminStore.dispatchedNotificationKeys,
+            viewedKeys = adminStore.viewedNotificationKeys
+        )
+        assertEquals(0, afterViewCount)
+    }
+
+    @Test
+    fun userMode_blocksForegroundNotifications_andComputes2000DailyWindowAccurately() {
+        Shadows.shadowOf(context as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val tomorrow = startOfDayOffset(1)
+        val user = Personnel(
+            id = 72L,
+            fullName = "أنس خفارة الغد",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DZ-72",
+            startDateMillis = startOfDayOffset(-20),
+            returnDateMillis = startOfDayOffset(-10),
+            isReturnedToDuty = true
+        )
+        val tomorrowAssignment = PermanenceAssignment(
+            id = 72L,
+            yearMonth = "2026-12",
+            dayOfMonth = 3,
+            dateMillis = tomorrow,
+            dayOfWeek = Calendar.THURSDAY,
+            isWeekendDay = false,
+            personnelId = 72L
+        )
+        runBlocking(Dispatchers.IO) {
+            val db = AppDatabase.getDatabase(context)
+            db.personnelDao().insert(user)
+            db.permanenceDao().upsertAll(listOf(tomorrowAssignment))
+        }
+
+        SettingsManager(context).userSettings.selectedUserPersonnelId = 72L
+        val vm = PersonnelViewModel(context.applicationContext as Application)
+        vm.setRobolectricTestRole(AppAccessRole.USER)
+        val sentForegroundCount = vm.checkUpcomingNotifications()
+        assertEquals(0, sentForegroundCount)
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        assertTrue(Shadows.shadowOf(nm).allNotifications.isEmpty())
+
+        val cal1930 = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 19)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val cal2005 = Calendar.getInstance().apply {
+            timeInMillis = cal1930.timeInMillis
+            set(Calendar.HOUR_OF_DAY, 20)
+            set(Calendar.MINUTE, 5)
+        }
+        assertFalse(DailyAlertScheduler.isAtOrAfterTodayScheduledTime(cal1930.timeInMillis, 20, 0))
+        assertTrue(DailyAlertScheduler.isAtOrAfterTodayScheduledTime(cal2005.timeInMillis, 20, 0))
+
+        val nextFrom1930 = Calendar.getInstance().apply {
+            timeInMillis = DailyAlertScheduler.computeNextTriggerMillis(cal1930.timeInMillis, 20, 0)
+        }
+        assertEquals(cal1930.get(Calendar.DAY_OF_YEAR), nextFrom1930.get(Calendar.DAY_OF_YEAR))
+        assertEquals(20, nextFrom1930.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, nextFrom1930.get(Calendar.MINUTE))
+
+        val nextFrom2005 = Calendar.getInstance().apply {
+            timeInMillis = DailyAlertScheduler.computeNextTriggerMillis(cal2005.timeInMillis, 20, 0)
+        }
+        assertTrue(nextFrom2005.timeInMillis > cal2005.timeInMillis)
+        assertEquals(20, nextFrom2005.get(Calendar.HOUR_OF_DAY))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun adminSettings_exposesUserAccessLogAndNotificationTime_whileUserModeLocksBoth() {
+        val user = Personnel(
+            id = 83L,
+            fullName = "عمر الصلاحيات",
+            fullNameLatin = "Omar Perms",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-83",
+            startDateMillis = startOfDayOffset(-20),
+            returnDateMillis = startOfDayOffset(-10),
+            isReturnedToDuty = true
+        )
+        runBlocking(Dispatchers.IO) {
+            AppDatabase.getDatabase(context).personnelDao().insert(user)
+        }
+        SettingsManager(context).userSettings.selectedUserPersonnelId = 83L
+
+        // Verify ViewModel guards
+        val vm = PersonnelViewModel(context.applicationContext as Application)
+        vm.setRobolectricTestRole(AppAccessRole.USER)
+        vm.setUserNotificationSchedule(22, 15)
+        assertEquals(20, vm.userNotificationHour.value)
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.setUserNotificationSchedule(21, 30)
+        assertEquals(21, vm.userNotificationHour.value)
+        assertEquals(30, vm.userNotificationMinute.value)
+
+        // Admin UI check
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("bottom_nav_settings").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("settings_nav_user_access_log").fetchSemanticsNodes().isNotEmpty()
+            }
+            // Bring drawer_update_item (below user_access_log) into view so user_access_log sits cleanly above the floating dock
+            composeRule.onNodeWithTag("drawer_update_item").performScrollTo()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_nav_user_access_log").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_nav_user_access_log").performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("settings_user_access_log_page").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("settings_nav_notifications").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("drawer_update_item").performScrollTo()
+            composeRule.onNodeWithTag("settings_nav_notifications").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("admin_user_notif_time_card").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("settings_notifications_page").performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("notif_preset_21_00").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(21, SettingsManager(context).userNotificationHour)
+        }
+
+        // User UI check: user_access_log must be hidden, schedule card must be read-only
+        val userIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
+        }
+        ActivityScenario.launch<MainActivity>(userIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("bottom_nav_settings").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("settings_nav_notifications").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(composeRule.onAllNodesWithTag("settings_nav_user_access_log").fetchSemanticsNodes().isEmpty())
+            composeRule.onNodeWithTag("drawer_update_item").performScrollTo()
+            composeRule.onNodeWithTag("settings_nav_notifications").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("user_notif_schedule_readonly_note").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(composeRule.onAllNodesWithTag("notif_hour_plus").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h915dp")
+    fun appearance_liquidGlassLab_displaysAndResetsAllFourNewOpticsUniforms() {
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("bottom_nav_settings").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("settings_nav_appearance").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("settings_nav_appearance").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("appearance_liquid_glass_lab_button").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("settings_appearance_page").performTouchInput { swipeUp() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("appearance_liquid_glass_lab_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("liquid_glass_lab_screen").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("liquid_glass_lens_preview").assertIsDisplayed()
+            composeRule.onNodeWithTag("optics_controls_sheet").assertIsDisplayed()
+
+            composeRule.onNodeWithTag("optics_slider_edge_falloff").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("optics_slider_lens_zoom").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("optics_slider_refraction_curve").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("optics_slider_chromatic_dispersion").performScrollTo().assertIsDisplayed()
+
+            // Verify reset button restores all defaults cleanly
+            SettingsManager(context).liquidGlassOpticsConfig = LiquidGlassOpticsConfig(
+                edgeFalloff = 0.50f,
+                lensZoom = 1.12f,
+                refractionCurve = 3.6f,
+                dispersion = 0.25f
+            )
+            composeRule.onNodeWithTag("optics_reset_button").performClick()
+            composeRule.waitForIdle()
+            val resetConfig = SettingsManager(context).liquidGlassOpticsConfig
+            assertEquals(0.28f, resetConfig.edgeFalloff, 0.001f)
+            assertEquals(1.04f, resetConfig.lensZoom, 0.001f)
+            assertEquals(2.2f, resetConfig.refractionCurve, 0.001f)
+            assertEquals(0.08f, resetConfig.dispersion, 0.001f)
         }
     }
 }

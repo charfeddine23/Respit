@@ -21,6 +21,36 @@ enum class SettingsProfile {
     USER
 }
 
+data class LiquidGlassOpticsConfig(
+    val cornerRadiusDp: Float = 24f,
+    val blurIntensity: Float = 24f,
+    val refraction: Float = 0.42f,
+    val specularRim: Float = 0.85f,
+    val tintScrim: Float = 0.22f,
+    val accentGlow: Float = 0.45f,
+    val edgeFalloff: Float = 0.28f,
+    val lensZoom: Float = 1.04f,
+    val refractionCurve: Float = 2.2f,
+    val dispersion: Float = 0.08f
+) {
+    fun clamped(): LiquidGlassOpticsConfig = LiquidGlassOpticsConfig(
+        cornerRadiusDp = cornerRadiusDp.coerceIn(12f, 36f),
+        blurIntensity = blurIntensity.coerceIn(0f, 40f),
+        refraction = refraction.coerceIn(0f, 1f),
+        specularRim = specularRim.coerceIn(0f, 1f),
+        tintScrim = tintScrim.coerceIn(0f, 0.75f),
+        accentGlow = accentGlow.coerceIn(0f, 1f),
+        edgeFalloff = edgeFalloff.coerceIn(0.10f, 0.60f),
+        lensZoom = lensZoom.coerceIn(0.90f, 1.15f),
+        refractionCurve = refractionCurve.coerceIn(1.0f, 4.0f),
+        dispersion = dispersion.coerceIn(0.0f, 0.30f)
+    )
+
+    companion object {
+        val Default = LiquidGlassOpticsConfig()
+    }
+}
+
 class SettingsManager(context: Context) {
     private val adminPrefs: SharedPreferences =
         context.getSharedPreferences("app_settings_prefs", Context.MODE_PRIVATE)
@@ -187,6 +217,116 @@ class SettingsManager(context: Context) {
             get() = getLong(KEY_SELECTED_USER_PERSONNEL_ID, 0L)
             set(value) = storePrefs.edit { putLong(KEY_SELECTED_USER_PERSONNEL_ID, value.coerceAtLeast(0L)) }
 
+        var userNotificationHour: Int
+            get() = getInt(KEY_USER_NOTIF_HOUR, DEFAULT_USER_NOTIF_HOUR).coerceIn(0, 23)
+            set(value) = storePrefs.edit { putInt(KEY_USER_NOTIF_HOUR, value.coerceIn(0, 23)) }
+
+        var userNotificationMinute: Int
+            get() = getInt(KEY_USER_NOTIF_MINUTE, DEFAULT_USER_NOTIF_MINUTE).coerceIn(0, 59)
+            set(value) = storePrefs.edit { putInt(KEY_USER_NOTIF_MINUTE, value.coerceIn(0, 59)) }
+
+        private fun readBoundedKeyList(prefKey: String): List<String> {
+            val raw = getString(prefKey, null) ?: return emptyList()
+            return try {
+                val arr = org.json.JSONArray(raw)
+                val out = ArrayList<String>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "")
+                    if (v.isNotBlank()) out.add(v)
+                }
+                out
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        private fun writeBoundedKeyList(prefKey: String, keys: List<String>) {
+            val trimmed = keys.filter { it.isNotBlank() }.distinct()
+            val bounded = if (trimmed.size > MAX_TRACKED_NOTIF_KEYS) {
+                trimmed.takeLast(MAX_TRACKED_NOTIF_KEYS)
+            } else {
+                trimmed
+            }
+            val arr = org.json.JSONArray()
+            bounded.forEach { arr.put(it) }
+            storePrefs.edit { putString(prefKey, arr.toString()) }
+        }
+
+        var dispatchedNotificationKeys: Set<String>
+            get() = readBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS).toSet()
+            set(value) = writeBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS, value.toList())
+
+        var viewedNotificationKeys: Set<String>
+            get() = readBoundedKeyList(KEY_VIEWED_NOTIF_KEYS).toSet()
+            set(value) = writeBoundedKeyList(KEY_VIEWED_NOTIF_KEYS, value.toList())
+
+        fun markNotificationsDispatched(keys: Collection<String>) {
+            val clean = keys.map { it.trim() }.filter { it.isNotBlank() }
+            if (clean.isEmpty()) return
+            val merged = (readBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS) + clean).distinct()
+            writeBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS, merged)
+        }
+
+        fun markNotificationViewed(key: String) {
+            val clean = key.trim()
+            if (clean.isBlank()) return
+            val mergedViewed = (readBoundedKeyList(KEY_VIEWED_NOTIF_KEYS) + clean).distinct()
+            writeBoundedKeyList(KEY_VIEWED_NOTIF_KEYS, mergedViewed)
+            val mergedDispatched = (readBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS) + clean).distinct()
+            writeBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS, mergedDispatched)
+        }
+
+        fun markNotificationsViewed(keys: Collection<String>) {
+            val clean = keys.map { it.trim() }.filter { it.isNotBlank() }
+            if (clean.isEmpty()) return
+            val mergedViewed = (readBoundedKeyList(KEY_VIEWED_NOTIF_KEYS) + clean).distinct()
+            writeBoundedKeyList(KEY_VIEWED_NOTIF_KEYS, mergedViewed)
+            val mergedDispatched = (readBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS) + clean).distinct()
+            writeBoundedKeyList(KEY_DISPATCHED_NOTIF_KEYS, mergedDispatched)
+        }
+
+        var liquidGlassOpticsConfig: LiquidGlassOpticsConfig
+            get() {
+                val raw = getString(KEY_LIQUID_GLASS_OPTICS, null) ?: return LiquidGlassOpticsConfig.Default
+                return try {
+                    val obj = org.json.JSONObject(raw)
+                    LiquidGlassOpticsConfig(
+                        cornerRadiusDp = obj.optDouble("cornerRadiusDp", 24.0).toFloat(),
+                        blurIntensity = obj.optDouble("blurIntensity", 24.0).toFloat(),
+                        refraction = obj.optDouble("refraction", 0.42).toFloat(),
+                        specularRim = obj.optDouble("specularRim", 0.85).toFloat(),
+                        tintScrim = obj.optDouble("tintScrim", 0.22).toFloat(),
+                        accentGlow = obj.optDouble("accentGlow", 0.45).toFloat(),
+                        edgeFalloff = obj.optDouble("edgeFalloff", 0.28).toFloat(),
+                        lensZoom = obj.optDouble("lensZoom", 1.04).toFloat(),
+                        refractionCurve = obj.optDouble("refractionCurve", 2.2).toFloat(),
+                        dispersion = obj.optDouble("dispersion", 0.08).toFloat()
+                    ).clamped()
+                } catch (_: Exception) {
+                    LiquidGlassOpticsConfig.Default
+                }
+            }
+            set(value) {
+                val c = value.clamped()
+                val obj = org.json.JSONObject().apply {
+                    put("cornerRadiusDp", c.cornerRadiusDp.toDouble())
+                    put("blurIntensity", c.blurIntensity.toDouble())
+                    put("refraction", c.refraction.toDouble())
+                    put("specularRim", c.specularRim.toDouble())
+                    put("tintScrim", c.tintScrim.toDouble())
+                    put("accentGlow", c.accentGlow.toDouble())
+                    put("edgeFalloff", c.edgeFalloff.toDouble())
+                    put("lensZoom", c.lensZoom.toDouble())
+                    put("refractionCurve", c.refractionCurve.toDouble())
+                    put("dispersion", c.dispersion.toDouble())
+                }
+                storePrefs.edit { putString(KEY_LIQUID_GLASS_OPTICS, obj.toString()) }
+            }
+
+        fun resetLiquidGlassOpticsConfig() {
+            liquidGlassOpticsConfig = LiquidGlassOpticsConfig.Default
+        }
+
         fun clearAll() {
             storePrefs.edit { clear() }
         }
@@ -229,7 +369,15 @@ class SettingsManager(context: Context) {
         private const val KEY_ADMIN_CREDENTIALS_SAVED = "pref_admin_credentials_saved"
         private const val KEY_PINNED_PERSONNEL_MAP = "pref_pinned_personnel_map"
         private const val KEY_SELECTED_USER_PERSONNEL_ID = "pref_selected_user_personnel_id"
+        private const val KEY_USER_NOTIF_HOUR = "pref_user_notif_hour"
+        private const val KEY_USER_NOTIF_MINUTE = "pref_user_notif_minute"
+        private const val KEY_DISPATCHED_NOTIF_KEYS = "pref_dispatched_notif_keys"
+        private const val KEY_VIEWED_NOTIF_KEYS = "pref_viewed_notif_keys"
+        private const val KEY_LIQUID_GLASS_OPTICS = "pref_liquid_glass_optics"
+        private const val MAX_TRACKED_NOTIF_KEYS = 400
         const val DEFAULT_DUTY_THRESHOLD = 45
+        const val DEFAULT_USER_NOTIF_HOUR = 20
+        const val DEFAULT_USER_NOTIF_MINUTE = 0
     }
 
     private fun safeGetAdminString(key: String, default: String?): String? =
@@ -418,5 +566,17 @@ class SettingsManager(context: Context) {
     var selectedUserPersonnelId: Long
         get() = userSettings.selectedUserPersonnelId
         set(value) { userSettings.selectedUserPersonnelId = value }
+
+    var userNotificationHour: Int
+        get() = activeStore.userNotificationHour
+        set(value) { activeStore.userNotificationHour = value }
+
+    var userNotificationMinute: Int
+        get() = activeStore.userNotificationMinute
+        set(value) { activeStore.userNotificationMinute = value }
+
+    var liquidGlassOpticsConfig: LiquidGlassOpticsConfig
+        get() = activeStore.liquidGlassOpticsConfig
+        set(value) { activeStore.liquidGlassOpticsConfig = value }
 }
 

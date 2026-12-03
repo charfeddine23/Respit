@@ -30,6 +30,9 @@ object UserAuthHelper {
     fun currentSignedInEmail(): String? =
         runCatching { Firebase.auth.currentUser?.email }.getOrNull()
 
+    fun currentSignedInDisplayName(): String? =
+        runCatching { Firebase.auth.currentUser?.displayName?.trim()?.takeIf { it.isNotBlank() } }.getOrNull()
+
     fun isSignedIn(): Boolean =
         runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
 

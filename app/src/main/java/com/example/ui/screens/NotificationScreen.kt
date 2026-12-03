@@ -605,7 +605,10 @@ fun NotificationScreen(
                                         currentLang = currentLang,
                                         haptic = haptic,
                                         isReadOnly = isReadOnly,
-                                        onCardClick = { selectedNotificationForPopup = notification },
+                                        onCardClick = {
+                                            viewModel.markNotificationViewed(notification)
+                                            selectedNotificationForPopup = notification
+                                        },
                                         onTogglePin = { viewModel.togglePinNotification(notification.id) },
                                         onDismiss = {
                                             viewModel.dismissNotification(notification.id)
@@ -616,6 +619,7 @@ fun NotificationScreen(
                                             ).show()
                                         },
                                         onSelectPersonnel = {
+                                            viewModel.markNotificationViewed(notification)
                                             if (notification.personnelId != null && onSelectPersonnel != null) {
                                                 onSelectPersonnel(notification.personnelId)
                                                 onBack()

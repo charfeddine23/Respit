@@ -163,7 +163,9 @@ class CloudSyncUnitAndRobolectricTest {
         assertEquals(2000, settingsMap["selectedAnalyticsYear"])
         assertEquals(10, (settingsMap["recentSearches"] as List<*>).size)
         assertEquals(listOf(10L, 20L), settingsMap["permanenceCustomOrderIds"])
-        assertEquals(20, settingsMap.size)
+        assertEquals(20, settingsMap["userNotificationHour"])
+        assertEquals(0, settingsMap["userNotificationMinute"])
+        assertEquals(22, settingsMap.size)
     }
 
     @Test

@@ -224,6 +224,10 @@ class MainActivity : FragmentActivity() {
 
     private fun handleNotificationIntent(targetIntent: Intent?) {
         if (targetIntent == null) return
+        val notifKey = targetIntent.getStringExtra("notif_key")
+        if (!notifKey.isNullOrBlank()) {
+            viewModel.markNotificationKeyViewed(notifKey)
+        }
         val wantsOpen = targetIntent.getBooleanExtra("open_notifications", false)
         val targetPersonnelId = targetIntent.getLongExtra("personnel_id", -1L)
         val wantsPermanence = targetIntent.getBooleanExtra("open_permanence", false)
@@ -456,6 +460,11 @@ fun LeaveTrackerMainApp(
     val lastDriveBackupTime by viewModel.lastDriveBackupTime.collectAsState()
     val appUpdateState by viewModel.appUpdateState.collectAsState()
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsState()
+    val userNotificationHour by viewModel.userNotificationHour.collectAsState()
+    val userNotificationMinute by viewModel.userNotificationMinute.collectAsState()
+    val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsState()
+    val userAccessLogs by viewModel.userAccessLogs.collectAsState()
+    val isUserAccessLogsLoading by viewModel.isUserAccessLogsLoading.collectAsState()
 
     val scope = rememberCoroutineScope()
 
@@ -688,6 +697,7 @@ fun LeaveTrackerMainApp(
         cloudSyncState.lastSyncTimeMillis
     ) {
         if (!isLocked) {
+            viewModel.recordUserAccessSessionIfNeeded()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
                     context,
@@ -1311,12 +1321,36 @@ fun LeaveTrackerMainApp(
                                                         onSwitchRole = handleSwitchRole,
                                                         cloudSyncState = cloudSyncState,
                                                         onTriggerCloudSync = { viewModel.triggerManualCloudSync() },
+                                                        userNotificationHour = userNotificationHour,
+                                                        userNotificationMinute = userNotificationMinute,
+                                                        onSaveUserNotificationSchedule = { hour, minute ->
+                                                            if (!isReadOnlyUser) {
+                                                                viewModel.setUserNotificationSchedule(hour, minute)
+                                                            }
+                                                        },
+                                                        userAccessLogs = userAccessLogs,
+                                                        isUserAccessLogsLoading = isUserAccessLogsLoading,
+                                                        onRefreshUserAccessLogs = { viewModel.refreshUserAccessLogs() },
+                                                        onClearUserAccessLogs = { viewModel.clearUserAccessLogs() },
+                                                        liquidGlassOptics = liquidGlassOptics,
+                                                        onUpdateLiquidGlassOptics = { transform ->
+                                                            viewModel.updateLiquidGlassOptics(transform)
+                                                        },
+                                                        onResetLiquidGlassOptics = {
+                                                            viewModel.resetLiquidGlassOptics()
+                                                        },
                                                         topBarClearance = topBarClearance,
                                                         bottomDockClearance = bottomDockClearance
                                                     )
                                                 }
                                             }
                                             AppNavPage.DASHBOARD -> {
+                                                val dashboardGreetingName = if (isReadOnlyUser) {
+                                                    selectedUserPersonnel?.getLocalizedName(currentLang).orEmpty()
+                                                } else {
+                                                    UserAuthHelper.currentSignedInDisplayName()
+                                                        ?: AppStrings.get("greeting_admin_label", currentLang)
+                                                }
                                                 if (isExpandedListDetail) {
                                                     Row(
                                                         modifier = Modifier
@@ -1350,6 +1384,7 @@ fun LeaveTrackerMainApp(
                                                             isDarkMode = isDarkMode,
                                                             isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                             isReadOnlyUser = isReadOnlyUser,
+                                                            greetingUserName = dashboardGreetingName,
                                                             onSwitchRole = handleSwitchRole,
                                                             onNavigatePage = { selectedNavPage = it },
                                                             onOpenNotifications = {
@@ -1467,6 +1502,7 @@ fun LeaveTrackerMainApp(
                                                         isDarkMode = isDarkMode,
                                                         isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                         isReadOnlyUser = isReadOnlyUser,
+                                                        greetingUserName = dashboardGreetingName,
                                                         onSwitchRole = handleSwitchRole,
                                                         onNavigatePage = { selectedNavPage = it },
                                                         onOpenNotifications = {
