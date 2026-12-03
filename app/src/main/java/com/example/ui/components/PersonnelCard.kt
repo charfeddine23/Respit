@@ -98,7 +98,9 @@ import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.LocalLiquidGlassOptics
 import com.example.ui.theme.LocalLivingLuxuryMode
+import com.example.ui.theme.agslOpticalGlassSurface
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SkyLeaveBlue
@@ -321,7 +323,10 @@ fun PersonnelCard(
         label = "trashIconTilt"
     )
 
-    val cardShape = RoundedCornerShape(22.dp)
+    val optics = LocalLiquidGlassOptics.current.clamped()
+    val fullGlassActive = optics.isFullAppGlassEnabled
+    val cardCornerDp = if (fullGlassActive) optics.cornerRadiusDp.dp else 22.dp
+    val cardShape = RoundedCornerShape(cardCornerDp)
 
     Box(
         modifier = modifier
@@ -698,7 +703,21 @@ fun PersonnelCard(
                     }
                 }
                 .clip(cardShape)
-                .background(cardFillBrush)
+                .then(
+                    if (fullGlassActive) {
+                        Modifier.agslOpticalGlassSurface(
+                            config = optics,
+                            cornerRadius = cardCornerDp,
+                            isDark = effectiveDark,
+                            accentColor = primaryAccent,
+                            secondaryColor = visual.color,
+                            minSurfaceAlpha = if (effectiveDark) 0.34f else 0.38f,
+                            maxSurfaceAlpha = if (effectiveDark) 0.72f else 0.78f
+                        )
+                    } else {
+                        Modifier.background(cardFillBrush)
+                    }
+                )
                 .then(luxurySheenModifier)
                 .border(resolvedBorder, cardShape)
                 .clickable {

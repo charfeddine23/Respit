@@ -91,11 +91,13 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AuroraCyanTop
 import com.example.ui.theme.AuroraPurpleBottom
 import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.LocalLiquidGlassOptics
 import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
+import com.example.ui.theme.liquidGlassOpticsLayer
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import kotlin.math.abs
@@ -323,7 +325,10 @@ fun LiquidGlassFloatingCapsule(
     backdropOffsetInRoot: Offset = Offset.Zero,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val capsuleShape = RoundedCornerShape(24.dp)
+    val optics = LocalLiquidGlassOptics.current.clamped()
+    val fullGlassActive = optics.isFullAppGlassEnabled
+    val capsuleRadiusDp = if (fullGlassActive) optics.cornerRadiusDp.coerceIn(14f, 34f).dp else 24.dp
+    val capsuleShape = RoundedCornerShape(capsuleRadiusDp)
     var capsulePositionInRoot by remember { mutableStateOf(Offset.Zero) }
 
     val supportsHardwareBlur = remember {
@@ -331,7 +336,10 @@ fun LiquidGlassFloatingCapsule(
             !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
     }
 
-    val fillColor = if (isDarkMode) {
+    val fillColor = if (fullGlassActive) {
+        val baseTint = if (isDarkMode) Color(0xFF101C28) else Color.White
+        baseTint.copy(alpha = (0.14f + optics.tintScrim * 0.42f).coerceIn(0.14f, 0.56f))
+    } else if (isDarkMode) {
         Color(0xFF13202B).copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.78f else 0.92f)
     } else {
         Color.White.copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.80f else 0.90f)
@@ -351,7 +359,14 @@ fun LiquidGlassFloatingCapsule(
         p
     } else 0f
 
-    val borderBrush = if (isDarkMode) {
+    val borderBrush = if (fullGlassActive) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.34f + optics.specularRim * 0.62f).coerceIn(0.25f, 0.98f)),
+                activeAccent.copy(alpha = (0.24f + optics.accentGlow * 0.54f).coerceIn(0.20f, 0.82f))
+            )
+        )
+    } else if (isDarkMode) {
         Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = if (isLiving) 0.20f + 0.12f * capsuleBreath else 0.18f),
@@ -370,23 +385,33 @@ fun LiquidGlassFloatingCapsule(
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (isLiving) 10.dp else 8.dp,
+                elevation = if (fullGlassActive) 12.dp else if (isLiving) 10.dp else 8.dp,
                 shape = capsuleShape,
                 clip = false,
                 ambientColor = if (isDarkMode) Color(0x66000000) else Color(0x160F172A),
-                spotColor = if (isLiving) activeAccent.copy(alpha = 0.28f) else if (isDarkMode) Color(0x77000000) else Color(0x1E0D9488)
+                spotColor = if (fullGlassActive || isLiving) activeAccent.copy(alpha = 0.30f) else if (isDarkMode) Color(0x77000000) else Color(0x1E0D9488)
             )
             .clip(capsuleShape)
             .onGloballyPositioned { coords ->
                 capsulePositionInRoot = coords.positionInRoot()
             }
     ) {
-        if (backdropLayer != null && supportsHardwareBlur) {
-            Canvas(
-                modifier = Modifier
+        if (backdropLayer != null && (supportsHardwareBlur || fullGlassActive)) {
+            val backdropTint = if (isDarkMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+            val canvasModifier = if (fullGlassActive) {
+                Modifier
+                    .matchParentSize()
+                    .liquidGlassOpticsLayer(
+                        config = optics,
+                        tintColor = backdropTint,
+                        accentColor = activeAccent
+                    )
+            } else {
+                Modifier
                     .matchParentSize()
                     .blur(radius = if (isLiving) 22.dp else 18.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
-            ) {
+            }
+            Canvas(modifier = canvasModifier) {
                 val layerSize = backdropLayer.size
                 if (layerSize.width > 0 && layerSize.height > 0) {
                     val dx = backdropOffsetInRoot.x - capsulePositionInRoot.x
@@ -405,10 +430,14 @@ fun LiquidGlassFloatingCapsule(
                 .matchParentSize()
                 .background(fillColor)
                 .then(
-                    if (isLiving) {
+                    if (isLiving || fullGlassActive) {
                         Modifier.drawWithContent {
                             drawContent()
-                            val sheenAlpha = (if (isDarkMode) 0.14f else 0.36f) * (0.55f + 0.45f * capsuleBreath)
+                            val sheenAlpha = if (fullGlassActive) {
+                                (0.20f + optics.specularRim * 0.45f).coerceIn(0.12f, 0.72f)
+                            } else {
+                                (if (isDarkMode) 0.14f else 0.36f) * (0.55f + 0.45f * capsuleBreath)
+                            }
                             drawLine(
                                 brush = Brush.horizontalGradient(
                                     listOf(
@@ -427,7 +456,11 @@ fun LiquidGlassFloatingCapsule(
                 )
                 .then(
                     if (showBorder) {
-                        Modifier.border(if (isLiving) 1.2.dp else 1.dp, borderBrush, capsuleShape)
+                        Modifier.border(
+                            if (fullGlassActive) (1.0f + optics.specularRim * 0.55f).dp else if (isLiving) 1.2.dp else 1.dp,
+                            borderBrush,
+                            capsuleShape
+                        )
                     } else {
                         Modifier
                     }

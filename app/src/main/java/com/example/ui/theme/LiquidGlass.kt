@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -72,7 +73,9 @@ fun DynamicAuroraBackground(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDark
-    val isLivingLuxury = LocalLivingLuxuryMode.current && animationsEnabled
+    val optics = LocalLiquidGlassOptics.current
+    val fullGlassActive = optics.isFullAppGlassEnabled
+    val isLivingLuxury = (LocalLivingLuxuryMode.current || fullGlassActive) && animationsEnabled
 
     val breathPhase: Float
     val driftAngle: Float
@@ -135,20 +138,24 @@ fun DynamicAuroraBackground(
     val secondaryAccent = preset?.secondary ?: if (effectiveDark) SkyLeaveBlue else TealPrimary
     val tertiaryAccent = preset?.tertiary ?: if (effectiveDark) Color(0xFF38BDF8) else Color(0xFF14B8A6)
 
-    val topAlphaMultiplier = if (isLivingLuxury) 1f + 0.58f * breathPhase else 1f
-    val bottomAlphaMultiplier = if (isLivingLuxury) 1f + 0.55f * (1f - breathPhase) else 1f
+    val glassBoost = if (fullGlassActive) 2.15f else 1f
+    val topAlphaMultiplier = (if (isLivingLuxury) 1f + 0.58f * breathPhase else 1f) * glassBoost
+    val bottomAlphaMultiplier = (if (isLivingLuxury) 1f + 0.55f * (1f - breathPhase) else 1f) * glassBoost
 
     val topGlow = listOf(
-        primaryAccent.copy(alpha = (if (effectiveDark) 0.10f else 0.068f) * topAlphaMultiplier),
+        primaryAccent.copy(alpha = ((if (effectiveDark) 0.10f else 0.068f) * topAlphaMultiplier).coerceAtMost(0.42f)),
         Color.Transparent
     )
     val bottomGlow = listOf(
-        secondaryAccent.copy(alpha = (if (effectiveDark) 0.085f else 0.050f) * bottomAlphaMultiplier),
+        secondaryAccent.copy(alpha = ((if (effectiveDark) 0.085f else 0.050f) * bottomAlphaMultiplier).coerceAtMost(0.38f)),
         Color.Transparent
     )
-    val midVeilGlow = if (isLivingLuxury) {
+    val midVeilGlow = if (isLivingLuxury || fullGlassActive) {
         listOf(
-            tertiaryAccent.copy(alpha = (if (effectiveDark) 0.085f else 0.052f) * (0.65f + 0.35f * breathPhase)),
+            tertiaryAccent.copy(
+                alpha = ((if (effectiveDark) 0.085f else 0.052f) * (0.65f + 0.35f * breathPhase) * glassBoost)
+                    .coerceAtMost(0.34f)
+            ),
             Color.Transparent
         )
     } else null
@@ -218,9 +225,47 @@ fun Modifier.liquidGlass(
     cornerRadius: Dp = 20.dp
 ): Modifier {
     val preset = LocalThemePreset.current
+    val optics = LocalLiquidGlassOptics.current.clamped()
     val effectiveDark = preset?.isDark ?: isDark
+    val fullGlassActive = optics.isFullAppGlassEnabled
     val isLivingLuxury = LocalLivingLuxuryMode.current && LocalAnimationsEnabled.current
     val accent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val secondary = preset?.secondary ?: RoyalBlueAccent
+
+    if (fullGlassActive) {
+        val dynamicCorner = optics.cornerRadiusDp.dp
+        val dynamicShape = if (shape is RoundedCornerShape) RoundedCornerShape(dynamicCorner) else shape
+        val glassBorderBrush = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.34f + optics.specularRim * 0.62f).coerceIn(0.25f, 0.98f)),
+                accent.copy(alpha = (0.22f + optics.accentGlow * 0.52f).coerceIn(0.18f, 0.78f))
+            )
+        )
+        val glassAmbient = if (effectiveDark) Color(0x66000000) else Color(0x180F172A)
+        val glassSpot = accent.copy(alpha = (0.14f + optics.accentGlow * 0.24f).coerceIn(0.12f, 0.42f))
+        return this
+            .shadow(
+                elevation = (elevation + (optics.blurIntensity * 0.14f).dp).coerceAtMost(10.dp),
+                shape = dynamicShape,
+                clip = false,
+                ambientColor = glassAmbient,
+                spotColor = glassSpot
+            )
+            .clip(dynamicShape)
+            .agslOpticalGlassSurface(
+                config = optics,
+                cornerRadius = dynamicCorner,
+                isDark = effectiveDark,
+                accentColor = accent,
+                secondaryColor = secondary,
+                minSurfaceAlpha = if (effectiveDark) 0.34f else 0.38f,
+                maxSurfaceAlpha = if (effectiveDark) 0.72f else 0.78f
+            )
+            .border(
+                BorderStroke((0.9f + optics.specularRim * 0.55f).dp, glassBorderBrush),
+                dynamicShape
+            )
+    }
 
     val breathPhase = if (isLivingLuxury) {
         val transition = rememberInfiniteTransition(label = "livingGlassCard")
@@ -339,7 +384,31 @@ fun Modifier.liquidGlassInteractive(
     cornerRadius: Dp = 14.dp
 ): Modifier {
     val preset = LocalThemePreset.current
+    val optics = LocalLiquidGlassOptics.current.clamped()
     val effectiveDark = preset?.isDark ?: isDark
+
+    if (optics.isFullAppGlassEnabled) {
+        val scaledCorner = (optics.cornerRadiusDp * 0.65f).coerceIn(10f, 24f).dp
+        val dynamicShape = if (shape is RoundedCornerShape) RoundedCornerShape(scaledCorner) else shape
+        val borderBrush = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.30f + optics.specularRim * 0.62f).coerceIn(0.24f, 0.96f)),
+                glowColor.copy(alpha = (0.20f + optics.accentGlow * 0.48f).coerceIn(0.16f, 0.72f))
+            )
+        )
+        return this
+            .clip(dynamicShape)
+            .agslOpticalGlassSurface(
+                config = optics,
+                cornerRadius = scaledCorner,
+                isDark = effectiveDark,
+                accentColor = glowColor,
+                secondaryColor = preset?.secondary ?: RoyalBlueAccent,
+                minSurfaceAlpha = if (effectiveDark) 0.30f else 0.34f,
+                maxSurfaceAlpha = if (effectiveDark) 0.66f else 0.74f
+            )
+            .border(BorderStroke((0.85f + optics.specularRim * 0.45f).dp, borderBrush), dynamicShape)
+    }
 
     val bg = preset?.surfacePrimary?.copy(alpha = if (effectiveDark) 0.84f else 0.86f)
         ?: if (effectiveDark) Color(0xD4162531) else Color(0xDCFFFFFF)
@@ -364,8 +433,14 @@ fun SyncDialogLiquidGlassWindow(
     dimAmount: Float = 0.28f,
     blurRadiusPx: Int = 28
 ) {
+    val optics = LocalLiquidGlassOptics.current.clamped()
+    val effectiveBlurPx = if (optics.isFullAppGlassEnabled) {
+        (optics.blurIntensity * 1.6f).toInt().coerceIn(10, 64)
+    } else {
+        blurRadiusPx
+    }
     val view = LocalView.current
-    DisposableEffect(view, dimAmount, blurRadiusPx) {
+    DisposableEffect(view, dimAmount, effectiveBlurPx) {
         val dialogWindow = (view.parent as? DialogWindowProvider)?.window
         if (dialogWindow != null) {
             runCatching {
@@ -374,7 +449,7 @@ fun SyncDialogLiquidGlassWindow(
                 if (!isRobolectric && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                     val params = dialogWindow.attributes
-                    params.blurBehindRadius = blurRadiusPx
+                    params.blurBehindRadius = effectiveBlurPx
                     dialogWindow.attributes = params
                 }
             }
@@ -396,7 +471,38 @@ fun Modifier.liquidGlassDialogShell(
     secondaryAccent: Color = RoyalBlueAccent
 ): Modifier {
     val preset = LocalThemePreset.current
+    val optics = LocalLiquidGlassOptics.current.clamped()
     val effectiveDark = preset?.isDark ?: isDark
+
+    if (optics.isFullAppGlassEnabled) {
+        val dynamicCorner = optics.cornerRadiusDp.dp
+        val dynamicShape = if (shape is RoundedCornerShape) RoundedCornerShape(dynamicCorner) else shape
+        val glassBorder = Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.36f + optics.specularRim * 0.60f).coerceIn(0.28f, 0.98f)),
+                primaryAccent.copy(alpha = (0.26f + optics.accentGlow * 0.50f).coerceIn(0.22f, 0.80f))
+            )
+        )
+        return this
+            .shadow(
+                elevation = (elevation + 2.dp).coerceAtMost(18.dp),
+                shape = dynamicShape,
+                clip = false,
+                ambientColor = if (effectiveDark) Color(0x88000000) else Color(0x220F172A),
+                spotColor = primaryAccent.copy(alpha = (0.18f + optics.accentGlow * 0.28f).coerceIn(0.16f, 0.48f))
+            )
+            .clip(dynamicShape)
+            .agslOpticalGlassSurface(
+                config = optics,
+                cornerRadius = dynamicCorner,
+                isDark = effectiveDark,
+                accentColor = primaryAccent,
+                secondaryColor = secondaryAccent,
+                minSurfaceAlpha = if (effectiveDark) 0.56f else 0.60f,
+                maxSurfaceAlpha = if (effectiveDark) 0.86f else 0.88f
+            )
+            .border(BorderStroke((1.0f + optics.specularRim * 0.5f).dp, glassBorder), dynamicShape)
+    }
 
     val bgColor = remember(effectiveDark, preset?.id) {
         preset?.surfacePrimary?.copy(alpha = 0.95f)
@@ -446,7 +552,45 @@ fun Modifier.liquidGlassPanel(
     borderWidth: Dp = if (isSelected) 1.2.dp else 1.dp
 ): Modifier {
     val preset = LocalThemePreset.current
+    val optics = LocalLiquidGlassOptics.current.clamped()
     val effectiveDark = preset?.isDark ?: isDark
+
+    if (optics.isFullAppGlassEnabled) {
+        val scaledCorner = if (cornerRadius >= 40.dp) {
+            cornerRadius
+        } else {
+            (optics.cornerRadiusDp * 0.62f).coerceIn(10f, 26f).dp
+        }
+        val dynamicShape = if (shape is RoundedCornerShape && cornerRadius < 40.dp) {
+            RoundedCornerShape(scaledCorner)
+        } else {
+            shape
+        }
+        val effectiveBorderColor = when {
+            isSelected && !softTintWhenSelected -> accent
+            isSelected -> accent.copy(alpha = (0.45f + optics.accentGlow * 0.40f).coerceIn(0.40f, 0.90f))
+            else -> Color.White.copy(alpha = (0.24f + optics.specularRim * 0.50f).coerceIn(0.18f, 0.85f))
+        }
+        return this
+            .clip(dynamicShape)
+            .then(
+                if (isSelected && !softTintWhenSelected) {
+                    Modifier.background(accent.copy(alpha = 0.86f))
+                } else {
+                    Modifier.agslOpticalGlassSurface(
+                        config = optics,
+                        cornerRadius = scaledCorner,
+                        isDark = effectiveDark,
+                        accentColor = if (isSelected) accent else (preset?.primary ?: accent),
+                        secondaryColor = secondaryAccent,
+                        minSurfaceAlpha = if (isSelected) (if (effectiveDark) 0.24f else 0.18f) else (if (effectiveDark) 0.26f else 0.30f),
+                        maxSurfaceAlpha = if (effectiveDark) 0.62f else 0.68f,
+                        selectedTintBoost = isSelected
+                    )
+                }
+            )
+            .border(BorderStroke(borderWidth, effectiveBorderColor), dynamicShape)
+    }
 
     val borderColor = remember(effectiveDark, accent, isSelected, softTintWhenSelected) {
         when {
@@ -471,6 +615,148 @@ fun Modifier.liquidGlassPanel(
             drawRoundRect(color = fillColor, cornerRadius = cr)
         }
         .border(BorderStroke(borderWidth, borderColor), shape)
+}
+
+private const val LIQUID_GLASS_SURFACE_AGSL = """
+    uniform float2 uSize;
+    uniform float uCornerRadius;
+    uniform float uEdgeFalloff;
+    uniform float uLensZoom;
+    uniform float uRefraction;
+    uniform float uRefractionCurve;
+    uniform float uDispersion;
+    uniform float uSpecularRim;
+    uniform float uTintScrim;
+    uniform float uAccentGlow;
+    uniform float4 uTintColor;
+    uniform float4 uAccentColor;
+    uniform float4 uSecondaryAccent;
+    uniform float uBaseAlpha;
+
+    half4 main(float2 fragCoord) {
+        float2 halfSize = max(0.5 * uSize, float2(1.0));
+        float2 centered = fragCoord - halfSize;
+        float maxCorner = max(min(halfSize.x, halfSize.y) - 1.0, 1.0);
+        float radius = clamp(uCornerRadius, 1.0, maxCorner);
+
+        float2 boxInner = halfSize - float2(radius);
+        float2 d = abs(centered) - boxInner;
+        float2 posD = max(d, float2(0.0));
+        float posLen = length(posD);
+        float sdf = posLen + min(max(d.x, d.y), 0.0) - radius;
+
+        float distInside = max(-sdf, 0.0);
+        float minDim = max(min(uSize.x, uSize.y), 2.0);
+        float falloffWidth = max(minDim * clamp(uEdgeFalloff, 0.05, 0.75), 2.0);
+        float edgeFactor = clamp(1.0 - (distInside / falloffWidth), 0.0, 1.0);
+        float curvedEdge = pow(edgeFactor, max(uRefractionCurve, 0.25));
+
+        float2 sx = float2(centered.x >= 0.0 ? 1.0 : -1.0, centered.y >= 0.0 ? 1.0 : -1.0);
+        float2 axisNormal = (d.x > d.y) ? float2(sx.x, 0.0) : float2(0.0, sx.y);
+        float2 edgeNormal = (posLen > 0.001) ? (sx * (posD / posLen)) : axisNormal;
+
+        float2 normPos = centered / max(halfSize, float2(1.0));
+        float radialLens = clamp(dot(normPos, normPos), 0.0, 1.5);
+        float zoomSheen = (clamp(uLensZoom, 0.90, 1.15) - 1.0) * 1.8;
+
+        float diagWave = 0.5 + 0.5 * dot(edgeNormal, normalize(float2(-0.65, -0.76)));
+        float refractStrength = uRefraction * curvedEdge * (0.32 + 0.68 * diagWave);
+
+        // Chromatic RGB dispersion split along curved optical edge normal
+        float disp = uDispersion * curvedEdge;
+        float prismAngle = atan(edgeNormal.y, edgeNormal.x);
+        half3 prismShift = half3(
+            0.55 + 0.45 * sin(prismAngle + 0.4),
+            0.48 + 0.40 * sin(prismAngle + 2.4),
+            0.60 + 0.45 * sin(prismAngle + 4.3)
+        ) * half(disp * 1.35);
+
+        half3 baseCol = mix(uTintColor.rgb, uAccentColor.rgb, half(clamp(0.06 + uAccentGlow * 0.14 + radialLens * abs(zoomSheen), 0.0, 0.45)));
+        half3 secondaryMix = mix(baseCol, half3(uSecondaryAccent.rgb), half(curvedEdge * uRefraction * 0.24));
+        half3 refracted = secondaryMix + half3(1.0, 1.0, 1.0) * half(refractStrength * 0.34) + prismShift;
+
+        float glowMask = pow(edgeFactor, 1.35) * uAccentGlow * 0.42;
+        refracted += half3(uAccentColor.rgb) * half(glowMask);
+
+        float rimBand = smoothstep(3.5, 0.0, distInside);
+        float topBias = clamp(0.68 - (centered.y / max(uSize.y, 1.0)), 0.12, 1.0);
+        refracted += half3(1.0, 1.0, 1.0) * half(rimBand * topBias * uSpecularRim * 0.68);
+
+        float edgeAlphaBoost = curvedEdge * (0.14 + uRefraction * 0.12 + uSpecularRim * 0.08);
+        float outAlpha = clamp(uBaseAlpha + edgeAlphaBoost, 0.18, 0.94);
+
+        return half4(clamp(refracted, half3(0.0), half3(1.0)) * half(outAlpha), half(outAlpha));
+    }
+"""
+
+@Composable
+fun Modifier.agslOpticalGlassSurface(
+    config: LiquidGlassOpticsConfig,
+    cornerRadius: Dp,
+    isDark: Boolean,
+    accentColor: Color,
+    secondaryColor: Color = RoyalBlueAccent,
+    minSurfaceAlpha: Float = if (isDark) 0.34f else 0.38f,
+    maxSurfaceAlpha: Float = if (isDark) 0.72f else 0.78f,
+    selectedTintBoost: Boolean = false
+): Modifier {
+    val preset = LocalThemePreset.current
+    val clamped = config.clamped()
+    val tintBase = if (selectedTintBoost) {
+        accentColor
+    } else {
+        preset?.surfacePrimary ?: if (isDark) Color(0xFF101C28) else Color(0xFFF6FCFC)
+    }
+    val tintFraction = (clamped.tintScrim / 0.75f).coerceIn(0f, 1f)
+    val baseAlpha = (minSurfaceAlpha + (maxSurfaceAlpha - minSurfaceAlpha) * tintFraction).coerceIn(0.16f, 0.90f)
+
+    if (supportsAgslRuntimeShader() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val surfaceShader = remember {
+            runCatching { RuntimeShader(LIQUID_GLASS_SURFACE_AGSL) }.getOrNull()
+        }
+        val surfaceBrush = remember(surfaceShader) {
+            surfaceShader?.let { ShaderBrush(it) }
+        }
+        if (surfaceShader != null && surfaceBrush != null) {
+            return this.drawBehind {
+                if (size.width > 1f && size.height > 1f) {
+                    val rPx = cornerRadius.toPx().coerceAtLeast(1f)
+                    surfaceShader.setFloatUniform("uSize", size.width, size.height)
+                    surfaceShader.setFloatUniform("uCornerRadius", rPx)
+                    surfaceShader.setFloatUniform("uEdgeFalloff", clamped.edgeFalloff)
+                    surfaceShader.setFloatUniform("uLensZoom", clamped.lensZoom)
+                    surfaceShader.setFloatUniform("uRefraction", clamped.refraction)
+                    surfaceShader.setFloatUniform("uRefractionCurve", clamped.refractionCurve)
+                    surfaceShader.setFloatUniform("uDispersion", clamped.dispersion)
+                    surfaceShader.setFloatUniform("uSpecularRim", clamped.specularRim)
+                    surfaceShader.setFloatUniform("uTintScrim", clamped.tintScrim)
+                    surfaceShader.setFloatUniform("uAccentGlow", clamped.accentGlow)
+                    surfaceShader.setFloatUniform("uTintColor", tintBase.red, tintBase.green, tintBase.blue, 1f)
+                    surfaceShader.setFloatUniform("uAccentColor", accentColor.red, accentColor.green, accentColor.blue, 1f)
+                    surfaceShader.setFloatUniform("uSecondaryAccent", secondaryColor.red, secondaryColor.green, secondaryColor.blue, 1f)
+                    surfaceShader.setFloatUniform("uBaseAlpha", baseAlpha)
+                    drawRoundRect(
+                        brush = surfaceBrush,
+                        cornerRadius = CornerRadius(rPx, rPx)
+                    )
+                }
+            }
+        }
+    }
+
+    return this.drawBehind {
+        if (size.width > 1f && size.height > 1f) {
+            val rPx = cornerRadius.toPx().coerceAtLeast(1f)
+            val cr = CornerRadius(rPx, rPx)
+            val fallbackTop = tintBase.copy(alpha = (baseAlpha + 0.08f).coerceIn(0.20f, 0.90f))
+            val fallbackMid = accentColor.copy(alpha = (baseAlpha * 0.22f + clamped.accentGlow * 0.08f).coerceIn(0.06f, 0.35f))
+            val fallbackBot = tintBase.copy(alpha = (baseAlpha - 0.04f).coerceIn(0.16f, 0.86f))
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(fallbackTop, fallbackMid, fallbackBot)),
+                cornerRadius = cr
+            )
+        }
+    }
 }
 
 const val LIQUID_GLASS_OPTICS_AGSL = """

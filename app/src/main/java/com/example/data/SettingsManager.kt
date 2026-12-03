@@ -22,6 +22,7 @@ enum class SettingsProfile {
 }
 
 data class LiquidGlassOpticsConfig(
+    val isFullAppGlassEnabled: Boolean = false,
     val cornerRadiusDp: Float = 24f,
     val blurIntensity: Float = 24f,
     val refraction: Float = 0.42f,
@@ -34,6 +35,7 @@ data class LiquidGlassOpticsConfig(
     val dispersion: Float = 0.08f
 ) {
     fun clamped(): LiquidGlassOpticsConfig = LiquidGlassOpticsConfig(
+        isFullAppGlassEnabled = isFullAppGlassEnabled,
         cornerRadiusDp = cornerRadiusDp.coerceIn(12f, 36f),
         blurIntensity = blurIntensity.coerceIn(0f, 40f),
         refraction = refraction.coerceIn(0f, 1f),
@@ -291,6 +293,7 @@ class SettingsManager(context: Context) {
                 return try {
                     val obj = org.json.JSONObject(raw)
                     LiquidGlassOpticsConfig(
+                        isFullAppGlassEnabled = obj.optBoolean("isFullAppGlassEnabled", false),
                         cornerRadiusDp = obj.optDouble("cornerRadiusDp", 24.0).toFloat(),
                         blurIntensity = obj.optDouble("blurIntensity", 24.0).toFloat(),
                         refraction = obj.optDouble("refraction", 0.42).toFloat(),
@@ -309,6 +312,7 @@ class SettingsManager(context: Context) {
             set(value) {
                 val c = value.clamped()
                 val obj = org.json.JSONObject().apply {
+                    put("isFullAppGlassEnabled", c.isFullAppGlassEnabled)
                     put("cornerRadiusDp", c.cornerRadiusDp.toDouble())
                     put("blurIntensity", c.blurIntensity.toDouble())
                     put("refraction", c.refraction.toDouble())

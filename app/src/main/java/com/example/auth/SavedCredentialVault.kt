@@ -92,8 +92,7 @@ internal class SavedCredentialVault(private val context: Context) {
     }
 
     private fun usesKeystoreAlias(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-            runCatching { KeyStore.getInstance(ANDROID_KEYSTORE) }.isSuccess
+        runCatching { KeyStore.getInstance(ANDROID_KEYSTORE) }.isSuccess
 
     private fun getOrCreateSecretKey(): SecretKey {
         if (usesKeystoreAlias()) {

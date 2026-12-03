@@ -46,6 +46,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -310,6 +312,114 @@ fun LiquidGlassLabScreen(
                         color = accentColor
                     )
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Full-App AGSL Glass Activation Toggle Banner
+        Surface(
+            onClick = {
+                val nextEnabled = !optics.isFullAppGlassEnabled
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onUpdateConfig { it.copy(isFullAppGlassEnabled = nextEnabled) }
+                Toast.makeText(
+                    context,
+                    AppStrings.get(
+                        if (nextEnabled) "full_app_glass_enabled_toast" else "full_app_glass_disabled_toast",
+                        currentLang
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            shape = RoundedCornerShape(20.dp),
+            color = Color.Transparent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .liquidGlass(
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = 4.dp,
+                    isDark = effectiveDark,
+                    cornerRadius = 20.dp
+                )
+                .testTag("liquid_glass_full_app_toggle_card")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .liquidGlassPanel(
+                                shape = RoundedCornerShape(12.dp),
+                                cornerRadius = 12.dp,
+                                isDark = effectiveDark,
+                                accent = if (optics.isFullAppGlassEnabled) RoyalBlueAccent else accentColor,
+                                secondaryAccent = accentColor,
+                                isSelected = optics.isFullAppGlassEnabled,
+                                softTintWhenSelected = true
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = AppStrings.get("full_app_glass_title", currentLang),
+                            tint = if (optics.isFullAppGlassEnabled) RoyalBlueAccent else accentColor,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.padding(end = 8.dp)) {
+                        Text(
+                            text = AppStrings.get("full_app_glass_title", currentLang),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = AppStrings.get(
+                                if (optics.isFullAppGlassEnabled) "full_app_glass_active_sub" else "full_app_glass_inactive_sub",
+                                currentLang
+                            ),
+                            fontSize = 10.5.sp,
+                            fontWeight = if (optics.isFullAppGlassEnabled) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (optics.isFullAppGlassEnabled) RoyalBlueAccent else textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Switch(
+                    checked = optics.isFullAppGlassEnabled,
+                    onCheckedChange = { enabled ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onUpdateConfig { it.copy(isFullAppGlassEnabled = enabled) }
+                        Toast.makeText(
+                            context,
+                            AppStrings.get(
+                                if (enabled) "full_app_glass_enabled_toast" else "full_app_glass_disabled_toast",
+                                currentLang
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = RoyalBlueAccent
+                    ),
+                    modifier = Modifier.testTag("liquid_glass_full_app_switch")
+                )
             }
         }
 

@@ -288,6 +288,7 @@ class MainActivity : FragmentActivity() {
             val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsState()
             val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsState()
             val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
+            val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsState()
             val activeThemePreset = remember(selectedThemeEngineId) {
                 com.example.ui.theme.ThemeEngine.findById(selectedThemeEngineId)
             }
@@ -305,7 +306,8 @@ class MainActivity : FragmentActivity() {
                 darkTheme = isDarkTheme,
                 themePreset = activeThemePreset,
                 livingLuxuryMode = isLivingLuxuryMode,
-                animationsEnabled = isDynamicAnimationsEnabled
+                animationsEnabled = isDynamicAnimationsEnabled,
+                liquidGlassOptics = liquidGlassOptics
             ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -1102,7 +1104,7 @@ fun LeaveTrackerMainApp(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter
                         ) {
-                            if (showFullScreenDetail && selectedDetailPerson != null) {
+                            if (!isExpandedListDetail && selectedDetailPerson != null) {
                                 val detailLeavesCount = remember(
                                     selectedDetailPerson.id,
                                     selectedDetailPerson.registrationNumber,

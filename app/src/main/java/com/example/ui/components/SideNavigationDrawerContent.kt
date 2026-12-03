@@ -1307,8 +1307,40 @@ fun SideNavigationDrawerContent(
                         )
                     }
 
-                    // 2.4 Liquid Glass Lab (AGSL) Entry
+                    // 2.4 Liquid Glass Lab (AGSL) Entry & Activation Toggle
                     CleanSettingsCard(isDarkMode = isDarkMode) {
+                        TactileSwitchSettingRow(
+                            icon = Icons.Default.AutoAwesome,
+                            iconTint = RoyalBlueAccent,
+                            title = AppStrings.get("full_app_glass_title", currentLang),
+                            subtitle = AppStrings.get(
+                                if (liquidGlassOptics.isFullAppGlassEnabled) "full_app_glass_active_sub" else "full_app_glass_inactive_sub",
+                                currentLang
+                            ),
+                            subtitleColor = if (liquidGlassOptics.isFullAppGlassEnabled) RoyalBlueAccent else null,
+                            checked = liquidGlassOptics.isFullAppGlassEnabled,
+                            trackColor = RoyalBlueAccent,
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            rowTag = "appearance_liquid_glass_agsl_row",
+                            switchTag = "appearance_liquid_glass_agsl_switch",
+                            onToggle = { enabled ->
+                                onUpdateLiquidGlassOptics { it.copy(isFullAppGlassEnabled = enabled) }
+                                Toast.makeText(
+                                    context,
+                                    AppStrings.get(
+                                        if (enabled) "full_app_glass_enabled_toast" else "full_app_glass_disabled_toast",
+                                        currentLang
+                                    ),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HorizontalDivider(color = dividerColor)
+                        Spacer(modifier = Modifier.height(6.dp))
+
                         DrawerNavigationItem(
                             icon = Icons.Default.Tune,
                             iconTint = RoyalBlueAccent,

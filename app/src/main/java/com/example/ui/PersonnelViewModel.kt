@@ -1233,6 +1233,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         settingsManager.storeFor(profile).markNotificationViewed(key)
     }
 
+    fun setFullAppGlassEnabled(enabled: Boolean) {
+        updateLiquidGlassOptics { it.copy(isFullAppGlassEnabled = enabled) }
+    }
+
     fun updateLiquidGlassOptics(transform: (LiquidGlassOpticsConfig) -> LiquidGlassOpticsConfig) {
         val updated = transform(liquidGlassOptics.value).clamped()
         liquidGlassOptics.value = updated
@@ -1240,7 +1244,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun resetLiquidGlassOptics() {
-        val defaults = LiquidGlassOpticsConfig.Default
+        val currentEnabled = liquidGlassOptics.value.isFullAppGlassEnabled
+        val defaults = LiquidGlassOpticsConfig.Default.copy(isFullAppGlassEnabled = currentEnabled)
         liquidGlassOptics.value = defaults
         settingsManager.liquidGlassOpticsConfig = defaults
     }

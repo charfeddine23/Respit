@@ -214,11 +214,7 @@ object DailyAlertScheduler {
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             if (alarmManager != null) {
                 alarmManager.cancel(pi)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
-                } else {
-                    alarmManager.set(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
-                }
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
             }
         }
 

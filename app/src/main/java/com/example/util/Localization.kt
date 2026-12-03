@@ -780,7 +780,12 @@ object AppStrings {
         "optics_chromatic_dispersion" to "التشتت اللوني (Chromatic Dispersion)",
         "optics_agsl_active_badge" to "AGSL RuntimeShader نشط • 60-90 FPS",
         "optics_agsl_fallback_badge" to "وضع التوافق البصري (أقل من Android 13)",
-        "optics_scroll_hint" to "اسحب البطاقات الملونة بالأسفل لمعاينة انكسار الزجاج وتشتت الألوان"
+        "optics_scroll_hint" to "اسحب البطاقات الملونة بالأسفل لمعاينة انكسار الزجاج وتشتت الألوان",
+        "full_app_glass_title" to "تفعيل الزجاج السائل الكامل (AGSL)",
+        "full_app_glass_active_sub" to "مفعّل • التطبيق بالكامل بزجاج وإعدادات المختبر البصرية",
+        "full_app_glass_inactive_sub" to "معطّل • فعّل لتحويل كل التطبيق إلى زجاج شفاف منكسر",
+        "full_app_glass_enabled_toast" to "تم تفعيل وضع الزجاج السائل الكامل بإعدادات المختبر ✨",
+        "full_app_glass_disabled_toast" to "تم إيقاف وضع الزجاج السائل الكامل"
     )
 
     private val stringsFr = mapOf(
@@ -1538,7 +1543,12 @@ object AppStrings {
         "optics_chromatic_dispersion" to "Chromatic Dispersion",
         "optics_agsl_active_badge" to "AGSL RuntimeShader Actif • 60-90 FPS",
         "optics_agsl_fallback_badge" to "Aperçu compatibilité (< Android 13)",
-        "optics_scroll_hint" to "Faites défiler les cartes colorées sous le verre pour observer la réfraction"
+        "optics_scroll_hint" to "Faites défiler les cartes colorées sous le verre pour observer la réfraction",
+        "full_app_glass_title" to "Activer Verre Liquide Global (AGSL)",
+        "full_app_glass_active_sub" to "Actif • Toute l'application utilise les optiques du Labo AGSL",
+        "full_app_glass_inactive_sub" to "Inactif • Transformer toute l'interface en verre optique AGSL",
+        "full_app_glass_enabled_toast" to "Mode Verre Liquide Global AGSL activé ✨",
+        "full_app_glass_disabled_toast" to "Mode Verre Liquide Global désactivé"
     )
 
     private val stringsEn = mapOf(
@@ -2297,7 +2307,12 @@ object AppStrings {
         "optics_chromatic_dispersion" to "Chromatic Dispersion",
         "optics_agsl_active_badge" to "AGSL RuntimeShader Live • 60-90 FPS",
         "optics_agsl_fallback_badge" to "Compatibility Preview (< Android 13)",
-        "optics_scroll_hint" to "Scroll colorful cards underneath to inspect edge refraction & RGB dispersion"
+        "optics_scroll_hint" to "Scroll colorful cards underneath to inspect edge refraction & RGB dispersion",
+        "full_app_glass_title" to "Full-App Liquid Glass (AGSL)",
+        "full_app_glass_active_sub" to "Active • Entire app rendered with Lab AGSL glass optics",
+        "full_app_glass_inactive_sub" to "Off • Transform all surfaces into Lab-tuned refractive glass",
+        "full_app_glass_enabled_toast" to "Full-App Liquid Glass (AGSL) activated ✨",
+        "full_app_glass_disabled_toast" to "Full-App Liquid Glass deactivated"
     )
 
     private val stringsTzm = mapOf(
@@ -3054,6 +3069,11 @@ object AppStrings {
         "optics_chromatic_dispersion" to "Chromatic Dispersion",
         "optics_agsl_active_badge" to "AGSL RuntimeShader Yermed • 60-90 FPS",
         "optics_agsl_fallback_badge" to "Askan n umtawi (< Android 13)",
-        "optics_scroll_hint" to "Smimeḍ tikarḍiwin ddaw n zzaj i tmuɣli n tafat"
+        "optics_scroll_hint" to "Smimeḍ tikarḍiwin ddaw n zzaj i tmuɣli n tafat",
+        "full_app_glass_title" to "Sermed Zzaj Azegzaw Ummid (AGSL)",
+        "full_app_glass_active_sub" to "Yermed • Asnas ummid s yiɣewwaṛen n usenqed AGSL",
+        "full_app_glass_inactive_sub" to "Yensa • Beddel udem ummid ɣer zzaj AGSL",
+        "full_app_glass_enabled_toast" to "Yermed uskar n Zzaj Ummid AGSL ✨",
+        "full_app_glass_disabled_toast" to "Yensa uskar n Zzaj Ummid"
     )
 }

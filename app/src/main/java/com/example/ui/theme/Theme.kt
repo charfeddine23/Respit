@@ -8,8 +8,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
+import com.example.data.LiquidGlassOpticsConfig
+
 val LocalLivingLuxuryMode = staticCompositionLocalOf { false }
 val LocalAnimationsEnabled = staticCompositionLocalOf { true }
+val LocalLiquidGlassOptics = staticCompositionLocalOf { LiquidGlassOpticsConfig.Default }
 
 private val DarkColorScheme = darkColorScheme(
     primary = TealPrimaryDark,
@@ -67,6 +70,7 @@ fun MyApplicationTheme(
     themePreset: AppThemePreset? = null,
     livingLuxuryMode: Boolean = false,
     animationsEnabled: Boolean = true,
+    liquidGlassOptics: LiquidGlassOpticsConfig = LiquidGlassOpticsConfig.Default,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -127,7 +131,8 @@ fun MyApplicationTheme(
     CompositionLocalProvider(
         LocalThemePreset provides themePreset,
         LocalLivingLuxuryMode provides livingLuxuryMode,
-        LocalAnimationsEnabled provides animationsEnabled
+        LocalAnimationsEnabled provides animationsEnabled,
+        LocalLiquidGlassOptics provides liquidGlassOptics
     ) {
         MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
     }
