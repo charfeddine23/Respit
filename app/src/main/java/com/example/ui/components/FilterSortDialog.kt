@@ -178,7 +178,8 @@ fun FilterSortDialog(
                             cornerRadius = 28.dp,
                             isDark = effectiveDark,
                             primaryAccent = primaryColor,
-                            secondaryAccent = secondaryColor
+                            secondaryAccent = secondaryColor,
+                            minOpacity = 0.96f
                         )
                         .testTag("filter_sort_dialog")
                 ) {

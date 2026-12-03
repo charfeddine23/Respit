@@ -1851,7 +1851,11 @@ private fun PermanenceDayEditDialog(
                     .fillMaxWidth()
                     .padding(18.dp)
                     .widthIn(max = 460.dp)
-                    .liquidGlassDialogShell(isDark = effectiveDark, cornerRadius = 26.dp)
+                    .liquidGlassDialogShell(
+                        isDark = effectiveDark,
+                        cornerRadius = 26.dp,
+                        minOpacity = 0.96f
+                    )
                     .padding(18.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1963,7 +1967,7 @@ private fun PermanenceDayEditDialog(
                                 color = when {
                                     isSelectedNow -> primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.13f)
                                     onLeaveDuringUnit -> RedDanger.copy(alpha = 0.08f)
-                                    else -> if (effectiveDark) Color(0x8813202B) else Color(0xFFF8FAFC)
+                                    else -> if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC)
                                 },
                                 border = BorderStroke(
                                     1.dp,
@@ -2088,7 +2092,11 @@ private fun PermanenceSwapWeekdaysDialog(
                     .fillMaxWidth()
                     .padding(18.dp)
                     .widthIn(max = 460.dp)
-                    .liquidGlassDialogShell(isDark = effectiveDark, cornerRadius = 26.dp)
+                    .liquidGlassDialogShell(
+                        isDark = effectiveDark,
+                        cornerRadius = 26.dp,
+                        minOpacity = 0.96f
+                    )
                     .padding(18.dp)
                     .testTag("permanence_swap_dialog")
             ) {
@@ -2174,7 +2182,7 @@ private fun PermanenceSwapWeekdaysDialog(
                                 color = if (isA || isB) {
                                     chipAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f)
                                 } else {
-                                    if (effectiveDark) Color(0x8813202B) else Color(0xFFF8FAFC)
+                                    if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC)
                                 },
                                 border = BorderStroke(
                                     1.dp,
@@ -2255,7 +2263,7 @@ private fun SwapSlotChip(
         color = if (isActiveSlot) {
             primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f)
         } else {
-            if (effectiveDark) Color(0x8813202B) else Color(0xFFF1F5F9)
+            if (effectiveDark) Color(0xF5162432) else Color(0xFFF1F5F9)
         },
         border = BorderStroke(
             1.2.dp,
@@ -2378,7 +2386,11 @@ private fun PermanenceOrderDialog(
                     .fillMaxWidth()
                     .padding(18.dp)
                     .widthIn(max = 470.dp)
-                    .liquidGlassDialogShell(isDark = effectiveDark, cornerRadius = 26.dp)
+                    .liquidGlassDialogShell(
+                        isDark = effectiveDark,
+                        cornerRadius = 26.dp,
+                        minOpacity = 0.96f
+                    )
                     .padding(18.dp)
                     .testTag("permanence_order_dialog")
             ) {
@@ -2438,7 +2450,7 @@ private fun PermanenceOrderDialog(
                             val isOnLeaveToday = PermanenceScheduler.isOnLeaveOnDay(person, todayMillis, allLeaves, todayMillis)
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (effectiveDark) Color(0x8813202B) else Color(0xFFF8FAFC),
+                                color = if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC),
                                 border = BorderStroke(
                                     1.dp,
                                     if (isOnLeaveToday) AmberWarning.copy(alpha = 0.45f) else primaryAccent.copy(alpha = 0.25f)

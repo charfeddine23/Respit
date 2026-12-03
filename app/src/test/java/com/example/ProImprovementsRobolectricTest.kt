@@ -532,6 +532,16 @@ class ProImprovementsRobolectricTest {
                     .fetchSemanticsNodes()
                     .isNotEmpty()
             )
+            assertTrue(
+                composeRule.onAllNodesWithText("User", substring = false)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            )
+            assertTrue(
+                composeRule.onAllNodesWithText("Synced", substring = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            )
         }
 
         val adminIntent = Intent(context, MainActivity::class.java).apply {
@@ -543,6 +553,17 @@ class ProImprovementsRobolectricTest {
                     composeRule.onAllNodesWithText("المسؤول", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_personnel_overview_title").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText("Admin", substring = false)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            )
+            assertTrue(
+                composeRule.onAllNodesWithText("Administrator", substring = false)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            )
         }
     }
 

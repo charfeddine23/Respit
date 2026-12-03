@@ -270,8 +270,8 @@ fun AddEditPersonnelDialog(
     val inputColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = textPrimary,
         unfocusedTextColor = textPrimary,
-        focusedContainerColor = if (effectiveDark) primaryColor.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.85f),
-        unfocusedContainerColor = if (effectiveDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.62f),
+        focusedContainerColor = if (effectiveDark) Color(0xFF172736).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.96f),
+        unfocusedContainerColor = if (effectiveDark) Color(0xFF13222F).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f),
         focusedBorderColor = primaryColor,
         unfocusedBorderColor = primaryColor.copy(alpha = if (effectiveDark) 0.42f else 0.34f),
         focusedLabelColor = primaryColor,
@@ -327,7 +327,8 @@ fun AddEditPersonnelDialog(
                                 cornerRadius = 28.dp,
                                 isDark = effectiveDark,
                                 primaryAccent = primaryColor,
-                                secondaryAccent = secondaryColor
+                                secondaryAccent = secondaryColor,
+                                minOpacity = 0.96f
                             )
                             .testTag("add_edit_personnel_dialog")
                     ) {
@@ -1444,7 +1445,8 @@ private fun LuxuryWilayaPickerDialog(
                                 cornerRadius = 28.dp,
                                 isDark = effectiveDark,
                                 primaryAccent = primaryColor,
-                                secondaryAccent = secondaryColor
+                                secondaryAccent = secondaryColor,
+                                minOpacity = 0.96f
                             )
                             .testTag("luxury_wilaya_picker_dialog")
                     ) {
@@ -1881,7 +1883,8 @@ private fun OptionalLeaveEditorDialog(
                                 cornerRadius = 28.dp,
                                 isDark = effectiveDark,
                                 primaryAccent = secondaryColor,
-                                secondaryAccent = primaryColor
+                                secondaryAccent = primaryColor,
+                                minOpacity = 0.96f
                             )
                             .testTag("optional_leave_editor_dialog")
                     ) {

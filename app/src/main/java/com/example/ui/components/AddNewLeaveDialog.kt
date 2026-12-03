@@ -234,8 +234,8 @@ fun AddNewLeaveDialog(
     val inputColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = textPrimary,
         unfocusedTextColor = textPrimary,
-        focusedContainerColor = if (effectiveDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.56f),
-        unfocusedContainerColor = if (effectiveDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.36f),
+        focusedContainerColor = if (effectiveDark) Color(0xFF172736).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.96f),
+        unfocusedContainerColor = if (effectiveDark) Color(0xFF13222F).copy(alpha = 0.95f) else Color.White.copy(alpha = 0.95f),
         focusedBorderColor = primaryColor,
         unfocusedBorderColor = if (effectiveDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.78f),
         focusedLabelColor = primaryColor,
@@ -285,7 +285,8 @@ fun AddNewLeaveDialog(
                             cornerRadius = 28.dp,
                             isDark = effectiveDark,
                             primaryAccent = primaryColor,
-                            secondaryAccent = secondaryColor
+                            secondaryAccent = secondaryColor,
+                            minOpacity = 0.96f
                         )
                         .testTag("add_leave_dialog")
                 ) {
@@ -1179,7 +1180,8 @@ fun AddNewLeaveDialog(
                             cornerRadius = 28.dp,
                             isDark = effectiveDark,
                             primaryAccent = primaryColor,
-                            secondaryAccent = secondaryColor
+                            secondaryAccent = secondaryColor,
+                            minOpacity = 0.96f
                         )
                         .testTag("add_leave_personnel_picker_dialog")
                 ) {

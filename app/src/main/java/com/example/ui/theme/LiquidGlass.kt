@@ -430,7 +430,7 @@ fun Modifier.liquidGlassInteractive(
  */
 @Composable
 fun SyncDialogLiquidGlassWindow(
-    dimAmount: Float = 0.28f,
+    dimAmount: Float = 0.36f,
     blurRadiusPx: Int = 28
 ) {
     val optics = LocalLiquidGlassOptics.current.clamped()
@@ -468,19 +468,21 @@ fun Modifier.liquidGlassDialogShell(
     elevation: Dp = 12.dp,
     isDark: Boolean = false,
     primaryAccent: Color = CyanGlow,
-    secondaryAccent: Color = RoyalBlueAccent
+    secondaryAccent: Color = RoyalBlueAccent,
+    minOpacity: Float = 0.955f
 ): Modifier {
     val preset = LocalThemePreset.current
     val optics = LocalLiquidGlassOptics.current.clamped()
     val effectiveDark = preset?.isDark ?: isDark
+    val guaranteedOpacity = minOpacity.coerceIn(0.95f, 0.99f)
 
     if (optics.isFullAppGlassEnabled) {
         val dynamicCorner = optics.cornerRadiusDp.dp
         val dynamicShape = if (shape is RoundedCornerShape) RoundedCornerShape(dynamicCorner) else shape
         val glassBorder = Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (0.36f + optics.specularRim * 0.60f).coerceIn(0.28f, 0.98f)),
-                primaryAccent.copy(alpha = (0.26f + optics.accentGlow * 0.50f).coerceIn(0.22f, 0.80f))
+                Color.White.copy(alpha = (0.40f + optics.specularRim * 0.56f).coerceIn(0.32f, 0.98f)),
+                primaryAccent.copy(alpha = (0.28f + optics.accentGlow * 0.48f).coerceIn(0.22f, 0.82f))
             )
         )
         return this
@@ -498,15 +500,15 @@ fun Modifier.liquidGlassDialogShell(
                 isDark = effectiveDark,
                 accentColor = primaryAccent,
                 secondaryColor = secondaryAccent,
-                minSurfaceAlpha = if (effectiveDark) 0.56f else 0.60f,
-                maxSurfaceAlpha = if (effectiveDark) 0.86f else 0.88f
+                minSurfaceAlpha = guaranteedOpacity,
+                maxSurfaceAlpha = (guaranteedOpacity + 0.03f).coerceAtMost(0.995f)
             )
             .border(BorderStroke((1.0f + optics.specularRim * 0.5f).dp, glassBorder), dynamicShape)
     }
 
-    val bgColor = remember(effectiveDark, preset?.id) {
-        preset?.surfacePrimary?.copy(alpha = 0.95f)
-            ?: if (effectiveDark) Color(0xF013202B) else Color(0xF5FFFFFF)
+    val bgColor = remember(effectiveDark, preset?.id, guaranteedOpacity) {
+        preset?.surfacePrimary?.copy(alpha = guaranteedOpacity)
+            ?: if (effectiveDark) Color(0xFF13202B).copy(alpha = guaranteedOpacity) else Color.White.copy(alpha = guaranteedOpacity)
     }
 
     val borderBrush = remember(effectiveDark, preset?.id) {
@@ -683,7 +685,7 @@ private const val LIQUID_GLASS_SURFACE_AGSL = """
         refracted += half3(1.0, 1.0, 1.0) * half(rimBand * topBias * uSpecularRim * 0.68);
 
         float edgeAlphaBoost = curvedEdge * (0.14 + uRefraction * 0.12 + uSpecularRim * 0.08);
-        float outAlpha = clamp(uBaseAlpha + edgeAlphaBoost, 0.18, 0.94);
+        float outAlpha = clamp(uBaseAlpha + edgeAlphaBoost, 0.18, 0.99);
 
         return half4(clamp(refracted, half3(0.0), half3(1.0)) * half(outAlpha), half(outAlpha));
     }
@@ -708,7 +710,7 @@ fun Modifier.agslOpticalGlassSurface(
         preset?.surfacePrimary ?: if (isDark) Color(0xFF101C28) else Color(0xFFF6FCFC)
     }
     val tintFraction = (clamped.tintScrim / 0.75f).coerceIn(0f, 1f)
-    val baseAlpha = (minSurfaceAlpha + (maxSurfaceAlpha - minSurfaceAlpha) * tintFraction).coerceIn(0.16f, 0.90f)
+    val baseAlpha = (minSurfaceAlpha + (maxSurfaceAlpha - minSurfaceAlpha) * tintFraction).coerceIn(0.16f, 0.99f)
 
     if (supportsAgslRuntimeShader() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val surfaceShader = remember {
@@ -748,11 +750,21 @@ fun Modifier.agslOpticalGlassSurface(
         if (size.width > 1f && size.height > 1f) {
             val rPx = cornerRadius.toPx().coerceAtLeast(1f)
             val cr = CornerRadius(rPx, rPx)
-            val fallbackTop = tintBase.copy(alpha = (baseAlpha + 0.08f).coerceIn(0.20f, 0.90f))
-            val fallbackMid = accentColor.copy(alpha = (baseAlpha * 0.22f + clamped.accentGlow * 0.08f).coerceIn(0.06f, 0.35f))
-            val fallbackBot = tintBase.copy(alpha = (baseAlpha - 0.04f).coerceIn(0.16f, 0.86f))
+            val fallbackTop = tintBase.copy(alpha = (baseAlpha + 0.02f).coerceIn(minSurfaceAlpha, 0.99f))
+            val fallbackBot = tintBase.copy(alpha = baseAlpha.coerceIn(minSurfaceAlpha, 0.985f))
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(fallbackTop, fallbackMid, fallbackBot)),
+                brush = Brush.verticalGradient(listOf(fallbackTop, fallbackBot)),
+                cornerRadius = cr
+            )
+            val sheenAlpha = (0.04f + clamped.accentGlow * 0.14f).coerceIn(0.03f, 0.16f)
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    listOf(
+                        accentColor.copy(alpha = sheenAlpha),
+                        Color.Transparent,
+                        secondaryColor.copy(alpha = sheenAlpha * 0.7f)
+                    )
+                ),
                 cornerRadius = cr
             )
         }
