@@ -1564,29 +1564,41 @@ fun LeaveTrackerMainApp(
 
                                                     if (personnelList.isEmpty()) {
                                                         item {
+                                                            val emptyAccent = activeThemePreset?.primary ?: if (isDarkMode) CyanGlow else VibrantCyan
                                                             Box(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
                                                                     .liquidGlass(
-                                                                        shape = LiquidGlassDefaults.CardShape,
+                                                                        shape = RoundedCornerShape(24.dp),
                                                                         elevation = 4.dp,
-                                                                        isDark = isDarkMode
+                                                                        isDark = isDarkMode,
+                                                                        cornerRadius = 24.dp
                                                                     )
                                                                     .padding(32.dp),
                                                                 contentAlignment = Alignment.Center
                                                             ) {
                                                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                    Icon(
-                                                                        imageVector = Icons.Default.FilterList,
-                                                                        contentDescription = null,
-                                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                                                        modifier = Modifier.size(48.dp)
-                                                                    )
-                                                                    Spacer(modifier = Modifier.height(12.dp))
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(64.dp)
+                                                                            .background(
+                                                                                color = emptyAccent.copy(alpha = if (isDarkMode) 0.22f else 0.12f),
+                                                                                shape = CircleShape
+                                                                            ),
+                                                                        contentAlignment = Alignment.Center
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = Icons.Default.FilterList,
+                                                                            contentDescription = null,
+                                                                            tint = emptyAccent,
+                                                                            modifier = Modifier.size(30.dp)
+                                                                        )
+                                                                    }
+                                                                    Spacer(modifier = Modifier.height(14.dp))
                                                                     Text(
                                                                         text = AppStrings.get("no_results", currentLang),
                                                                         style = MaterialTheme.typography.titleMedium,
-                                                                        fontWeight = FontWeight.Bold,
+                                                                        fontWeight = FontWeight.ExtraBold,
                                                                         color = MaterialTheme.colorScheme.onSurface
                                                                     )
                                                                     Spacer(modifier = Modifier.height(4.dp))

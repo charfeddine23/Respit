@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -344,7 +345,7 @@ fun PermanenceScreen(
                     }
                 }
 
-                // 5. KPI Summary Strip
+                // 5. Screen 3 Editorial 2x2 Pastel-Icon KPI Grid
                 item {
                     PermanenceKpiStrip(
                         summary = summary,
@@ -354,6 +355,36 @@ fun PermanenceScreen(
                         textPrimary = textPrimary,
                         textSecondary = textSecondary
                     )
+                }
+
+                // 5b. Screen 3 Signature Horizontal Active Week Calendar Strip Card
+                if (weekRows.isNotEmpty()) {
+                    item {
+                        val spotlightWeek = remember(weekRows, todayDayOfMonth) {
+                            weekRows.firstOrNull { w ->
+                                w.weekdaysByDow.values.any { it.dayOfMonth == todayDayOfMonth } ||
+                                    w.weekendDays.any { it.dayOfMonth == todayDayOfMonth }
+                            } ?: weekRows.first()
+                        }
+                        PermanenceActiveWeekStripCard(
+                            week = spotlightWeek,
+                            todayDayOfMonth = todayDayOfMonth,
+                            activeTab = activeTab,
+                            currentLang = currentLang,
+                            effectiveDark = effectiveDark,
+                            primaryAccent = primaryAccent,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onDayClick = { dayEval -> if (!isEditingLocked) selectedDayForEdit = dayEval },
+                            onToggleListView = {
+                                activeTab = if (activeTab == PermanenceSubTab.LIST) {
+                                    PermanenceSubTab.CALENDAR
+                                } else {
+                                    PermanenceSubTab.LIST
+                                }
+                            }
+                        )
+                    }
                 }
 
                 // 6. Segmented View Switcher: Calendar / List / Roster & Fairness
@@ -961,49 +992,71 @@ private fun PermanenceKpiStrip(
         "$it ${AppStrings.get("permanence_days_unit", currentLang)}"
     } ?: "-"
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        PermanenceKpiCard(
-            title = AppStrings.get("permanence_kpi_eligible", currentLang),
-            value = "${summary.availableThisMonthCount}/${summary.eligiblePersonnelCount}",
-            subtitle = if (summary.onLeaveCount > 0) {
-                "${summary.onLeaveCount} ${AppStrings.get("permanence_on_leave_short", currentLang)}"
-            } else {
-                "${summary.totalAssignedDays}/${summary.daysInMonth} ${AppStrings.get("permanence_days_unit", currentLang)}"
-            },
-            accent = primaryAccent,
-            icon = Icons.Default.Group,
-            effectiveDark = effectiveDark,
-            textPrimary = textPrimary,
-            textSecondary = textSecondary,
-            modifier = Modifier.weight(1f)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PermanenceKpiCard(
+                title = AppStrings.get("permanence_kpi_eligible", currentLang),
+                value = "${summary.availableThisMonthCount}/${summary.eligiblePersonnelCount}",
+                subtitle = if (summary.onLeaveCount > 0) {
+                    "${summary.onLeaveCount} ${AppStrings.get("permanence_on_leave_short", currentLang)}"
+                } else {
+                    "${summary.totalAssignedDays}/${summary.daysInMonth} ${AppStrings.get("permanence_days_unit", currentLang)}"
+                },
+                accent = primaryAccent,
+                icon = Icons.Default.Group,
+                effectiveDark = effectiveDark,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
+                modifier = Modifier.weight(1f)
+            )
 
-        PermanenceKpiCard(
-            title = AppStrings.get("permanence_kpi_fairness", currentLang),
-            value = "${summary.fairnessPercentage}%",
-            subtitle = "Δ ${summary.fairnessSpreadDays} ${AppStrings.get("permanence_days_unit", currentLang)}",
-            accent = EmeraldSuccess,
-            icon = Icons.Default.Balance,
-            effectiveDark = effectiveDark,
-            textPrimary = textPrimary,
-            textSecondary = textSecondary,
-            modifier = Modifier.weight(1f)
-        )
+            PermanenceKpiCard(
+                title = AppStrings.get("permanence_kpi_fairness", currentLang),
+                value = "${summary.fairnessPercentage}%",
+                subtitle = "Δ ${summary.fairnessSpreadDays} ${AppStrings.get("permanence_days_unit", currentLang)}",
+                accent = EmeraldSuccess,
+                icon = Icons.Default.Balance,
+                effectiveDark = effectiveDark,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+        }
 
-        PermanenceKpiCard(
-            title = AppStrings.get("permanence_kpi_min_rest", currentLang),
-            value = restDisplay,
-            subtitle = "${summary.totalWeekendBlocks} ${AppStrings.get("permanence_weekends_unit", currentLang)}",
-            accent = AmberWarning,
-            icon = Icons.Default.Schedule,
-            effectiveDark = effectiveDark,
-            textPrimary = textPrimary,
-            textSecondary = textSecondary,
-            modifier = Modifier.weight(1f)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PermanenceKpiCard(
+                title = AppStrings.get("permanence_kpi_min_rest", currentLang),
+                value = restDisplay,
+                subtitle = "${summary.totalWeekendBlocks} ${AppStrings.get("permanence_weekends_unit", currentLang)}",
+                accent = AmberWarning,
+                icon = Icons.Default.Schedule,
+                effectiveDark = effectiveDark,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+
+            PermanenceKpiCard(
+                title = AppStrings.get("page_calendar_title", currentLang),
+                value = "${summary.totalAssignedDays}/${summary.daysInMonth}",
+                subtitle = AppStrings.get("permanence_days_unit", currentLang),
+                accent = PurpleAccent,
+                icon = Icons.Default.CalendarMonth,
+                effectiveDark = effectiveDark,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -1019,55 +1072,253 @@ private fun PermanenceKpiCard(
     textSecondary: Color,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(22.dp)
     Box(
         modifier = modifier.liquidGlass(
             shape = shape,
-            elevation = 3.dp,
+            elevation = 4.dp,
             isDark = effectiveDark,
-            cornerRadius = 18.dp
+            cornerRadius = 22.dp
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                accent.copy(alpha = if (effectiveDark) 0.34f else 0.22f),
+                                accent.copy(alpha = if (effectiveDark) 0.12f else 0.06f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = title,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.size(19.dp)
                 )
             }
+            Box(
+                modifier = Modifier
+                    .width(20.dp)
+                    .height(2.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.25f))
+            )
             Text(
                 text = value,
-                fontSize = 17.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = textPrimary,
                 maxLines = 1
             )
             Text(
+                text = title,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
                 text = subtitle,
                 fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Bold,
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun PermanenceActiveWeekStripCard(
+    week: PermanenceWeekRow,
+    todayDayOfMonth: Int,
+    activeTab: PermanenceSubTab,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    onDayClick: (PermanenceDayEvaluation) -> Unit,
+    onToggleListView: () -> Unit
+) {
+    val weekDaysOrdered = remember(week) {
+        (week.weekdaysByDow.values + week.weekendDays).sortedBy { it.dayOfMonth }
+    }
+    val highlightedDay = remember(weekDaysOrdered, todayDayOfMonth) {
+        weekDaysOrdered.firstOrNull { it.dayOfMonth == todayDayOfMonth }?.dayOfMonth
+            ?: weekDaysOrdered.firstOrNull()?.dayOfMonth
+            ?: -1
+    }
+    val locale = remember(currentLang) {
+        when (currentLang) {
+            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(
+                shape = RoundedCornerShape(24.dp),
+                elevation = 5.dp,
+                isDark = effectiveDark,
+                cornerRadius = 24.dp
+            )
+            .padding(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleListView),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CalendarMonth,
+                        contentDescription = null,
+                        tint = textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = AppStrings.get("page_calendar_title", currentLang),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textPrimary
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = textSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (effectiveDark) Color(0xFF1A253A) else Color(0xFFF6F7FB),
+                border = BorderStroke(1.dp, if (effectiveDark) Color(0xFF283854) else Color(0xFFE7ECF5)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    weekDaysOrdered.forEach { dayEval ->
+                        val isHighlighted = dayEval.dayOfMonth == highlightedDay
+                        val pillBg = when {
+                            isHighlighted && effectiveDark -> primaryAccent
+                            isHighlighted -> Color(0xFF1F2433)
+                            else -> Color.Transparent
+                        }
+                        val dowShort = remember(dayEval.dateMillis, locale) {
+                            SimpleDateFormat("EEE", locale)
+                                .format(Date(dayEval.dateMillis))
+                                .take(3)
+                        }
+                        val dotColor = when {
+                            dayEval.hasLeaveConflict -> RedDanger
+                            dayEval.isWeekendDay -> AmberWarning
+                            else -> if (isHighlighted) Color.White else primaryAccent
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 64.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(pillBg)
+                                .clickable { onDayClick(dayEval) }
+                                .padding(vertical = 7.dp, horizontal = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "${dayEval.dayOfMonth}",
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isHighlighted) Color.White else textPrimary
+                                )
+                                Text(
+                                    text = dowShort,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isHighlighted) Color.White.copy(alpha = 0.85f) else textSecondary,
+                                    maxLines = 1
+                                )
+                                if (dayEval.assignedPersonnel != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggleListView),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ViewList,
+                        contentDescription = null,
+                        tint = textSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = AppStrings.get(
+                            if (activeTab == PermanenceSubTab.LIST) "switch_monthly_view" else "switch_list_view",
+                            currentLang
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textSecondary
+                    )
+                }
+            }
         }
     }
 }

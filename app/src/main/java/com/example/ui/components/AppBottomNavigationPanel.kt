@@ -340,9 +340,9 @@ fun LiquidGlassFloatingCapsule(
         val baseTint = if (isDarkMode) Color(0xFF101C28) else Color.White
         baseTint.copy(alpha = (0.14f + optics.tintScrim * 0.42f).coerceIn(0.14f, 0.56f))
     } else if (isDarkMode) {
-        Color(0xFF13202B).copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.78f else 0.92f)
+        Color(0xFF151E30).copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.84f else 0.96f)
     } else {
-        Color.White.copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.80f else 0.90f)
+        Color.White.copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.88f else 0.96f)
     }
 
     val capsuleBreath = if (isLiving) {
@@ -369,15 +369,15 @@ fun LiquidGlassFloatingCapsule(
     } else if (isDarkMode) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (isLiving) 0.20f + 0.12f * capsuleBreath else 0.18f),
-                if (isLiving) activeAccent.copy(alpha = 0.20f + 0.14f * capsuleBreath) else Color(0xFF253746)
+                Color.White.copy(alpha = if (isLiving) 0.18f + 0.12f * capsuleBreath else 0.14f),
+                if (isLiving) activeAccent.copy(alpha = 0.22f + 0.14f * capsuleBreath) else Color(0xFF24324B)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.96f),
-                if (isLiving) activeAccent.copy(alpha = 0.18f + 0.12f * capsuleBreath) else Color(0xFFD5E3E2)
+                Color(0xFFF4F6FB),
+                if (isLiving) activeAccent.copy(alpha = 0.18f + 0.12f * capsuleBreath) else Color(0xFFE7ECF5)
             )
         )
     }
@@ -388,8 +388,8 @@ fun LiquidGlassFloatingCapsule(
                 elevation = if (fullGlassActive) 12.dp else if (isLiving) 10.dp else 8.dp,
                 shape = capsuleShape,
                 clip = false,
-                ambientColor = if (isDarkMode) Color(0x66000000) else Color(0x160F172A),
-                spotColor = if (fullGlassActive || isLiving) activeAccent.copy(alpha = 0.30f) else if (isDarkMode) Color(0x77000000) else Color(0x1E0D9488)
+                ambientColor = if (isDarkMode) Color(0x66000000) else Color(0x140F172A),
+                spotColor = if (fullGlassActive || isLiving) activeAccent.copy(alpha = 0.28f) else if (isDarkMode) Color(0x77000000) else Color(0x164F46E5)
             )
             .clip(capsuleShape)
             .onGloballyPositioned { coords ->

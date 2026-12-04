@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
@@ -58,8 +59,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.DarkTealBorder
+import com.example.ui.theme.GlassCardBorder
 import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.RedDanger
+import com.example.ui.theme.RoyalBlueAccent
+import com.example.ui.theme.SeriesAmberStart
+import com.example.ui.theme.SeriesBlueStart
+import com.example.ui.theme.SeriesCyanEnd
+import com.example.ui.theme.SeriesOrangeEnd
+import com.example.ui.theme.SeriesPurpleStart
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
@@ -90,8 +98,8 @@ fun DashboardPillSearchBar(
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
 
-    val innerFieldBg = if (effectiveDark) Color(0xB8101C26) else Color(0xD9FFFFFF)
-    val innerFieldBorder = if (effectiveDark) Color(0xFF253746) else Color(0xFFDDE7E6)
+    val innerFieldBg = if (effectiveDark) Color(0xFF1A253A) else Color(0xFFF6F7FB)
+    val innerFieldBorder = if (effectiveDark) DarkTealBorder else GlassCardBorder
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -101,21 +109,21 @@ fun DashboardPillSearchBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .liquidGlass(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     elevation = 4.dp,
                     isDark = effectiveDark,
-                    cornerRadius = 18.dp
+                    cornerRadius = 20.dp
                 )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = innerFieldBg,
                     border = BorderStroke(1.dp, innerFieldBorder),
                     modifier = Modifier
@@ -186,14 +194,13 @@ fun DashboardPillSearchBar(
                     }
                 }
 
-                // Mint-tinted frosted filter square button matching mockup
                 Surface(
                     onClick = onOpenFilter,
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = if (activeFilterCount > 0) {
                         primaryAccent
                     } else {
-                        primaryAccent.copy(alpha = if (effectiveDark) 0.18f else 0.11f)
+                        primaryAccent.copy(alpha = if (effectiveDark) 0.18f else 0.10f)
                     },
                     border = BorderStroke(
                         1.dp,
@@ -233,9 +240,9 @@ fun DashboardPillSearchBar(
         }
 
         if (recentSearches.isNotEmpty()) {
-            val chipSurface = preset?.surfacePrimary ?: if (effectiveDark) Color(0xCC152430) else Color(0xDCFFFFFF)
+            val chipSurface = preset?.surfacePrimary ?: if (effectiveDark) Color(0xFF172135) else Color.White
             val chipBorder = preset?.borderAccent?.copy(alpha = 0.28f)
-                ?: if (effectiveDark) Color(0xFF253746) else Color(0xFFD5E3E2)
+                ?: if (effectiveDark) DarkTealBorder else GlassCardBorder
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -262,7 +269,7 @@ fun DashboardPillSearchBar(
                     Surface(
                         shape = CircleShape,
                         color = if (isMatched) {
-                            primaryAccent.copy(alpha = if (effectiveDark) 0.20f else 0.12f)
+                            primaryAccent.copy(alpha = if (effectiveDark) 0.20f else 0.11f)
                         } else {
                             chipSurface
                         },
@@ -331,165 +338,169 @@ fun DashboardQuickActionRow(
     val effectiveDark = preset?.isDark ?: isDarkMode
     val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-    val alertColor = if (effectiveDark) Color(0xFFF87171) else RedDanger
 
-    Row(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (!isReadOnly) {
-            // 1. Primary Teal Glossy Glass CTA: "+ Add person"
-            val primaryShape = RoundedCornerShape(16.dp)
-            val onPrimary = contrastOnAccent(primaryAccent)
-            val primaryGrad = Brush.verticalGradient(
-                listOf(
-                    primaryAccent,
-                    primaryAccent.copy(alpha = 0.88f)
-                )
-            )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Box(
                 modifier = Modifier
-                    .weight(1.06f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .shadow(
-                        elevation = 5.dp,
-                        shape = primaryShape,
-                        clip = false,
-                        ambientColor = primaryAccent.copy(alpha = 0.25f),
-                        spotColor = primaryAccent.copy(alpha = 0.35f)
-                    )
-                    .clip(primaryShape)
-                    .background(primaryGrad)
-                    .border(
-                        BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                        primaryShape
-                    )
-                    .clickable(onClick = onAddPersonnel)
-                    .testTag("action_btn_add_personnel"),
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(primaryAccent.copy(alpha = if (effectiveDark) 0.18f else 0.10f)),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        tint = onPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = AppStrings.get("add_person_btn", currentLang),
-                        color = onPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Bolt,
+                    contentDescription = null,
+                    tint = primaryAccent,
+                    modifier = Modifier.size(16.dp)
+                )
             }
+            Text(
+                text = AppStrings.get("section_quick_sessions", currentLang),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
-        // 2. Frosted Glass Button: "Urgent alerts"
-        QuickActionGlassTile(
-            label = AppStrings.get("urgent_alerts_short", currentLang),
-            icon = Icons.Outlined.Notifications,
-            iconTint = alertColor,
-            textColor = alertColor,
-            effectiveDark = effectiveDark,
-            badgeCount = urgentCount,
-            testTag = "action_btn_urgent_alerts",
-            onClick = onOpenUrgentAlerts,
-            modifier = Modifier.weight(1f)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (!isReadOnly) {
+                SessionGradientActionTile(
+                    label = AppStrings.get("add_person_btn", currentLang),
+                    subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
+                    icon = Icons.Default.Add,
+                    gradientColors = listOf(SeriesPurpleStart, RoyalBlueAccent),
+                    badgeCount = 0,
+                    testTag = "action_btn_add_personnel",
+                    onClick = onAddPersonnel,
+                    modifier = Modifier.weight(1.06f)
+                )
+            }
 
-        // 3. Frosted Glass Button: "Room DB" (Admin only)
-        if (!isReadOnly) {
-            QuickActionGlassTile(
-                label = AppStrings.get("nav_database", currentLang),
-                icon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                iconTint = textPrimary,
-                textColor = textPrimary,
-                effectiveDark = effectiveDark,
-                badgeCount = 0,
-                testTag = "action_btn_room_db",
-                onClick = onOpenDatabase,
-                modifier = Modifier.weight(0.94f)
+            SessionGradientActionTile(
+                label = AppStrings.get("urgent_alerts_short", currentLang),
+                subBadge = if (urgentCount > 0) "$urgentCount" else "0",
+                icon = Icons.Outlined.Notifications,
+                gradientColors = listOf(SeriesAmberStart, SeriesOrangeEnd),
+                badgeCount = urgentCount,
+                testTag = "action_btn_urgent_alerts",
+                onClick = onOpenUrgentAlerts,
+                modifier = Modifier.weight(1f)
             )
+
+            if (!isReadOnly) {
+                SessionGradientActionTile(
+                    label = AppStrings.get("nav_database", currentLang),
+                    subBadge = "Room",
+                    icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                    gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd),
+                    badgeCount = 0,
+                    testTag = "action_btn_room_db",
+                    onClick = onOpenDatabase,
+                    modifier = Modifier.weight(0.96f)
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun QuickActionGlassTile(
+private fun SessionGradientActionTile(
     label: String,
+    subBadge: String,
     icon: ImageVector,
-    iconTint: Color,
-    textColor: Color,
-    effectiveDark: Boolean,
+    gradientColors: List<Color>,
     badgeCount: Int,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = RoundedCornerShape(16.dp)
+    val tileShape = RoundedCornerShape(18.dp)
+    val leadColor = gradientColors.first()
+
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .liquidGlass(
+            .defaultMinSize(minHeight = 76.dp)
+            .shadow(
+                elevation = 5.dp,
                 shape = tileShape,
-                elevation = 3.dp,
-                isDark = effectiveDark,
-                cornerRadius = 16.dp
+                clip = false,
+                ambientColor = leadColor.copy(alpha = 0.22f),
+                spotColor = leadColor.copy(alpha = 0.30f)
             )
+            .clip(tileShape)
+            .background(Brush.linearGradient(gradientColors))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), tileShape)
             .clickable(onClick = onClick)
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
+            .testTag(testTag)
+            .padding(horizontal = 11.dp, vertical = 10.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                color = textColor,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (badgeCount > 0) {
-                Spacer(modifier = Modifier.width(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
-                        .background(iconTint, CircleShape)
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.24f)),
                     contentAlignment = Alignment.Center
                 ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (badgeCount > 0) Color.White else Color.White.copy(alpha = 0.22f)
+                        )
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
                     Text(
-                        text = "$badgeCount",
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
+                        text = subBadge,
+                        color = if (badgeCount > 0) leadColor else Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
                     )
                 }
             }
+
+            Text(
+                text = label,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
+

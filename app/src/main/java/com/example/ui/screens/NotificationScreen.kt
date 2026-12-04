@@ -380,6 +380,7 @@ fun NotificationScreen(
                             AlertKpiTile(
                                 label = AppStrings.get("notif_summary_urgent", currentLang),
                                 count = urgentCount,
+                                icon = Icons.Default.Warning,
                                 accent = RedDanger,
                                 isSelected = selectedFilter == "URGENT",
                                 isDark = effectiveDark,
@@ -392,6 +393,7 @@ fun NotificationScreen(
                             AlertKpiTile(
                                 label = AppStrings.get("notif_summary_upcoming", currentLang),
                                 count = approachingCount,
+                                icon = Icons.Default.Schedule,
                                 accent = AmberWarning,
                                 isSelected = selectedFilter == "APPROACHING",
                                 isDark = effectiveDark,
@@ -404,6 +406,7 @@ fun NotificationScreen(
                             AlertKpiTile(
                                 label = AppStrings.get("notif_summary_eligible", currentLang),
                                 count = eligibleCount,
+                                icon = Icons.Default.Star,
                                 accent = EmeraldSuccess,
                                 isSelected = selectedFilter == "ELIGIBLE",
                                 isDark = effectiveDark,
@@ -416,6 +419,7 @@ fun NotificationScreen(
                             AlertKpiTile(
                                 label = AppStrings.get("notif_summary_total", currentLang),
                                 count = notifications.size,
+                                icon = Icons.Default.NotificationsActive,
                                 accent = primaryAccent,
                                 isSelected = selectedFilter == "ALL",
                                 isDark = effectiveDark,
@@ -751,6 +755,7 @@ private fun TactileCircleActionButton(
 private fun AlertKpiTile(
     label: String,
     count: Int,
+    icon: ImageVector,
     accent: Color,
     isSelected: Boolean,
     isDark: Boolean,
@@ -760,7 +765,8 @@ private fun AlertKpiTile(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDark
-    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -775,17 +781,17 @@ private fun AlertKpiTile(
             onClick()
         },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Color.Transparent,
         modifier = modifier
-            .defaultMinSize(minHeight = 52.dp)
+            .defaultMinSize(minHeight = 68.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .liquidGlassPanel(
-                shape = RoundedCornerShape(16.dp),
-                cornerRadius = 16.dp,
+                shape = RoundedCornerShape(18.dp),
+                cornerRadius = 18.dp,
                 isDark = effectiveDark,
                 accent = accent,
                 secondaryAccent = accent,
@@ -794,24 +800,39 @@ private fun AlertKpiTile(
             )
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
             Text(
                 text = "$count",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
-                color = accent
+                color = if (isSelected) accent else textPrimary
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                 color = textSecondary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
         }
     }

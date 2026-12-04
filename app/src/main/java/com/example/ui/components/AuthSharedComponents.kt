@@ -72,7 +72,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.DarkTealBorder
+import com.example.ui.theme.DarkTealSurface
+import com.example.ui.theme.GlassCardBorder
 import com.example.ui.theme.RedDanger
+import com.example.ui.theme.RoyalBlueAccent
+import com.example.ui.theme.SeriesPurpleStart
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
+import com.example.ui.theme.VibrantCyan
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 
@@ -89,10 +98,10 @@ fun AuthTopBar(
     onLanguageChange: (AppLanguage) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pillFill = if (isDark) Color(0x8A122233) else Color(0xCCF8FAFC)
-    val pillBorder = if (isDark) Color(0x4A38526D) else Color(0x80CBD5E1)
-    val iconColor = if (isDark) Color.White else Color(0xFF0F172A)
-    val cyanAccent = if (isDark) Color(0xFF28D8FF) else Color(0xFF0284C7)
+    val pillFill = if (isDark) DarkTealSurface.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
+    val pillBorder = if (isDark) DarkTealBorder else GlassCardBorder
+    val iconColor = if (isDark) Color.White else SlateTextPrimary
+    val cyanAccent = if (isDark) CyanGlow else VibrantCyan
 
     var showLangMenu by remember { mutableStateOf(false) }
 
@@ -219,25 +228,25 @@ fun AuthGlassCard(
     val cardBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xD12A3A4E),
-                Color(0xC91A283A),
-                Color(0xD4142133)
+                Color(0xF51A253A),
+                DarkTealSurface.copy(alpha = 0.97f),
+                Color(0xF5101827)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xF0FFFFFF),
-                Color(0xE8F8FAFC),
-                Color(0xE0F1F5F9)
+                Color.White,
+                Color(0xFFFAFBFD),
+                Color(0xFFF6F8FD)
             )
         )
     }
     val borderBrush = Brush.verticalGradient(
         colors = if (isDark) {
-            listOf(Color(0x52FFFFFF), Color(0x2894A3B8), Color(0x3D64748B))
+            listOf(Color(0x553A4B6C), DarkTealBorder, Color(0x401E293B))
         } else {
-            listOf(Color(0xCCFFFFFF), Color(0x88CBD5E1), Color(0xAACBD5E1))
+            listOf(Color.White, GlassCardBorder, Color(0xFFDCE3F1))
         }
     )
 
@@ -246,10 +255,10 @@ fun AuthGlassCard(
             .fillMaxWidth()
             .widthIn(max = 440.dp)
             .shadow(
-                elevation = 20.dp,
+                elevation = if (isDark) 18.dp else 14.dp,
                 shape = cardShape,
-                ambientColor = Color.Black.copy(alpha = 0.35f),
-                spotColor = Color.Black.copy(alpha = 0.35f)
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.40f) else VibrantCyan.copy(alpha = 0.10f),
+                spotColor = if (isDark) Color.Black.copy(alpha = 0.40f) else VibrantCyan.copy(alpha = 0.12f)
             )
             .clip(cardShape)
             .background(cardBrush)
@@ -276,8 +285,8 @@ fun AuthGlassCard(
                     path = blobPath,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            Color(0xFF1CE4FF),
-                            Color(0xFF00C2FF)
+                            SeriesPurpleStart,
+                            RoyalBlueAccent
                         ),
                         start = Offset.Zero,
                         end = Offset(size.width * 0.45f, size.height * 0.3f)
@@ -305,11 +314,11 @@ fun AuthPillTextField(
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: () -> Unit = {}
 ) {
-    val containerColor = if (isDark) Color(0xB80F1D2B) else Color(0xF5FFFFFF)
-    val borderColor = if (isDark) Color(0x474B647D) else Color(0x99CBD5E1)
-    val focusedBorder = if (isDark) Color(0xFF28D8FF) else Color(0xFF0284C7)
-    val textColor = if (isDark) Color.White else Color(0xFF0F172A)
-    val hintColor = if (isDark) Color(0xFF7D90A5) else Color(0xFF64748B)
+    val containerColor = if (isDark) Color(0xFF0F172A) else Color(0xFFF6F7FB)
+    val borderColor = if (isDark) DarkTealBorder else GlassCardBorder
+    val focusedBorder = if (isDark) CyanGlow else VibrantCyan
+    val textColor = if (isDark) Color.White else SlateTextPrimary
+    val hintColor = if (isDark) Color(0xFF94A3B8) else SlateTextSecondary
 
     OutlinedTextField(
         value = value,
@@ -390,8 +399,8 @@ fun AuthPrimaryGradientButton(
     val pillShape = RoundedCornerShape(50)
     val gradientBrush = Brush.horizontalGradient(
         colors = listOf(
-            Color(0xFF28E0FF),
-            Color(0xFF1E90FF)
+            SeriesPurpleStart,
+            RoyalBlueAccent
         )
     )
 
@@ -409,10 +418,10 @@ fun AuthPrimaryGradientButton(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
             .shadow(
-                elevation = 14.dp,
+                elevation = 12.dp,
                 shape = pillShape,
-                ambientColor = Color(0xFF1EC8FF),
-                spotColor = Color(0xFF1E90FF)
+                ambientColor = VibrantCyan.copy(alpha = 0.45f),
+                spotColor = RoyalBlueAccent.copy(alpha = 0.45f)
             )
             .clip(pillShape)
             .background(gradientBrush)
@@ -460,9 +469,9 @@ fun AuthGoogleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (isDark) Color(0xCC0D1826) else Color.White
-    val borderColor = if (isDark) Color(0x66405975) else Color(0xFFCBD5E1)
-    val labelColor = if (isDark) Color.White else Color(0xFF0F172A)
+    val bgColor = if (isDark) DarkTealSurface else Color.White
+    val borderColor = if (isDark) DarkTealBorder else GlassCardBorder
+    val labelColor = if (isDark) Color.White else SlateTextPrimary
 
     OutlinedButton(
         onClick = onClick,
@@ -504,8 +513,8 @@ fun AuthGuestModeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cyan = if (isDark) Color(0xFF14E0F5) else Color(0xFF0284C7)
-    val bgColor = if (isDark) Color(0x2E0B2D3E) else Color(0x140284C7)
+    val cyan = if (isDark) CyanGlow else VibrantCyan
+    val bgColor = if (isDark) Color(0x285B5CE6) else Color(0x125B5CE6)
 
     OutlinedButton(
         onClick = onClick,
@@ -605,8 +614,8 @@ fun AuthRememberLoginToggle(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    val cyan = if (isDark) Color(0xFF14E0F5) else Color(0xFF0284C7)
-    val labelColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val cyan = if (isDark) CyanGlow else VibrantCyan
+    val labelColor = if (isDark) Color(0xFFCBD5E1) else SlateTextSecondary
     val uncheckedBorder = if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
 
     Row(

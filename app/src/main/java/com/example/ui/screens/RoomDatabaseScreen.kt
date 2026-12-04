@@ -77,6 +77,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -105,6 +106,8 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
+import com.example.ui.theme.SeriesSkyEnd
+import com.example.ui.theme.SeriesTealStart
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.SyncDialogLiquidGlassWindow
@@ -605,13 +608,15 @@ private fun RoomDatabaseHeaderCard(
                 RoomStatBox(
                     label = AppStrings.get("room_total_personnel_count", currentLang),
                     value = "$personnelCount",
-                    color = preset?.primary ?: MaterialTheme.colorScheme.primary,
+                    icon = Icons.Default.Person,
+                    color = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan,
                     isDarkMode = effectiveDark,
                     modifier = Modifier.weight(1f)
                 )
                 RoomStatBox(
                     label = AppStrings.get("room_total_leaves_count", currentLang),
                     value = "$leavesCount",
+                    icon = Icons.Default.FlightTakeoff,
                     color = EmeraldSuccess,
                     isDarkMode = effectiveDark,
                     modifier = Modifier.weight(1f)
@@ -713,8 +718,8 @@ private fun RoomDatabaseHeaderCard(
                                     shape = buttonShape,
                                     cornerRadius = buttonRadius,
                                     isDark = effectiveDark,
-                                    accent = themePrimary,
-                                    secondaryAccent = Color(0xFF0D9488),
+                                    accent = SeriesTealStart,
+                                    secondaryAccent = SeriesSkyEnd,
                                     isSelected = true,
                                     softTintWhenSelected = false
                                 )
@@ -756,33 +761,53 @@ private fun RoomDatabaseHeaderCard(
 private fun RoomStatBox(
     label: String,
     value: String,
+    icon: ImageVector,
     color: Color,
     isDarkMode: Boolean,
     modifier: Modifier = Modifier
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
 
     Box(
         modifier = modifier
             .liquidGlassPanel(
-                shape = RoundedCornerShape(16.dp),
-                cornerRadius = 16.dp,
+                shape = RoundedCornerShape(18.dp),
+                cornerRadius = 18.dp,
                 isDark = effectiveDark,
                 accent = color,
                 secondaryAccent = color,
-                isSelected = true,
+                isSelected = false,
                 softTintWhenSelected = true
             )
-            .padding(12.dp)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(color.copy(alpha = if (effectiveDark) 0.22f else 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Black,
-                color = color
+                color = textPrimary
             )
             Text(
                 text = label,
@@ -790,7 +815,8 @@ private fun RoomStatBox(
                 color = textSecondary,
                 fontSize = 11.sp,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
         }
     }

@@ -221,9 +221,9 @@ fun PersonnelDetailScreen(
         }
     }
 
-    val innerSurface = if (effectiveDark) Color(0xFF152232) else Color(0xFFF8FAFC)
-    val innerBorder = if (effectiveDark) Color(0xFF283B4A) else Color(0xFFE2E8F0)
-    val dividerColor = if (effectiveDark) Color(0xFF223342) else Color(0xFFE7EFEF)
+    val innerSurface = if (effectiveDark) Color(0xFF1A253A) else Color(0xFFF6F7FB)
+    val innerBorder = if (effectiveDark) Color(0xFF283854) else Color(0xFFE7ECF5)
+    val dividerColor = if (effectiveDark) Color(0xFF223048) else Color(0xFFEDF1F7)
 
     Box(
         modifier = Modifier
@@ -236,7 +236,7 @@ fun PersonnelDetailScreen(
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
         ) {
-            // 1. Sticky Full-Screen Header Bar (always reachable regardless of scroll position)
+            // 1. Minimalist Profile Top Bar (Mockup Screen 2: Back / Centered Profile / Edit Pencil)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -253,10 +253,10 @@ fun PersonnelDetailScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .liquidGlass(
-                            shape = RoundedCornerShape(15.dp),
+                            shape = RoundedCornerShape(16.dp),
                             elevation = 3.dp,
                             isDark = effectiveDark,
-                            cornerRadius = 15.dp
+                            cornerRadius = 16.dp
                         )
                         .clickable(onClick = onBack)
                         .testTag("personnel_detail_back_btn"),
@@ -270,52 +270,43 @@ fun PersonnelDetailScreen(
                     )
                 }
 
-                Column(
+                Box(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = AppStrings.get("personnel_detail_page_title", currentLang),
-                        fontSize = 18.sp,
+                        text = AppStrings.get("page_profile_title", currentLang),
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = localizedName,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = visual.bgTint,
-                    border = BorderStroke(1.dp, visual.color.copy(alpha = if (effectiveDark) 0.35f else 0.22f))
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                if (!isReadOnly) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .liquidGlass(
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = 3.dp,
+                                isDark = effectiveDark,
+                                cornerRadius = 16.dp
+                            )
+                            .clickable(onClick = onEdit)
+                            .testTag("personnel_detail_top_edit_btn_${personnel.id}"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = visual.icon,
-                            contentDescription = null,
-                            tint = visual.color,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = AppStrings.get(visual.badgeKey, currentLang),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = visual.color,
-                            maxLines = 1
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = AppStrings.get("edit", currentLang),
+                            tint = textPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
+                } else {
+                    Spacer(modifier = Modifier.size(48.dp))
                 }
             }
 
@@ -330,162 +321,277 @@ fun PersonnelDetailScreen(
                     top = 4.dp,
                     bottom = resolvedBottomPadding
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 2. Hero Identity & Counter Card
+                // 2. Centered Elevated White Profile Hero Sheet (Mockup Screen 2)
                 item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .liquidGlass(
-                            shape = LiquidGlassDefaults.CardShape,
-                            elevation = 5.dp,
-                            isDark = effectiveDark,
-                            cornerRadius = 24.dp
-                        )
-                        .padding(18.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlass(
+                                shape = RoundedCornerShape(28.dp),
+                                elevation = 6.dp,
+                                isDark = effectiveDark,
+                                cornerRadius = 28.dp
+                            )
+                            .padding(horizontal = 20.dp, vertical = 22.dp)
+                    ) {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = visual.color.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
-                                border = BorderStroke(
-                                    1.4.dp,
-                                    visual.color.copy(alpha = if (effectiveDark) 0.48f else 0.30f)
-                                ),
-                                modifier = Modifier
-                                    .size(66.dp)
-                                    .testTag("personnel_detail_days_counter_${personnel.id}")
+                            // Centered Circular Portrait / Days Counter Avatar with soft status halo
+                            Box(
+                                contentAlignment = Alignment.BottomEnd
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = daysBadgeText,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = when {
-                                            daysBadgeText.length >= 4 -> 15.sp
-                                            daysBadgeText.length == 3 -> 18.sp
-                                            else -> 22.sp
-                                        },
-                                        color = visual.color,
-                                        maxLines = 1
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.radialGradient(
+                                                listOf(
+                                                    visual.color.copy(alpha = if (effectiveDark) 0.28f else 0.16f),
+                                                    visual.color.copy(alpha = if (effectiveDark) 0.12f else 0.06f)
+                                                )
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (effectiveDark) Color(0xFF192439) else Color.White,
+                                        border = BorderStroke(2.dp, visual.color.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .size(68.dp)
+                                            .testTag("personnel_detail_days_counter_${personnel.id}")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = daysBadgeText,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = when {
+                                                    daysBadgeText.length >= 4 -> 16.sp
+                                                    daysBadgeText.length == 3 -> 19.sp
+                                                    else -> 23.sp
+                                                },
+                                                color = visual.color,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = visual.color,
+                                    border = BorderStroke(2.dp, if (effectiveDark) Color(0xFF151E30) else Color.White),
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = visual.icon,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
                             }
 
                             Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Text(
                                     text = localizedName,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = textPrimary,
-                                    fontSize = 19.sp,
-                                    lineHeight = 24.sp
+                                    fontSize = 21.sp,
+                                    lineHeight = 26.sp,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 if (secondaryName.isNotBlank()) {
                                     Text(
                                         text = secondaryName,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = textSecondary
+                                        color = textSecondary,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                     )
                                 }
                                 Text(
-                                    text = localizedRank,
+                                    text = "$localizedRank  •  ${personnel.registrationNumber}",
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = primaryAccent
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textSecondary,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                             }
-                        }
 
-                        if (personnel.isPinned) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = AmberWarning.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
-                                border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("personnel_detail_pinned_status_${personnel.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            if (personnel.isPinned) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = AmberWarning.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                                    border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.35f)),
+                                    modifier = Modifier.testTag("personnel_detail_pinned_status_${personnel.id}")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PushPin,
-                                        contentDescription = null,
-                                        tint = AmberWarning,
-                                        modifier = Modifier
-                                            .size(15.dp)
-                                            .rotate(30f)
-                                    )
-                                    Text(
-                                        text = AppStrings.get("pinned_status_label", currentLang),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = AmberWarning
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PushPin,
+                                            contentDescription = null,
+                                            tint = AmberWarning,
+                                            modifier = Modifier
+                                                .size(13.dp)
+                                                .rotate(30f)
+                                        )
+                                        Text(
+                                            text = AppStrings.get("pinned_status_label", currentLang),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = AmberWarning
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            DetailPillChip(
-                                icon = Icons.Default.Badge,
-                                text = personnel.registrationNumber,
-                                tint = textPrimary,
-                                bg = innerSurface,
-                                borderColor = innerBorder
-                            )
-                            if (localizedWilaya.isNotBlank()) {
-                                DetailPillChip(
-                                    icon = Icons.Default.LocationOn,
-                                    text = localizedWilaya,
-                                    tint = textPrimary,
-                                    bg = innerSurface,
-                                    borderColor = innerBorder,
-                                    iconTint = CoralRedAccent,
-                                    modifier = Modifier.testTag("personnel_wilaya_${personnel.id}")
-                                )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = visual.bgTint,
+                                    border = BorderStroke(1.dp, visual.color.copy(alpha = if (effectiveDark) 0.35f else 0.22f))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(visual.color)
+                                        )
+                                        Text(
+                                            text = AppStrings.get(visual.badgeKey, currentLang),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = visual.color
+                                        )
+                                    }
+                                }
+                                if (localizedWilaya.isNotBlank()) {
+                                    DetailPillChip(
+                                        icon = Icons.Default.LocationOn,
+                                        text = localizedWilaya,
+                                        tint = textPrimary,
+                                        bg = innerSurface,
+                                        borderColor = innerBorder,
+                                        iconTint = CoralRedAccent,
+                                        modifier = Modifier.testTag("personnel_wilaya_${personnel.id}")
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // 3. Service Metrics & Alternate Identity (non-redundant summary)
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .liquidGlass(
-                            shape = LiquidGlassDefaults.CardShape,
-                            elevation = 4.dp,
-                            isDark = effectiveDark,
-                            cornerRadius = 22.dp
-                        )
-                        .padding(14.dp)
-                ) {
+                // 3. Mockup Screen 2 "Statistics >" 2x2 Elevated White Metric Grid
+                item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeaderRow(
-                            icon = Icons.Default.Person,
-                            title = AppStrings.get("personnel_info_section_title", currentLang),
-                            accent = primaryAccent,
-                            textPrimary = textPrimary
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = dividerColor)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = null,
+                                    tint = primaryAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = AppStrings.get("section_statistics", currentLang),
+                                    fontSize = 16.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = textPrimary
+                                )
+                            }
+                            Text(
+                                text = AppStrings.get("personnel_info_section_title", currentLang),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textSecondary
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ProfilePastelStatCard(
+                                icon = visual.icon,
+                                glowColor = AmberWarning,
+                                value = "$daysBadgeText ${AppStrings.get("days", currentLang)}",
+                                label = AppStrings.get("days_since_duty_short", currentLang),
+                                effectiveDark = effectiveDark,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ProfilePastelStatCard(
+                                icon = Icons.Default.History,
+                                glowColor = Color(0xFFD946EF),
+                                value = "$leaveRecordsCount",
+                                label = AppStrings.get("total_leaves_short", currentLang),
+                                effectiveDark = effectiveDark,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ProfilePastelStatCard(
+                                icon = Icons.Default.Star,
+                                glowColor = primaryAccent,
+                                value = "$dutyThresholdDays ${AppStrings.get("days", currentLang)}",
+                                label = AppStrings.get("eligibility_target_short", currentLang),
+                                effectiveDark = effectiveDark,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ProfilePastelStatCard(
+                                icon = Icons.Default.CalendarMonth,
+                                glowColor = EmeraldSuccess,
+                                value = formattedAddedDate,
+                                label = AppStrings.get("personnel_added_date_label", currentLang),
+                                effectiveDark = effectiveDark,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
                         if (personnel.fullNameLatin.isNotBlank() && secondaryName.isBlank()) {
                             DetailInfoRow(
@@ -493,38 +599,12 @@ fun PersonnelDetailScreen(
                                 value = personnel.fullNameLatin,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                bg = innerSurface,
+                                bg = if (effectiveDark) Color(0xFF151E30) else Color.White,
                                 borderColor = innerBorder
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            DetailMetricTile(
-                                label = AppStrings.get("personnel_added_date_label", currentLang),
-                                value = formattedAddedDate,
-                                accent = primaryAccent,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                bg = innerSurface,
-                                borderColor = innerBorder,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailMetricTile(
-                                label = AppStrings.get("personnel_leaves_count_label", currentLang),
-                                value = "$leaveRecordsCount",
-                                accent = EmeraldSuccess,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                bg = innerSurface,
-                                borderColor = innerBorder,
-                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
-            }
 
             // 4. Leave & Duty Status Section Card
             item {
@@ -1099,43 +1179,82 @@ private fun DetailInfoRow(
 }
 
 @Composable
-private fun DetailMetricTile(
-    label: String,
+private fun ProfilePastelStatCard(
+    icon: ImageVector,
+    glowColor: Color,
     value: String,
-    accent: Color,
+    label: String,
+    effectiveDark: Boolean,
     textPrimary: Color,
     textSecondary: Color,
-    bg: Color,
-    borderColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = bg,
-        border = BorderStroke(1.dp, borderColor),
+    val cardShape = RoundedCornerShape(22.dp)
+    Box(
         modifier = modifier
+            .liquidGlass(
+                shape = cardShape,
+                elevation = 4.dp,
+                isDark = effectiveDark,
+                cornerRadius = 22.dp
+            )
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                glowColor.copy(alpha = if (effectiveDark) 0.34f else 0.22f),
+                                glowColor.copy(alpha = if (effectiveDark) 0.12f else 0.06f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = glowColor,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(22.dp)
+                    .height(2.5.dp)
+                    .clip(CircleShape)
+                    .background(glowColor.copy(alpha = 0.25f))
+            )
+
+            Text(
+                text = value,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+
             Text(
                 text = label,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = textSecondary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = value,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (value == "-") textPrimary else accent,
-                maxLines = 1
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
     }
 }
+

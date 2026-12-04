@@ -793,57 +793,70 @@ private fun AnalyticsKpiCard(
     Box(
         modifier = modifier
             .liquidGlass(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 elevation = 4.dp,
-                borderAlpha = 0.85f,
+                borderAlpha = 0.9f,
                 isDark = effectiveDark,
-                cornerRadius = 20.dp
+                cornerRadius = 22.dp
             )
-            .padding(14.dp)
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                accent.copy(alpha = if (effectiveDark) 0.34f else 0.22f),
+                                accent.copy(alpha = if (effectiveDark) 0.12f else 0.06f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cardTextSecondary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp)
                 )
             }
+            Box(
+                modifier = Modifier
+                    .width(22.dp)
+                    .height(2.5.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.25f))
+            )
             Text(
                 text = value,
-                fontSize = 22.sp,
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
-                color = accent,
+                color = cardTextPrimary,
                 maxLines = 1
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = cardTextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                color = cardTextSecondary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }

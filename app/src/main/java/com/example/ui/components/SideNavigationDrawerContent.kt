@@ -137,6 +137,7 @@ import com.example.ui.screens.LiquidGlassLabScreen
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.DarkNavyBg
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalLivingLuxuryMode
@@ -315,7 +316,7 @@ fun SideNavigationDrawerContent(
             .background(
                 if (isFullScreenPage) Color.Transparent
                 else activeThemePreset?.backgroundMid
-                    ?: if (isDarkMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+                    ?: if (isDarkMode) DarkNavyBg else Color(0xFFF6F7FB)
             )
             .then(if (isFullScreenPage) Modifier else Modifier.statusBarsPadding())
             .testTag("side_navigation_drawer")

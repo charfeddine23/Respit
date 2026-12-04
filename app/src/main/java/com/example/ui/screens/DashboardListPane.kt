@@ -446,26 +446,44 @@ fun DashboardListPane(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = AmberWarning,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(9.dp))
+                            .background(EmeraldSuccess.copy(alpha = if (effectiveDashDark) 0.20f else 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = EmeraldSuccess,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Text(
                         text = AppStrings.get("eligible_persons_title", currentLang),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = dashTextPrimary
+                        color = dashTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "(${eligibleDashboardList.size} / $totalEligibleCount)",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = dashTextSecondary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(dashAccent.copy(alpha = if (effectiveDashDark) 0.20f else 0.10f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${eligibleDashboardList.size} / $totalEligibleCount",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = dashAccent
+                        )
+                    }
                 }
 
                 TextButton(
@@ -475,7 +493,7 @@ fun DashboardListPane(
                 ) {
                     Text(
                         text = AppStrings.get("view_all", currentLang),
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         color = dashAccent,
                         fontWeight = FontWeight.Bold
                     )

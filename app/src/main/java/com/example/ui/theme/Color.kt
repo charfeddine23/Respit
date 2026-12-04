@@ -3,58 +3,71 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ==========================================
-// Cool-Mint Frosted Glass Background Palette
+// Editorial Minimalist Off-White & Indigo Palette
 // ==========================================
-val AuroraCyanTop = Color(0xFFEFF6F5)         // Cool frosted mint-white top
-val AuroraWhiteMid = Color(0xFFF3F8F7)        // Airy cool-mint off-white mid
-val AuroraPurpleBottom = Color(0xFFE9F2F1)    // Soft mint-slate bottom
+val AuroraCyanTop = Color(0xFFF9FAFC)         // Airy alabaster-white top
+val AuroraWhiteMid = Color(0xFFF6F7FB)        // Clean off-white editorial canvas
+val AuroraPurpleBottom = Color(0xFFF1F4FA)    // Subtle cool-pearl bottom
 
-val GlassCardBorder = Color(0xFFD9E6E5)       // Subtle cool-mint glass hairline border
+val GlassCardBorder = Color(0xFFE7ECF5)       // Crisp neutral card hairline border
 
-// Unified Primary & Semantic Accents (Teal Glass + Crisp Status Colors)
-val RoyalBlueAccent = Color(0xFF0D9488)       // Primary teal accent matching mockup
-val CoralRedAccent = Color(0xFFE11D48)        // Refined crimson for alerts/pin icon
+// Unified Primary & Semantic Accents (Indigo-Violet + Fresh Teal + Vivid Card Stops)
+val RoyalBlueAccent = Color(0xFF4F46E5)       // Deep electric indigo anchor
+val CoralRedAccent = Color(0xFFF43F5E)        // Crisp rose-crimson for alerts/pin icon
 
-// Primary Teal / Mint Accent (kept variable names for compatibility)
-val VibrantCyan = Color(0xFF0D9488)           // Primary crisp teal for Light mode
-val CyanGlow = Color(0xFF2DD4BF)              // Luminous mint-teal for Dark mode
-val OnCyanContainer = Color(0xFF134E4A)       // Deep teal contrast text
+// Primary Brand Indigo / Electric Violet
+val VibrantCyan = Color(0xFF5B5CE6)           // Clean indigo-violet for Light mode
+val CyanGlow = Color(0xFF818CF8)              // Luminous lavender-indigo for Dark mode
+val OnCyanContainer = Color(0xFF312E81)       // Deep indigo contrast text
+
+// Gradient Feature Card Palette (inspired by editorial Focus/Sessions/Featured cards)
+val SeriesPurpleStart = Color(0xFF7C3AED)
+val SeriesMagentaEnd = Color(0xFFEC4899)
+val SeriesTealStart = Color(0xFF0D9488)
+val SeriesSkyEnd = Color(0xFF0EA5E9)
+val SeriesAmberStart = Color(0xFFF59E0B)
+val SeriesOrangeEnd = Color(0xFFFB7185)
+val SeriesBlueStart = Color(0xFF2563EB)
+val SeriesCyanEnd = Color(0xFF38BDF8)
+val SeriesEmeraldStart = Color(0xFF10B981)
+val SeriesEmeraldEnd = Color(0xFF059669)
 
 // Warning & Semantic Status Accents
-val AmberWarning = Color(0xFFD97706)          // Warm amber for return today / due dates
-val AmberContainer = Color(0xFFFEF3C7)        // Soft warm amber background
+val AmberWarning = Color(0xFFF59E0B)          // Warm amber flame accent
+val AmberContainer = Color(0xFFFEF3C7)
 val OnAmberContainer = Color(0xFF92400E)
 
-val EmeraldSuccess = Color(0xFF059669)        // Forest emerald for on active duty
-val SkyLeaveBlue = Color(0xFF0284C7)          // Crisp sky blue for on leave metric
-val PurpleAccent = Color(0xFF475569)          // Muted cool slate secondary anchor
+val EmeraldSuccess = Color(0xFF10B981)        // Crisp emerald mint
+val SkyLeaveBlue = Color(0xFF0EA5E9)          // Crisp ocean sky blue
+val PurpleAccent = Color(0xFF8B5CF6)          // Vivid violet sparkle accent
 
-val RedDanger = Color(0xFFDC2626)             // Crisp danger red for overdue/urgent
+val RedDanger = Color(0xFFEF4444)             // Clean danger red
 val RedContainer = Color(0xFFFEE2E2)
 val OnRedContainer = Color(0xFF991B1B)
 
 // ==========================================
 // Typography & Text Hierarchy
 // ==========================================
-val SlateTextPrimary = Color(0xFF0F172A)      // Deep ink slate for high contrast readability
-val SlateTextSecondary = Color(0xFF64748B)    // Muted slate for subtitles & metadata
+val SlateTextPrimary = Color(0xFF111827)      // Deep charcoal ink for crisp legibility
+val SlateTextSecondary = Color(0xFF6B7280)    // Clean neutral slate for subtitles
 
 // ==========================================
 // Dark Theme Surfaces & Compatibility Tokens
 // ==========================================
-val DarkNavyBg = Color(0xFF0A141A)
-val DarkTextPrimary = Color(0xFFF1F5F9)
+val DarkNavyBg = Color(0xFF0B1120)
+val DarkTextPrimary = Color(0xFFF8FAFC)
 val DarkTextSecondary = Color(0xFF94A3B8)
 
 val TealPrimary = VibrantCyan
 val TealPrimaryDark = CyanGlow
-val MintSoftBg = Color(0xFFE6F6F3)
-val DarkMintSoftBg = Color(0xFF0F2E2C)
+val MintSoftBg = Color(0xFFEEF2FF)
+val DarkMintSoftBg = Color(0xFF1E1B4B)
 val SkyLeaveBg = Color(0xFFE0F2FE)
 val IceCanvasMid = AuroraWhiteMid
-val SubtleTileBgLight = Color(0xFFF1F5F9)
+val SubtleTileBgLight = Color(0xFFF3F4F6)
 val CardHairlineLight = GlassCardBorder
 val DarkTealCanvas = DarkNavyBg
-val DarkTealSurface = Color(0xFF13212B)
-val DarkTealBorder = Color(0xFF1F3640)
+val DarkTealSurface = Color(0xFF151E30)
+val DarkTealBorder = Color(0xFF24324B)
+
 

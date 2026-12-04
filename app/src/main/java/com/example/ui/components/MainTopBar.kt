@@ -195,7 +195,7 @@ fun MainTopBar(
                             contentScale = ContentScale.Fit,
                             colorFilter = ColorFilter.tint(topActiveAccent),
                             modifier = Modifier
-                                .size(width = 56.dp, height = 46.dp)
+                                .size(width = 52.dp, height = 42.dp)
                                 .graphicsLayer {
                                     if (isLivingHeader) {
                                         val s = 1f + 0.042f * headerBreath
@@ -207,18 +207,50 @@ fun MainTopBar(
                         )
 
                         val isArabicTitle = currentLang == AppLanguage.ARABIC
-                        Text(
-                            text = AppStrings.get("app_title", currentLang),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = if (isArabicTitle) KufiArabicBrandFontFamily else FontFamily.Default,
-                                fontSize = if (isArabicTitle) 22.sp else 21.sp,
-                                lineHeight = if (isArabicTitle) 27.sp else 26.sp
-                            ),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = topPreset?.textPrimary ?: if (effectiveTopDark) Color.White else SlateTextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        val pageLabelKey = when (selectedNavPage) {
+                            AppNavPage.DASHBOARD -> "page_home_title"
+                            AppNavPage.RECORDS -> "page_records_title"
+                            AppNavPage.PERMANENCE -> "page_calendar_title"
+                            AppNavPage.DATABASE -> "page_database_title"
+                            AppNavPage.ANALYTICS -> "page_statistics_title"
+                            AppNavPage.SETTINGS -> "page_settings_title"
+                            AppNavPage.NOTIFICATIONS -> "notifications_page_title"
+                        }
+                        val inkPrimary = topPreset?.textPrimary ?: if (effectiveTopDark) Color.White else SlateTextPrimary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = AppStrings.get("app_title", currentLang),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = if (isArabicTitle) KufiArabicBrandFontFamily else FontFamily.Default,
+                                    fontSize = if (isArabicTitle) 21.sp else 20.sp,
+                                    lineHeight = if (isArabicTitle) 26.sp else 25.sp
+                                ),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        color = topActiveAccent.copy(alpha = if (effectiveTopDark) 0.16f else 0.10f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = AppStrings.get(pageLabelKey, currentLang),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = topActiveAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
 
                     Row(

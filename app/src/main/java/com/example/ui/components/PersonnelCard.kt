@@ -599,24 +599,24 @@ fun PersonnelCard(
             }
         }
 
-        // Foreground Draggable Frosted Glass Personnel Card matching mockup literally
+        // Foreground Draggable Crisp White Editorial Card
         val cardFillBrush = if (preset != null) {
             Brush.verticalGradient(
                 listOf(
-                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.86f else 0.88f),
-                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.78f else 0.78f)
+                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.92f else 0.98f),
+                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.86f else 0.94f)
                 )
             )
         } else if (effectiveDark) {
-            Brush.verticalGradient(listOf(Color(0xD9152430), Color(0xC9101C26)))
+            Brush.verticalGradient(listOf(Color(0xFF172135), Color(0xFF131C2D)))
         } else {
-            Brush.verticalGradient(listOf(Color(0xEBFFFFFF), Color(0xD4F8FCFB)))
+            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFCFDFF)))
         }
 
         val cardBorderBrush = if (preset != null) {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (effectiveDark) (if (isLivingActive) 0.20f + 0.14f * cardBreath else 0.18f) else 0.90f),
+                    Color.White.copy(alpha = if (effectiveDark) (if (isLivingActive) 0.20f + 0.14f * cardBreath else 0.16f) else 0.94f),
                     if (isLivingActive) {
                         primaryAccent.copy(alpha = 0.22f + 0.18f * cardBreath)
                     } else {
@@ -627,15 +627,15 @@ fun PersonnelCard(
         } else if (effectiveDark) {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (isLivingActive) 0.18f + 0.14f * cardBreath else 0.16f),
-                    if (isLivingActive) primaryAccent.copy(alpha = 0.20f + 0.16f * cardBreath) else Color(0xFF233645)
+                    Color.White.copy(alpha = if (isLivingActive) 0.18f + 0.14f * cardBreath else 0.14f),
+                    if (isLivingActive) primaryAccent.copy(alpha = 0.20f + 0.16f * cardBreath) else Color(0xFF24324B)
                 )
             )
         } else {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.96f),
-                    if (isLivingActive) primaryAccent.copy(alpha = 0.18f + 0.14f * cardBreath) else Color(0xFFD5E3E2)
+                    if (isLivingActive) Color.White else Color(0xFFF3F6FB),
+                    if (isLivingActive) primaryAccent.copy(alpha = 0.20f + 0.14f * cardBreath) else Color(0xFFE7ECF5)
                 )
             )
         }
@@ -644,9 +644,9 @@ fun PersonnelCard(
             if (effectiveDaysSinceDuty < 0L) "\u200E$effectiveDaysSinceDuty\u200E" else "$effectiveDaysSinceDuty"
         }
 
-        val neutralChipBg = if (effectiveDark) Color(0xBF172633) else Color(0xE8FFFFFF)
-        val neutralChipBorder = if (effectiveDark) Color(0xFF283B4A) else Color(0xFFDDE7E6)
-        val dividerColor = if (effectiveDark) Color(0xFF223342) else Color(0xFFE7EFEF)
+        val neutralChipBg = if (effectiveDark) Color(0xFF1C2840) else Color(0xFFF6F7FB)
+        val neutralChipBorder = if (effectiveDark) Color(0xFF2A3B58) else Color(0xFFE7ECF5)
+        val dividerColor = if (effectiveDark) Color(0xFF223048) else Color(0xFFEDF1F7)
 
         val resolvedBorder = when {
             isSwipeArmed || isHorizontalDragging -> BorderStroke(1.5.dp, CoralRedAccent.copy(alpha = 0.85f))
@@ -714,21 +714,21 @@ fun PersonnelCard(
                     .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Header Row: [Days Counter Mint Tile] [Name + Rank] [Status Dot Pill]
+                // 1. Header Row: [Circular Monogram/Days Avatar] [Name + Reg#] [Status Dot Pill]
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(15.dp),
-                        color = visual.color.copy(alpha = if (effectiveDark) 0.20f else 0.11f),
+                        shape = CircleShape,
+                        color = visual.color.copy(alpha = if (effectiveDark) 0.18f else 0.11f),
                         border = BorderStroke(
-                            1.dp,
-                            visual.color.copy(alpha = if (effectiveDark) 0.34f else 0.22f)
+                            1.5.dp,
+                            visual.color.copy(alpha = if (effectiveDark) 0.42f else 0.28f)
                         ),
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(52.dp)
                             .testTag("personnel_days_counter_${personnel.id}")
                     ) {
                         Box(contentAlignment = Alignment.Center) {

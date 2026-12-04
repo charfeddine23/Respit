@@ -126,9 +126,9 @@ fun DynamicAuroraBackground(
         } else if (effectiveDark) {
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFF0A141A),
-                    Color(0xFF0E1A22),
-                    Color(0xFF12212B)
+                    DarkNavyBg,
+                    Color(0xFF0E1627),
+                    Color(0xFF131D31)
                 )
             )
         } else {
@@ -143,23 +143,23 @@ fun DynamicAuroraBackground(
     }
 
     val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
-    val secondaryAccent = preset?.secondary ?: if (effectiveDark) SkyLeaveBlue else TealPrimary
-    val tertiaryAccent = preset?.tertiary ?: if (effectiveDark) Color(0xFF38BDF8) else Color(0xFF14B8A6)
+    val secondaryAccent = preset?.secondary ?: if (effectiveDark) SkyLeaveBlue else RoyalBlueAccent
+    val tertiaryAccent = preset?.tertiary ?: if (effectiveDark) PurpleAccent else SeriesTealStart
 
-    val topAlphaMultiplier = if (isLivingLuxury) 1f + 0.58f * breathPhase else 1f
-    val bottomAlphaMultiplier = if (isLivingLuxury) 1f + 0.55f * (1f - breathPhase) else 1f
+    val topAlphaMultiplier = if (isLivingLuxury) 1f + 0.55f * breathPhase else 1f
+    val bottomAlphaMultiplier = if (isLivingLuxury) 1f + 0.50f * (1f - breathPhase) else 1f
 
     val topGlow = listOf(
-        primaryAccent.copy(alpha = (if (effectiveDark) 0.10f else 0.068f) * topAlphaMultiplier),
+        primaryAccent.copy(alpha = (if (effectiveDark) 0.095f else 0.042f) * topAlphaMultiplier),
         Color.Transparent
     )
     val bottomGlow = listOf(
-        secondaryAccent.copy(alpha = (if (effectiveDark) 0.085f else 0.050f) * bottomAlphaMultiplier),
+        secondaryAccent.copy(alpha = (if (effectiveDark) 0.075f else 0.034f) * bottomAlphaMultiplier),
         Color.Transparent
     )
     val midVeilGlow = if (isLivingLuxury) {
         listOf(
-            tertiaryAccent.copy(alpha = (if (effectiveDark) 0.085f else 0.052f) * (0.65f + 0.35f * breathPhase)),
+            tertiaryAccent.copy(alpha = (if (effectiveDark) 0.07f else 0.036f) * (0.65f + 0.35f * breathPhase)),
             Color.Transparent
         )
     } else null
@@ -217,8 +217,8 @@ fun DynamicAuroraBackground(
 }
 
 /**
- * Frosted glassmorphic card container with translucent fill, luminous top specular highlight,
- * and soft neutral shadow. Adapts cleanly to ThemePreset, Living Breathing Luxury, and Light/Dark modes.
+ * Clean elevated white editorial card container (or dark slate in Dark mode) with subtle shadow
+ * and hairline border. Adapts smoothly to ThemePreset and Living Breathing Luxury mode.
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -251,31 +251,31 @@ fun Modifier.liquidGlass(
         if (preset != null) {
             Brush.verticalGradient(
                 listOf(
-                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.86f else 0.88f),
-                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.78f else 0.78f)
+                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
+                    preset.surfacePrimary.copy(alpha = if (effectiveDark) 0.86f else 0.92f)
                 )
             )
         } else if (effectiveDark) {
             Brush.verticalGradient(
                 listOf(
-                    Color(0xD9152430),
-                    Color(0xC9101C26)
+                    Color(0xFF172135),
+                    Color(0xFF131C2D)
                 )
             )
         } else {
             Brush.verticalGradient(
                 listOf(
-                    Color(0xEBFFFFFF),
-                    Color(0xD4F8FCFB)
+                    Color(0xFFFFFFFF),
+                    Color(0xFFFCFDFF)
                 )
             )
         }
     }
 
     val topBorderAlpha = if (isLivingLuxury) {
-        if (effectiveDark) (0.20f + 0.14f * breathPhase) * borderAlpha else 0.94f + 0.06f * breathPhase
+        if (effectiveDark) (0.20f + 0.14f * breathPhase) * borderAlpha else 0.98f
     } else {
-        if (effectiveDark) 0.18f * borderAlpha else 0.95f
+        if (effectiveDark) 0.16f * borderAlpha else 1.0f
     }
 
     val borderBrush = if (preset != null) {
@@ -293,20 +293,20 @@ fun Modifier.liquidGlass(
         Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = topBorderAlpha.coerceIn(0f, 1f)),
-                if (isLivingLuxury) accent.copy(alpha = 0.18f + 0.14f * breathPhase) else Color(0xFF233645)
+                if (isLivingLuxury) accent.copy(alpha = 0.22f + 0.14f * breathPhase) else DarkTealBorder
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = topBorderAlpha.coerceIn(0f, 1f)),
-                if (isLivingLuxury) accent.copy(alpha = 0.18f + 0.12f * breathPhase) else Color(0xFFD5E3E2)
+                if (isLivingLuxury) Color.White else Color(0xFFF3F6FB),
+                if (isLivingLuxury) accent.copy(alpha = 0.20f + 0.12f * breathPhase) else GlassCardBorder
             )
         )
     }
 
-    val ambientShadow = if (effectiveDark) Color(0x55000000) else Color(0x120F172A)
-    val spotShadow = if (effectiveDark) Color(0x66000000) else Color(0x180D9488)
+    val ambientShadow = if (effectiveDark) Color(0x55000000) else Color(0x0E0F172A)
+    val spotShadow = if (effectiveDark) Color(0x66000000) else Color(0x144F46E5)
 
     val sheenModifier = if (isLivingLuxury) {
         Modifier.drawWithContent {
@@ -330,7 +330,7 @@ fun Modifier.liquidGlass(
 
     return this
         .shadow(
-            elevation = elevation.coerceAtMost(6.dp),
+            elevation = elevation.coerceAtMost(8.dp),
             shape = shape,
             clip = false,
             ambientColor = ambientShadow,
@@ -352,15 +352,22 @@ fun Modifier.liquidGlassInteractive(
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDark
 
-    val bg = preset?.surfacePrimary?.copy(alpha = if (effectiveDark) 0.84f else 0.86f)
-        ?: if (effectiveDark) Color(0xD4162531) else Color(0xDCFFFFFF)
+    val bg = preset?.surfacePrimary?.copy(alpha = if (effectiveDark) 0.92f else 0.98f)
+        ?: if (effectiveDark) Color(0xFF182236) else Color.White
     val borderBrush = if (effectiveDark) {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color(0xFF273A4A)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), DarkTealBorder))
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color(0xFFD6E4E3)))
+        Brush.verticalGradient(listOf(Color(0xFFF3F6FB), GlassCardBorder))
     }
 
     return this
+        .shadow(
+            elevation = if (effectiveDark) 4.dp else 3.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = if (effectiveDark) Color(0x44000000) else Color(0x0C0F172A),
+            spotColor = if (effectiveDark) Color(0x55000000) else Color(0x124F46E5)
+        )
         .clip(shape)
         .background(bg)
         .border(BorderStroke(1.dp, borderBrush), shape)
@@ -395,7 +402,7 @@ fun SyncDialogLiquidGlassWindow(
 }
 
 /**
- * Clean frosted dialog shell with subtle translucent glass tint and specular edge highlight.
+ * Crisp elevated dialog shell with >= 95% opacity and editorial hairline border.
  */
 @Composable
 fun Modifier.liquidGlassDialogShell(
@@ -405,7 +412,7 @@ fun Modifier.liquidGlassDialogShell(
     isDark: Boolean = false,
     primaryAccent: Color = CyanGlow,
     secondaryAccent: Color = RoyalBlueAccent,
-    minOpacity: Float = 0.955f
+    minOpacity: Float = 0.96f
 ): Modifier {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDark
@@ -413,21 +420,21 @@ fun Modifier.liquidGlassDialogShell(
 
     val bgColor = remember(effectiveDark, preset?.id, guaranteedOpacity) {
         preset?.surfacePrimary?.copy(alpha = guaranteedOpacity)
-            ?: if (effectiveDark) Color(0xFF13202B).copy(alpha = guaranteedOpacity) else Color.White.copy(alpha = guaranteedOpacity)
+            ?: if (effectiveDark) Color(0xFF151E30).copy(alpha = guaranteedOpacity) else Color.White.copy(alpha = guaranteedOpacity)
     }
 
     val borderBrush = remember(effectiveDark, preset?.id) {
         if (preset != null) {
             Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = if (effectiveDark) 0.18f else 0.9f),
+                    Color.White.copy(alpha = if (effectiveDark) 0.18f else 0.92f),
                     preset.borderAccent.copy(alpha = 0.35f)
                 )
             )
         } else if (effectiveDark) {
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color(0xFF283B4A)))
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), DarkTealBorder))
         } else {
-            Brush.verticalGradient(listOf(Color.White, Color(0xFFD5E3E2)))
+            Brush.verticalGradient(listOf(Color(0xFFF3F6FB), GlassCardBorder))
         }
     }
 
@@ -436,8 +443,8 @@ fun Modifier.liquidGlassDialogShell(
             elevation = elevation.coerceAtMost(14.dp),
             shape = shape,
             clip = false,
-            ambientColor = if (effectiveDark) Color(0x88000000) else Color(0x220F172A),
-            spotColor = if (effectiveDark) Color(0x88000000) else Color(0x240D9488)
+            ambientColor = if (effectiveDark) Color(0x88000000) else Color(0x1C0F172A),
+            spotColor = if (effectiveDark) Color(0x88000000) else Color(0x1E4F46E5)
         )
         .clip(shape)
         .background(bgColor)
@@ -445,7 +452,7 @@ fun Modifier.liquidGlassDialogShell(
 }
 
 /**
- * Frosted inner container / tile / pill surface with restrained tonal tint and specular hairline border.
+ * Clean inner container / tile / pill surface with subtle slate-pearl fill and hairline border.
  */
 @Composable
 fun Modifier.liquidGlassPanel(
@@ -456,7 +463,7 @@ fun Modifier.liquidGlassPanel(
     secondaryAccent: Color = RoyalBlueAccent,
     isSelected: Boolean = false,
     softTintWhenSelected: Boolean = true,
-    borderWidth: Dp = if (isSelected) 1.2.dp else 1.dp
+    borderWidth: Dp = if (isSelected) 1.25.dp else 1.dp
 ): Modifier {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDark
@@ -464,9 +471,9 @@ fun Modifier.liquidGlassPanel(
     val borderColor = remember(effectiveDark, accent, isSelected, softTintWhenSelected) {
         when {
             isSelected && !softTintWhenSelected -> accent
-            isSelected -> accent.copy(alpha = if (effectiveDark) 0.55f else 0.42f)
-            effectiveDark -> Color(0xFF253746)
-            else -> Color(0xFFD9E6E5)
+            isSelected -> accent.copy(alpha = if (effectiveDark) 0.55f else 0.44f)
+            effectiveDark -> DarkTealBorder
+            else -> GlassCardBorder
         }
     }
 
@@ -477,9 +484,9 @@ fun Modifier.liquidGlassPanel(
             val cr = CornerRadius(radiusPx, radiusPx)
             val fillColor = when {
                 isSelected && !softTintWhenSelected -> accent
-                isSelected -> accent.copy(alpha = if (effectiveDark) 0.18f else 0.11f)
-                effectiveDark -> Color(0xBF172633)
-                else -> Color(0xCCF6FBFB)
+                isSelected -> accent.copy(alpha = if (effectiveDark) 0.20f else 0.10f)
+                effectiveDark -> Color(0xFF1A253A)
+                else -> Color(0xFFF8F9FD)
             }
             drawRoundRect(color = fillColor, cornerRadius = cr)
         }
@@ -488,7 +495,7 @@ fun Modifier.liquidGlassPanel(
 
 /**
  * Dedicated top-bar icon button that selectively renders the Liquid Glass Lab (AGSL)
- * optical configuration when enabled, keeping the rest of the app cleanly separated.
+ * optical configuration when enabled, keeping the rest of the app crisp & minimalist.
  */
 @Composable
 fun LiquidGlassLabHeaderButton(
@@ -505,15 +512,15 @@ fun LiquidGlassLabHeaderButton(
     val optics = LocalLiquidGlassOptics.current.clamped()
 
     if (!optics.isFullAppGlassEnabled) {
-        val tileShape = RoundedCornerShape(14.dp)
+        val tileShape = RoundedCornerShape(16.dp)
         Box(
             modifier = modifier
                 .size(48.dp)
                 .liquidGlass(
                     shape = tileShape,
-                    elevation = 3.dp,
+                    elevation = 4.dp,
                     isDark = effectiveDark,
-                    cornerRadius = 14.dp
+                    cornerRadius = 16.dp
                 )
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,

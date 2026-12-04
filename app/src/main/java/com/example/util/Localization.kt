@@ -796,7 +796,26 @@ object AppStrings {
         "permanence_legend_weekend" to "عطلة نهاية الأسبوع",
         "permanence_legend_locked" to "مؤمّن",
         "permanence_legend_conflict" to "تعارض",
-        "room_status_ready" to "قاعدة البيانات نشطة"
+        "room_status_ready" to "قاعدة البيانات نشطة",
+        "page_home_title" to "الرئيسية",
+        "page_records_title" to "سجلات الأفراد",
+        "page_profile_title" to "ملف الفرد",
+        "page_calendar_title" to "جدول المداومة",
+        "page_statistics_title" to "الإحصائيات",
+        "page_database_title" to "قاعدة البيانات",
+        "page_settings_title" to "الإعدادات",
+        "section_duty_series" to "سلاسل الجاهزية",
+        "section_quick_sessions" to "إجراءات سريعة",
+        "section_featured_eligible" to "الأفراد المستحقون",
+        "section_statistics" to "الإحصائيات",
+        "progress_label" to "النسبة:",
+        "unit_personnel_count" to "فرد",
+        "switch_monthly_view" to "التبديل للعرض الشهري",
+        "switch_list_view" to "عرض القائمة الكاملة",
+        "days_since_duty_short" to "أيام بالخدمة",
+        "eligibility_target_short" to "عتبة الاستحقاق",
+        "total_leaves_short" to "إجمالي العطل",
+        "leave_remaining_short" to "أيام متبقية"
     )
 
     private val stringsFr = mapOf(
@@ -1570,7 +1589,26 @@ object AppStrings {
         "permanence_legend_weekend" to "Week-end",
         "permanence_legend_locked" to "Verrouillé",
         "permanence_legend_conflict" to "Conflit",
-        "room_status_ready" to "Base locale active"
+        "room_status_ready" to "Base locale active",
+        "page_home_title" to "Accueil",
+        "page_records_title" to "Effectifs",
+        "page_profile_title" to "Profil",
+        "page_calendar_title" to "Calendrier",
+        "page_statistics_title" to "Statistiques",
+        "page_database_title" to "Base locale",
+        "page_settings_title" to "Paramètres",
+        "section_duty_series" to "Séries d'état",
+        "section_quick_sessions" to "Actions rapides",
+        "section_featured_eligible" to "Éligibles en vedette",
+        "section_statistics" to "Statistiques",
+        "progress_label" to "Progrès :",
+        "unit_personnel_count" to "membres",
+        "switch_monthly_view" to "Passer à la vue mensuelle",
+        "switch_list_view" to "Vue liste complète",
+        "days_since_duty_short" to "Jours en service",
+        "eligibility_target_short" to "Seuil congé",
+        "total_leaves_short" to "Total congés",
+        "leave_remaining_short" to "Jours restants"
     )
 
     private val stringsEn = mapOf(
@@ -2345,7 +2383,26 @@ object AppStrings {
         "permanence_legend_weekend" to "Weekend",
         "permanence_legend_locked" to "Locked",
         "permanence_legend_conflict" to "Conflict",
-        "room_status_ready" to "Database Active"
+        "room_status_ready" to "Database Active",
+        "page_home_title" to "Home",
+        "page_records_title" to "Personnel",
+        "page_profile_title" to "Profile",
+        "page_calendar_title" to "Calendar",
+        "page_statistics_title" to "Statistics",
+        "page_database_title" to "Database",
+        "page_settings_title" to "Settings",
+        "section_duty_series" to "Status Series",
+        "section_quick_sessions" to "Quick Actions",
+        "section_featured_eligible" to "Featured Eligible",
+        "section_statistics" to "Statistics",
+        "progress_label" to "Progress:",
+        "unit_personnel_count" to "members",
+        "switch_monthly_view" to "Switch to monthly view",
+        "switch_list_view" to "Full list view",
+        "days_since_duty_short" to "Days on duty",
+        "eligibility_target_short" to "Leave threshold",
+        "total_leaves_short" to "Total leaves",
+        "leave_remaining_short" to "Days left"
     )
 
     private val stringsTzm = mapOf(
@@ -3118,6 +3175,25 @@ object AppStrings {
         "permanence_legend_weekend" to "Tagara n dduṛt",
         "permanence_legend_locked" to "Yettwaḍmen",
         "permanence_legend_conflict" to "Amyezger",
-        "room_status_ready" to "Taffa tadigant tarmed"
+        "room_status_ready" to "Taffa tadigant tarmed",
+        "page_home_title" to "Agejdan",
+        "page_records_title" to "Imdanen",
+        "page_profile_title" to "Amaɣnu",
+        "page_calendar_title" to "Awitay",
+        "page_statistics_title" to "Tiddadanin",
+        "page_database_title" to "Taffa",
+        "page_settings_title" to "Iɣewwaṛen",
+        "section_duty_series" to "Tizrar n waddad",
+        "section_quick_sessions" to "Tigawin",
+        "section_featured_eligible" to "Ufrinen",
+        "section_statistics" to "Tiddadanin",
+        "progress_label" to "Afmiḍi:",
+        "unit_personnel_count" to "imdanen",
+        "switch_monthly_view" to "Askan n wayyur",
+        "switch_list_view" to "Umuɣ ummid",
+        "days_since_duty_short" to "Ussan deg umahil",
+        "eligibility_target_short" to "Talast n umuras",
+        "total_leaves_short" to "Aɣrud n yimuras",
+        "leave_remaining_short" to "Ussan d-yeqqimen"
     )
 }
