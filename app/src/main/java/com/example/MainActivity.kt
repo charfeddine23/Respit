@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -84,6 +85,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -120,6 +122,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.auth.UserAuthHelper
 import com.example.data.AppThemeMode
 import com.example.data.LeaveRecord
+import com.example.data.LeaveStatus
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.ui.AppAccessRole
@@ -134,7 +137,11 @@ import com.example.ui.components.DashboardDialogsHost
 import com.example.ui.components.DashboardPillSearchBar
 import com.example.ui.components.MainTopBar
 import com.example.ui.components.PersonnelCard
+import com.example.ui.components.PersonnelCategoryQuickRow
+import com.example.ui.components.PersonnelGridCard
+import com.example.ui.components.PersonnelHeroHeader
 import com.example.ui.components.SideNavigationDrawerContent
+import com.example.ui.components.rememberPersonnelHeroBrush
 import com.example.ui.components.stripLeadingEmojiPrefix
 import com.example.ui.components.windowWidthClassFor
 import com.example.ui.navigation.AuthPortalFlow
@@ -778,7 +785,10 @@ fun LeaveTrackerMainApp(
                         .testTag("main_scaffold"),
                     containerColor = Color.Transparent,
                     topBar = {
-                        if (!showFullScreenDetail && selectedNavPage != AppNavPage.NOTIFICATIONS) {
+                        if (!showFullScreenDetail &&
+                            selectedNavPage != AppNavPage.NOTIFICATIONS &&
+                            selectedNavPage != AppNavPage.RECORDS
+                        ) {
                             MainTopBar(
                                 currentLang = currentLang,
                                 isDarkMode = isDarkMode,
@@ -1316,439 +1326,504 @@ fun LeaveTrackerMainApp(
                                                     (if (selectedRank != "ALL") 1 else 0) +
                                                     (if (currentSort != SortOption.RETURN_SOON) 1 else 0)
                                                 val chunkedPersonnel = remember(personnelList) { personnelList.chunked(2) }
+                                                var isRecordsSearchExpanded by rememberSaveable { mutableStateOf(false) }
+                                                var isRecordsMoreExpanded by rememberSaveable { mutableStateOf(false) }
 
-                                                LazyColumn(
-                                                    state = recordsListState,
+                                                val effectiveRecordsDark = activeThemePreset?.isDark ?: isDarkMode
+                                                val heroBrush = rememberPersonnelHeroBrush(isDark = effectiveRecordsDark)
+                                                val sheetBgColor = activeThemePreset?.backgroundMid
+                                                    ?: if (effectiveRecordsDark) Color(0xFF0B1120) else Color(0xFFF6F7FB)
+
+                                                val heroSubtitle = AppStrings.get("personnel_header_greeting", currentLang)
+                                                val heroTitle = remember(
+                                                    selectedUserPersonnel,
+                                                    signedInUserEmail,
+                                                    firebaseUserEmail,
+                                                    currentLang
+                                                ) {
+                                                    val personaName = selectedUserPersonnel?.getLocalizedName(currentLang)
+                                                    val emailLocal = (signedInUserEmail ?: firebaseUserEmail)
+                                                        ?.substringBefore("@")
+                                                        ?.takeIf { it.isNotBlank() }
+                                                    when {
+                                                        !personaName.isNullOrBlank() -> personaName
+                                                        !emailLocal.isNullOrBlank() -> emailLocal
+                                                        else -> "${AppStrings.get("app_title", currentLang)} • ${AppStrings.get("page_records_title", currentLang)}"
+                                                    }
+                                                }
+
+                                                Column(
                                                     modifier = Modifier
                                                         .fillMaxSize()
-                                                        .widthIn(max = contentMaxWidth)
-                                                        .testTag("records_lazy_column"),
-                                                    contentPadding = contentPadding,
-                                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                                        .background(heroBrush)
                                                 ) {
-                                                    item {
-                                                        DashboardPillSearchBar(
-                                                            searchQuery = searchQuery,
-                                                            onSearchQueryChange = {
-                                                                viewModel.searchQuery.value = it
-                                                                if (it.trim().length >= 3) {
-                                                                    viewModel.addRecentSearch(it)
-                                                                }
-                                                            },
-                                                            onSubmitSearch = {
-                                                                if (searchQuery.isNotBlank()) {
-                                                                    viewModel.addRecentSearch(searchQuery)
-                                                                }
-                                                            },
-                                                            onOpenFilter = { showFilterSortDialog = true },
-                                                            recentSearches = recentSearches,
-                                                            onSelectRecentSearch = { queryItem ->
-                                                                viewModel.searchQuery.value = queryItem
-                                                                viewModel.addRecentSearch(queryItem)
-                                                            },
-                                                            onRemoveRecentSearch = { queryItem ->
-                                                                viewModel.removeRecentSearch(queryItem)
-                                                            },
-                                                            onClearRecentSearches = {
-                                                                viewModel.clearRecentSearches()
-                                                            },
-                                                            activeFilterCount = activeFilterCount,
-                                                            isDarkMode = isDarkMode,
-                                                            currentLang = currentLang,
-                                                            searchFieldTestTag = "search_field_records",
-                                                            filterButtonTestTag = "filter_sort_dialog_button_records"
-                                                        )
-                                                    }
+                                                    PersonnelHeroHeader(
+                                                        headerSubtitle = heroSubtitle,
+                                                        headerTitle = heroTitle,
+                                                        isDarkMode = effectiveRecordsDark,
+                                                        isFitToScreenEnabled = isFitToScreenEnabled,
+                                                        currentLang = currentLang,
+                                                        isSearchActive = isRecordsSearchExpanded || searchQuery.isNotBlank(),
+                                                        notificationsCount = notificationsCount,
+                                                        maxContentWidth = contentMaxWidth,
+                                                        onToggleSearch = {
+                                                            isRecordsSearchExpanded = !isRecordsSearchExpanded
+                                                        },
+                                                        onOpenNotifications = { openNotificationsPage() }
+                                                    )
 
-                                                    item {
-                                                        val primaryAccent = activeThemePreset?.primary ?: if (isDarkMode) CyanGlow else VibrantCyan
-                                                        val quickFilterItems = remember(stats, currentLang, primaryAccent) {
-                                                            listOf(
-                                                                Triple("ALL", AppStrings.get("status_all", currentLang) to Icons.Default.Person, stats.total to primaryAccent),
-                                                                Triple("ON_DUTY", stripLeadingEmojiPrefix(AppStrings.get("status_on_duty", currentLang)) to Icons.Default.CheckCircle, stats.onDuty to EmeraldSuccess),
-                                                                Triple("AT_HOME", stripLeadingEmojiPrefix(AppStrings.get("status_at_home", currentLang)) to Icons.Default.Home, stats.atHome to primaryAccent),
-                                                                Triple("RETURNING_TODAY", stripLeadingEmojiPrefix(AppStrings.get("status_returning_today", currentLang)) to Icons.Default.NotificationsActive, stats.returningToday to AmberWarning),
-                                                                Triple("OVERDUE", stripLeadingEmojiPrefix(AppStrings.get("status_overdue", currentLang)) to Icons.Default.Warning, stats.overdue to RedDanger),
-                                                                Triple("ELIGIBLE", stripLeadingEmojiPrefix(AppStrings.get("status_eligible", currentLang)) to Icons.Default.Star, stats.eligible to AmberWarning)
-                                                            )
-                                                        }
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .horizontalScroll(rememberScrollState())
-                                                                .testTag("records_quick_filter_strip"),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
+                                                    Surface(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .fillMaxWidth(),
+                                                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                                        color = sheetBgColor
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentAlignment = Alignment.TopCenter
                                                         ) {
-                                                            quickFilterItems.forEach { (statusKey, labelAndIcon, countAndAccent) ->
-                                                                val (labelText, iconVec) = labelAndIcon
-                                                                val (countVal, chipAccent) = countAndAccent
-                                                                val isChipSelected = selectedStatus == statusKey
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .defaultMinSize(minHeight = 42.dp)
-                                                                        .liquidGlassPanel(
-                                                                            shape = CircleShape,
-                                                                            cornerRadius = 21.dp,
-                                                                            isDark = isDarkMode,
-                                                                            accent = chipAccent,
-                                                                            secondaryAccent = activeThemePreset?.secondary ?: RoyalBlueAccent,
-                                                                            isSelected = isChipSelected
-                                                                        )
-                                                                        .clickable {
-                                                                            viewModel.selectedStatus.value = statusKey
-                                                                        }
-                                                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                                                        .testTag("records_quick_filter_$statusKey"),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    Row(
-                                                                        verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                                    ) {
-                                                                        Icon(
-                                                                            imageVector = iconVec,
-                                                                            contentDescription = null,
-                                                                            tint = if (isChipSelected) chipAccent else if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569),
-                                                                            modifier = Modifier.size(15.dp)
-                                                                        )
-                                                                        Text(
-                                                                            text = labelText,
-                                                                            fontSize = 11.5.sp,
-                                                                            fontWeight = if (isChipSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                                            color = if (isChipSelected) {
-                                                                                if (isDarkMode) Color.White else Color(0xFF0F172A)
-                                                                            } else {
-                                                                                if (isDarkMode) Color(0xFFE2E8F0) else Color(0xFF334155)
-                                                                            },
-                                                                            maxLines = 1
-                                                                        )
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .background(
-                                                                                    color = chipAccent.copy(alpha = if (isChipSelected) 0.22f else 0.12f),
-                                                                                    shape = CircleShape
-                                                                                )
-                                                                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                                                                            contentAlignment = Alignment.Center
-                                                                        ) {
-                                                                            Text(
-                                                                                text = "$countVal",
-                                                                                fontSize = 10.sp,
-                                                                                fontWeight = FontWeight.ExtraBold,
-                                                                                color = chipAccent
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-
-                                                            if (activeFilterCount > 0) {
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .defaultMinSize(minHeight = 42.dp)
-                                                                        .liquidGlassPanel(
-                                                                            shape = CircleShape,
-                                                                            cornerRadius = 21.dp,
-                                                                            isDark = isDarkMode,
-                                                                            accent = CoralRedAccent,
-                                                                            isSelected = true
-                                                                        )
-                                                                        .clickable {
-                                                                            viewModel.selectedStatus.value = "ALL"
-                                                                            viewModel.selectedRank.value = "ALL"
-                                                                            viewModel.sortOption.value = SortOption.RETURN_SOON
-                                                                        }
-                                                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                                                        .testTag("records_quick_filter_reset"),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    Row(
-                                                                        verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                                    ) {
-                                                                        Icon(
-                                                                            imageVector = Icons.Default.Refresh,
-                                                                            contentDescription = null,
-                                                                            tint = CoralRedAccent,
-                                                                            modifier = Modifier.size(15.dp)
-                                                                        )
-                                                                        Text(
-                                                                            text = AppStrings.get("reset_filters", currentLang),
-                                                                            fontSize = 11.5.sp,
-                                                                            fontWeight = FontWeight.Bold,
-                                                                            color = CoralRedAccent,
-                                                                            maxLines = 1
-                                                                        )
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-
-                                                    item {
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = 4.dp),
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Text(
-                                                                text = "${AppStrings.get("total_personnel", currentLang)} (${personnelList.size} / ${allPersonnelList.size})",
-                                                                style = MaterialTheme.typography.titleSmall,
-                                                                fontWeight = FontWeight.ExtraBold,
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier.weight(1f)
-                                                            )
-
-                                                            Row(
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                            ) {
-                                                                if (!isReadOnlyUser) {
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .defaultMinSize(minHeight = 48.dp)
-                                                                            .liquidGlassPanel(
-                                                                                shape = RoundedCornerShape(50.dp),
-                                                                                cornerRadius = 50.dp,
-                                                                                isDark = isDarkMode,
-                                                                                accent = CoralRedAccent,
-                                                                                isSelected = trashedCount > 0
-                                                                            )
-                                                                            .clickable { showTrashBinDialog = true }
-                                                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                                                            .testTag("records_trash_bin_button"),
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        Row(
-                                                                            verticalAlignment = Alignment.CenterVertically,
-                                                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                                                        ) {
-                                                                            Icon(
-                                                                                imageVector = Icons.Default.DeleteSweep,
-                                                                                contentDescription = AppStrings.get("trash_bin_title", currentLang),
-                                                                                tint = CoralRedAccent,
-                                                                                modifier = Modifier.size(16.dp)
-                                                                            )
-                                                                            Text(
-                                                                                text = if (trashedCount > 0) {
-                                                                                    "${AppStrings.get("trash_bin_title", currentLang)} ($trashedCount)"
-                                                                                } else {
-                                                                                    AppStrings.get("trash_bin_title", currentLang)
-                                                                                },
-                                                                                fontSize = 11.sp,
-                                                                                fontWeight = FontWeight.Bold,
-                                                                                color = CoralRedAccent,
-                                                                                maxLines = 1,
-                                                                                overflow = TextOverflow.Ellipsis
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                }
-
-                                                                Text(
-                                                                    text = currentSort.getTitle(currentLang),
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = MaterialTheme.colorScheme.primary,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-
-                                                    if (personnelList.isEmpty()) {
-                                                        item {
-                                                            val emptyAccent = activeThemePreset?.primary ?: if (isDarkMode) CyanGlow else VibrantCyan
-                                                            Box(
+                                                            LazyColumn(
+                                                                state = recordsListState,
                                                                 modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .liquidGlass(
-                                                                        shape = RoundedCornerShape(24.dp),
-                                                                        elevation = 4.dp,
-                                                                        isDark = isDarkMode,
-                                                                        cornerRadius = 24.dp
-                                                                    )
-                                                                    .padding(32.dp),
-                                                                contentAlignment = Alignment.Center
+                                                                    .fillMaxSize()
+                                                                    .widthIn(max = contentMaxWidth)
+                                                                    .testTag("records_lazy_column"),
+                                                                contentPadding = PaddingValues(
+                                                                    start = horizontalPadding,
+                                                                    end = horizontalPadding,
+                                                                    top = 18.dp,
+                                                                    bottom = 14.dp
+                                                                ),
+                                                                verticalArrangement = Arrangement.spacedBy(14.dp)
                                                             ) {
-                                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .size(64.dp)
-                                                                            .background(
-                                                                                color = emptyAccent.copy(alpha = if (isDarkMode) 0.22f else 0.12f),
-                                                                                shape = CircleShape
-                                                                            ),
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        Icon(
-                                                                            imageVector = Icons.Default.FilterList,
-                                                                            contentDescription = null,
-                                                                            tint = emptyAccent,
-                                                                            modifier = Modifier.size(30.dp)
+                                                                item {
+                                                                    PersonnelCategoryQuickRow(
+                                                                        selectedStatus = selectedStatus,
+                                                                        isMoreExpanded = isRecordsMoreExpanded,
+                                                                        isDarkMode = isDarkMode,
+                                                                        currentLang = currentLang,
+                                                                        onSelectStatus = { statusKey ->
+                                                                            viewModel.selectedStatus.value = statusKey
+                                                                            if (statusKey == "ALL" || statusKey == "ON_DUTY" || statusKey == "AT_HOME") {
+                                                                                isRecordsMoreExpanded = false
+                                                                            }
+                                                                        },
+                                                                        onToggleMore = {
+                                                                            isRecordsMoreExpanded = !isRecordsMoreExpanded
+                                                                        }
+                                                                    )
+                                                                }
+
+                                                                if (isRecordsSearchExpanded || searchQuery.isNotBlank()) {
+                                                                    item {
+                                                                        DashboardPillSearchBar(
+                                                                            searchQuery = searchQuery,
+                                                                            onSearchQueryChange = {
+                                                                                viewModel.searchQuery.value = it
+                                                                                if (it.trim().length >= 3) {
+                                                                                    viewModel.addRecentSearch(it)
+                                                                                }
+                                                                            },
+                                                                            onSubmitSearch = {
+                                                                                if (searchQuery.isNotBlank()) {
+                                                                                    viewModel.addRecentSearch(searchQuery)
+                                                                                }
+                                                                            },
+                                                                            onOpenFilter = { showFilterSortDialog = true },
+                                                                            recentSearches = recentSearches,
+                                                                            onSelectRecentSearch = { queryItem ->
+                                                                                viewModel.searchQuery.value = queryItem
+                                                                                viewModel.addRecentSearch(queryItem)
+                                                                            },
+                                                                            onRemoveRecentSearch = { queryItem ->
+                                                                                viewModel.removeRecentSearch(queryItem)
+                                                                            },
+                                                                            onClearRecentSearches = {
+                                                                                viewModel.clearRecentSearches()
+                                                                            },
+                                                                            activeFilterCount = activeFilterCount,
+                                                                            isDarkMode = isDarkMode,
+                                                                            currentLang = currentLang,
+                                                                            searchFieldTestTag = "search_field_records",
+                                                                            filterButtonTestTag = "filter_sort_dialog_button_records"
                                                                         )
                                                                     }
-                                                                    Spacer(modifier = Modifier.height(14.dp))
-                                                                    Text(
-                                                                        text = AppStrings.get("no_results", currentLang),
-                                                                        style = MaterialTheme.typography.titleMedium,
-                                                                        fontWeight = FontWeight.ExtraBold,
-                                                                        color = MaterialTheme.colorScheme.onSurface
-                                                                    )
-                                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                                    Text(
-                                                                        text = AppStrings.get("no_results_desc", currentLang),
-                                                                        style = MaterialTheme.typography.bodySmall,
-                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                        textAlign = TextAlign.Center
-                                                                    )
-                                                                    if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
-                                                                        Spacer(modifier = Modifier.height(14.dp))
-                                                                        val resetAccent = activeThemePreset?.primary ?: if (isDarkMode) CyanGlow else VibrantCyan
-                                                                        Surface(
-                                                                            onClick = {
-                                                                                viewModel.searchQuery.value = ""
-                                                                                viewModel.selectedStatus.value = "ALL"
-                                                                                viewModel.selectedRank.value = "ALL"
-                                                                                viewModel.sortOption.value = SortOption.RETURN_SOON
-                                                                            },
-                                                                            shape = RoundedCornerShape(14.dp),
-                                                                            color = resetAccent.copy(alpha = if (isDarkMode) 0.18f else 0.11f),
-                                                                            border = BorderStroke(1.dp, resetAccent.copy(alpha = 0.4f)),
+                                                                }
+
+                                                                if (isRecordsMoreExpanded ||
+                                                                    (selectedStatus != "ALL" && selectedStatus != "ON_DUTY" && selectedStatus != "AT_HOME")
+                                                                ) {
+                                                                    item {
+                                                                        val secondaryFilters = remember(stats, currentLang) {
+                                                                            listOf(
+                                                                                Triple("ELIGIBLE", stripLeadingEmojiPrefix(AppStrings.get("status_eligible", currentLang)) to Icons.Default.Star, stats.eligible to AmberWarning),
+                                                                                Triple("RETURNING_TODAY", stripLeadingEmojiPrefix(AppStrings.get("status_returning_today", currentLang)) to Icons.Default.NotificationsActive, stats.returningToday to AmberWarning),
+                                                                                Triple("OVERDUE", stripLeadingEmojiPrefix(AppStrings.get("status_overdue", currentLang)) to Icons.Default.Warning, stats.overdue to RedDanger)
+                                                                            )
+                                                                        }
+                                                                        Row(
                                                                             modifier = Modifier
-                                                                                .defaultMinSize(minHeight = 48.dp)
-                                                                                .testTag("records_empty_reset_btn")
+                                                                                .fillMaxWidth()
+                                                                                .horizontalScroll(rememberScrollState()),
+                                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                            verticalAlignment = Alignment.CenterVertically
                                                                         ) {
-                                                                            Row(
-                                                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                            secondaryFilters.forEach { (statusKey, labelAndIcon, countAndAccent) ->
+                                                                                val (labelText, iconVec) = labelAndIcon
+                                                                                val (countVal, chipAccent) = countAndAccent
+                                                                                val isChipSelected = selectedStatus == statusKey
+                                                                                Surface(
+                                                                                    onClick = { viewModel.selectedStatus.value = statusKey },
+                                                                                    shape = CircleShape,
+                                                                                    color = if (isChipSelected) {
+                                                                                        chipAccent.copy(alpha = if (effectiveRecordsDark) 0.24f else 0.14f)
+                                                                                    } else if (effectiveRecordsDark) {
+                                                                                        Color(0xFF172135)
+                                                                                    } else {
+                                                                                        Color.White
+                                                                                    },
+                                                                                    border = BorderStroke(
+                                                                                        width = if (isChipSelected) 1.4.dp else 1.dp,
+                                                                                        color = if (isChipSelected) chipAccent else if (effectiveRecordsDark) Color(0xFF24324B) else Color(0xFFE7ECF5)
+                                                                                    ),
+                                                                                    modifier = Modifier
+                                                                                        .defaultMinSize(minHeight = 42.dp)
+                                                                                        .testTag("records_quick_filter_$statusKey")
+                                                                                ) {
+                                                                                    Row(
+                                                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                                    ) {
+                                                                                        Icon(
+                                                                                            imageVector = iconVec,
+                                                                                            contentDescription = null,
+                                                                                            tint = chipAccent,
+                                                                                            modifier = Modifier.size(15.dp)
+                                                                                        )
+                                                                                        Text(
+                                                                                            text = "$labelText ($countVal)",
+                                                                                            fontSize = 11.5.sp,
+                                                                                            fontWeight = if (isChipSelected) FontWeight.Bold else FontWeight.Medium,
+                                                                                            color = if (effectiveRecordsDark) Color.White else Color(0xFF1F2937),
+                                                                                            maxLines = 1
+                                                                                        )
+                                                                                    }
+                                                                                }
+                                                                            }
+
+                                                                            Surface(
+                                                                                onClick = { showFilterSortDialog = true },
+                                                                                shape = CircleShape,
+                                                                                color = if (effectiveRecordsDark) Color(0xFF172135) else Color.White,
+                                                                                border = BorderStroke(
+                                                                                    width = 1.dp,
+                                                                                    color = if (activeFilterCount > 0) Color(0xFF7467C9) else if (effectiveRecordsDark) Color(0xFF24324B) else Color(0xFFE7ECF5)
+                                                                                ),
+                                                                                modifier = Modifier
+                                                                                    .defaultMinSize(minHeight = 42.dp)
+                                                                                    .testTag("filter_sort_dialog_button_records_more")
                                                                             ) {
-                                                                                Icon(
-                                                                                    imageVector = Icons.Default.Refresh,
-                                                                                    contentDescription = null,
-                                                                                    tint = resetAccent,
-                                                                                    modifier = Modifier.size(16.dp)
-                                                                                )
-                                                                                Text(
-                                                                                    text = AppStrings.get("reset_filters", currentLang),
-                                                                                    fontSize = 12.5.sp,
-                                                                                    fontWeight = FontWeight.Bold,
-                                                                                    color = resetAccent
-                                                                                )
+                                                                                Row(
+                                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                                                ) {
+                                                                                    Icon(
+                                                                                        imageVector = Icons.Default.FilterList,
+                                                                                        contentDescription = null,
+                                                                                        tint = Color(0xFF7467C9),
+                                                                                        modifier = Modifier.size(15.dp)
+                                                                                    )
+                                                                                    Text(
+                                                                                        text = if (activeFilterCount > 0) {
+                                                                                            "${AppStrings.get("filter_sort_btn", currentLang)} ($activeFilterCount)"
+                                                                                        } else {
+                                                                                            AppStrings.get("filter_sort_btn", currentLang)
+                                                                                        },
+                                                                                        fontSize = 11.5.sp,
+                                                                                        fontWeight = FontWeight.SemiBold,
+                                                                                        color = if (effectiveRecordsDark) Color.White else Color(0xFF1F2937),
+                                                                                        maxLines = 1
+                                                                                    )
+                                                                                }
+                                                                            }
+
+                                                                            if (!isReadOnlyUser) {
+                                                                                Surface(
+                                                                                    onClick = { showTrashBinDialog = true },
+                                                                                    shape = CircleShape,
+                                                                                    color = if (effectiveRecordsDark) Color(0xFF172135) else Color.White,
+                                                                                    border = BorderStroke(
+                                                                                        width = 1.dp,
+                                                                                        color = CoralRedAccent.copy(alpha = if (trashedCount > 0) 0.7f else 0.35f)
+                                                                                    ),
+                                                                                    modifier = Modifier
+                                                                                        .defaultMinSize(minHeight = 42.dp)
+                                                                                        .testTag("records_trash_bin_button")
+                                                                                ) {
+                                                                                    Row(
+                                                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                                                    ) {
+                                                                                        Icon(
+                                                                                            imageVector = Icons.Default.DeleteSweep,
+                                                                                            contentDescription = AppStrings.get("trash_bin_title", currentLang),
+                                                                                            tint = CoralRedAccent,
+                                                                                            modifier = Modifier.size(15.dp)
+                                                                                        )
+                                                                                        Text(
+                                                                                            text = if (trashedCount > 0) {
+                                                                                                "${AppStrings.get("trash_bin_title", currentLang)} ($trashedCount)"
+                                                                                            } else {
+                                                                                                AppStrings.get("trash_bin_title", currentLang)
+                                                                                            },
+                                                                                            fontSize = 11.5.sp,
+                                                                                            fontWeight = FontWeight.SemiBold,
+                                                                                            color = CoralRedAccent,
+                                                                                            maxLines = 1
+                                                                                        )
+                                                                                    }
+                                                                                }
                                                                             }
                                                                         }
                                                                     }
                                                                 }
-                                                            }
-                                                        }
-                                                    } else if (isTablet) {
-                                                        items(
-                                                            items = chunkedPersonnel,
-                                                            key = { pair -> pair.joinToString("-") { it.id.toString() } },
-                                                            contentType = { "personnel_tablet_row" }
-                                                        ) { rowItems ->
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .animateItem(
-                                                                        placementSpec = if (isDynamicAnimationsEnabled) {
-                                                                            spring(
-                                                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                                                stiffness = 380f,
-                                                                                visibilityThreshold = IntOffset.VisibilityThreshold
+
+                                                                item {
+                                                                    val sectionTextPrimary = activeThemePreset?.textPrimary
+                                                                        ?: if (effectiveRecordsDark) Color.White else Color(0xFF111827)
+                                                                    val lavenderAccent = if (effectiveRecordsDark) Color(0xFFA5B4FC) else Color(0xFF6F63C8)
+                                                                    Row(
+                                                                        modifier = Modifier
+                                                                            .fillMaxWidth()
+                                                                            .padding(horizontal = 2.dp),
+                                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        Row(
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                            modifier = Modifier.weight(1f)
+                                                                        ) {
+                                                                            Text(
+                                                                                text = AppStrings.get("personnel_list_title", currentLang),
+                                                                                fontSize = 18.sp,
+                                                                                fontWeight = FontWeight.ExtraBold,
+                                                                                color = sectionTextPrimary,
+                                                                                maxLines = 1,
+                                                                                overflow = TextOverflow.Ellipsis
                                                                             )
-                                                                        } else null
-                                                                    ),
-                                                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                                            ) {
-                                                                for (person in rowItems) {
-                                                                    androidx.compose.runtime.key(person.id) {
-                                                                        Box(modifier = Modifier.weight(1f)) {
-                                                                            PersonnelCard(
-                                                                                personnel = person,
-                                                                                dutyThresholdDays = dutyThreshold,
-                                                                                onOpenDetails = {
-                                                                                    selectedDetailPersonnelId = person.id
-                                                                                },
-                                                                                isDarkMode = isDarkMode,
-                                                                                animationsEnabled = isDynamicAnimationsEnabled,
-                                                                                currentLang = currentLang,
-                                                                                effectiveDaysSinceDuty = dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn,
-                                                                                lastShortLeaveInfo = lastShortLeaveMap[person.id],
-                                                                                onTogglePin = {
-                                                                                    val willPin = !person.isPinned
-                                                                                    viewModel.togglePinPersonnel(person)
-                                                                                    if (willPin && recordsListState.firstVisibleItemIndex > 2) {
-                                                                                        scope.launch { recordsListState.animateScrollToItem(2) }
+                                                                            Box(
+                                                                                modifier = Modifier
+                                                                                    .background(
+                                                                                        color = lavenderAccent.copy(alpha = if (effectiveRecordsDark) 0.18f else 0.12f),
+                                                                                        shape = CircleShape
+                                                                                    )
+                                                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                                            ) {
+                                                                                Text(
+                                                                                    text = "${personnelList.size}",
+                                                                                    fontSize = 11.sp,
+                                                                                    fontWeight = FontWeight.Bold,
+                                                                                    color = lavenderAccent
+                                                                                )
+                                                                            }
+                                                                        }
+
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .defaultMinSize(minHeight = 48.dp)
+                                                                                .clip(RoundedCornerShape(12.dp))
+                                                                                .clickable {
+                                                                                    if (selectedStatus != "ALL" ||
+                                                                                        selectedRank != "ALL" ||
+                                                                                        searchQuery.isNotBlank() ||
+                                                                                        currentSort != SortOption.RETURN_SOON
+                                                                                    ) {
+                                                                                        viewModel.searchQuery.value = ""
+                                                                                        viewModel.selectedStatus.value = "ALL"
+                                                                                        viewModel.selectedRank.value = "ALL"
+                                                                                        viewModel.sortOption.value = SortOption.RETURN_SOON
+                                                                                        isRecordsMoreExpanded = false
+                                                                                    } else {
+                                                                                        showFilterSortDialog = true
                                                                                     }
-                                                                                },
-                                                                                onSwipeDelete = {
-                                                                                    viewModel.deletePersonnel(person)
-                                                                                    lastSwipeDeletedPerson = person
-                                                                                    swipeUndoTicket++
-                                                                                },
-                                                                                isReadOnly = isReadOnlyUser
+                                                                                }
+                                                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                                                .testTag("records_see_all_button"),
+                                                                            contentAlignment = Alignment.Center
+                                                                        ) {
+                                                                            Text(
+                                                                                text = AppStrings.get("see_all_btn", currentLang),
+                                                                                fontSize = 13.5.sp,
+                                                                                fontWeight = FontWeight.SemiBold,
+                                                                                color = lavenderAccent,
+                                                                                maxLines = 1
                                                                             )
                                                                         }
                                                                     }
                                                                 }
-                                                                if (rowItems.size == 1) {
-                                                                    Spacer(modifier = Modifier.weight(1f))
+
+                                                                if (personnelList.isEmpty()) {
+                                                                    item {
+                                                                        val emptyAccent = if (effectiveRecordsDark) Color(0xFFA5B4FC) else Color(0xFF7467C9)
+                                                                        Surface(
+                                                                            shape = RoundedCornerShape(20.dp),
+                                                                            color = if (effectiveRecordsDark) Color(0xFF151E30) else Color.White,
+                                                                            border = BorderStroke(
+                                                                                1.dp,
+                                                                                if (effectiveRecordsDark) Color(0xFF24324B) else Color(0xFFECEEF6)
+                                                                            ),
+                                                                            modifier = Modifier.fillMaxWidth()
+                                                                        ) {
+                                                                            Column(
+                                                                                modifier = Modifier.padding(32.dp),
+                                                                                horizontalAlignment = Alignment.CenterHorizontally
+                                                                            ) {
+                                                                                Box(
+                                                                                    modifier = Modifier
+                                                                                        .size(64.dp)
+                                                                                        .background(
+                                                                                            color = emptyAccent.copy(alpha = if (effectiveRecordsDark) 0.20f else 0.12f),
+                                                                                            shape = CircleShape
+                                                                                        ),
+                                                                                    contentAlignment = Alignment.Center
+                                                                                ) {
+                                                                                    Icon(
+                                                                                        imageVector = Icons.Default.FilterList,
+                                                                                        contentDescription = null,
+                                                                                        tint = emptyAccent,
+                                                                                        modifier = Modifier.size(30.dp)
+                                                                                    )
+                                                                                }
+                                                                                Spacer(modifier = Modifier.height(14.dp))
+                                                                                Text(
+                                                                                    text = AppStrings.get("no_results", currentLang),
+                                                                                    style = MaterialTheme.typography.titleMedium,
+                                                                                    fontWeight = FontWeight.ExtraBold,
+                                                                                    color = MaterialTheme.colorScheme.onSurface
+                                                                                )
+                                                                                Spacer(modifier = Modifier.height(4.dp))
+                                                                                Text(
+                                                                                    text = AppStrings.get("no_results_desc", currentLang),
+                                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                                    textAlign = TextAlign.Center
+                                                                                )
+                                                                                if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
+                                                                                    Spacer(modifier = Modifier.height(14.dp))
+                                                                                    Surface(
+                                                                                        onClick = {
+                                                                                            viewModel.searchQuery.value = ""
+                                                                                            viewModel.selectedStatus.value = "ALL"
+                                                                                            viewModel.selectedRank.value = "ALL"
+                                                                                            viewModel.sortOption.value = SortOption.RETURN_SOON
+                                                                                        },
+                                                                                        shape = CircleShape,
+                                                                                        color = emptyAccent,
+                                                                                        modifier = Modifier
+                                                                                            .defaultMinSize(minHeight = 48.dp)
+                                                                                            .testTag("records_empty_reset_btn")
+                                                                                    ) {
+                                                                                        Row(
+                                                                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                                        ) {
+                                                                                            Icon(
+                                                                                                imageVector = Icons.Default.Refresh,
+                                                                                                contentDescription = null,
+                                                                                                tint = Color.White,
+                                                                                                modifier = Modifier.size(16.dp)
+                                                                                            )
+                                                                                            Text(
+                                                                                                text = AppStrings.get("reset_filters", currentLang),
+                                                                                                fontSize = 12.5.sp,
+                                                                                                fontWeight = FontWeight.Bold,
+                                                                                                color = Color.White
+                                                                                            )
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                } else {
+                                                                    items(
+                                                                        items = chunkedPersonnel,
+                                                                        key = { pair -> pair.joinToString("-") { it.id.toString() } },
+                                                                        contentType = { "personnel_grid_row" }
+                                                                    ) { rowItems ->
+                                                                        Row(
+                                                                            modifier = Modifier
+                                                                                .fillMaxWidth()
+                                                                                .height(IntrinsicSize.Max)
+                                                                                .animateItem(
+                                                                                    placementSpec = if (isDynamicAnimationsEnabled) {
+                                                                                        spring(
+                                                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                                            stiffness = 380f,
+                                                                                            visibilityThreshold = IntOffset.VisibilityThreshold
+                                                                                        )
+                                                                                    } else null
+                                                                                ),
+                                                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                                        ) {
+                                                                            for (person in rowItems) {
+                                                                                androidx.compose.runtime.key(person.id) {
+                                                                                    PersonnelGridCard(
+                                                                                        personnel = person,
+                                                                                        dutyThresholdDays = dutyThreshold,
+                                                                                        onOpenDetails = {
+                                                                                            selectedDetailPersonnelId = person.id
+                                                                                        },
+                                                                                        onPrimaryAction = {
+                                                                                            if (!isReadOnlyUser && person.status == LeaveStatus.ON_DUTY) {
+                                                                                                quickLeavePersonnelId = person.id
+                                                                                                showAddLeaveDialog = true
+                                                                                            } else {
+                                                                                                selectedDetailPersonnelId = person.id
+                                                                                            }
+                                                                                        },
+                                                                                        modifier = Modifier
+                                                                                            .weight(1f)
+                                                                                            .fillMaxHeight(),
+                                                                                        isDarkMode = isDarkMode,
+                                                                                        animationsEnabled = isDynamicAnimationsEnabled,
+                                                                                        currentLang = currentLang,
+                                                                                        effectiveDaysSinceDuty = dutyReferenceMap[person.id]?.daysSinceReference
+                                                                                            ?: person.daysSinceDutyReturn,
+                                                                                        onTogglePin = {
+                                                                                            val willPin = !person.isPinned
+                                                                                            viewModel.togglePinPersonnel(person)
+                                                                                            if (willPin && recordsListState.firstVisibleItemIndex > 2) {
+                                                                                                scope.launch { recordsListState.animateScrollToItem(2) }
+                                                                                            }
+                                                                                        },
+                                                                                        onSwipeDelete = {
+                                                                                            viewModel.deletePersonnel(person)
+                                                                                            lastSwipeDeletedPerson = person
+                                                                                            swipeUndoTicket++
+                                                                                        },
+                                                                                        isReadOnly = isReadOnlyUser
+                                                                                    )
+                                                                                }
+                                                                            }
+                                                                            if (rowItems.size == 1) {
+                                                                                Spacer(modifier = Modifier.weight(1f))
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+
+                                                                item {
+                                                                    Spacer(modifier = Modifier.height(bottomListSpacer))
                                                                 }
                                                             }
                                                         }
-                                                    } else {
-                                                        items(
-                                                            items = personnelList,
-                                                            key = { it.id },
-                                                            contentType = { "personnel_card" }
-                                                        ) { person ->
-                                                            PersonnelCard(
-                                                                personnel = person,
-                                                                dutyThresholdDays = dutyThreshold,
-                                                                onOpenDetails = {
-                                                                    selectedDetailPersonnelId = person.id
-                                                                },
-                                                                modifier = Modifier.animateItem(
-                                                                    placementSpec = if (isDynamicAnimationsEnabled) {
-                                                                        spring(
-                                                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                                                            stiffness = 380f,
-                                                                            visibilityThreshold = IntOffset.VisibilityThreshold
-                                                                        )
-                                                                    } else null
-                                                                ),
-                                                                isDarkMode = isDarkMode,
-                                                                animationsEnabled = isDynamicAnimationsEnabled,
-                                                                currentLang = currentLang,
-                                                                effectiveDaysSinceDuty = dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn,
-                                                                lastShortLeaveInfo = lastShortLeaveMap[person.id],
-                                                                onTogglePin = {
-                                                                    val willPin = !person.isPinned
-                                                                    viewModel.togglePinPersonnel(person)
-                                                                    if (willPin && recordsListState.firstVisibleItemIndex > 2) {
-                                                                        scope.launch { recordsListState.animateScrollToItem(2) }
-                                                                    }
-                                                                },
-                                                                onSwipeDelete = {
-                                                                    viewModel.deletePersonnel(person)
-                                                                    lastSwipeDeletedPerson = person
-                                                                    swipeUndoTicket++
-                                                                },
-                                                                isReadOnly = isReadOnlyUser
-                                                            )
-                                                        }
-                                                    }
-
-                                                    item {
-                                                        Spacer(modifier = Modifier.height(bottomListSpacer))
                                                     }
                                                 }
                                             }

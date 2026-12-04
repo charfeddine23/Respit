@@ -815,7 +815,17 @@ object AppStrings {
         "days_since_duty_short" to "أيام بالخدمة",
         "eligibility_target_short" to "عتبة الاستحقاق",
         "total_leaves_short" to "إجمالي العطل",
-        "leave_remaining_short" to "أيام متبقية"
+        "leave_remaining_short" to "أيام متبقية",
+        "cat_all" to "الكل",
+        "cat_on_duty" to "في الخدمة",
+        "cat_on_leave" to "في إجازة",
+        "cat_more" to "المزيد",
+        "personnel_list_title" to "قائمة الأفراد",
+        "see_all_btn" to "عرض الكل",
+        "personnel_card_btn_leave" to "منح إجازة",
+        "personnel_card_btn_manage" to "إدارة",
+        "personnel_card_btn_view" to "عرض",
+        "personnel_header_greeting" to "سجل المناوبات والأفراد"
     )
 
     private val stringsFr = mapOf(
@@ -1608,7 +1618,17 @@ object AppStrings {
         "days_since_duty_short" to "Jours en service",
         "eligibility_target_short" to "Seuil congé",
         "total_leaves_short" to "Total congés",
-        "leave_remaining_short" to "Jours restants"
+        "leave_remaining_short" to "Jours restants",
+        "cat_all" to "Tout",
+        "cat_on_duty" to "En service",
+        "cat_on_leave" to "En congé",
+        "cat_more" to "Plus",
+        "personnel_list_title" to "Liste du personnel",
+        "see_all_btn" to "Tout voir",
+        "personnel_card_btn_leave" to "Congé",
+        "personnel_card_btn_manage" to "Gérer",
+        "personnel_card_btn_view" to "Voir",
+        "personnel_header_greeting" to "Répertoire du personnel"
     )
 
     private val stringsEn = mapOf(
@@ -2402,7 +2422,17 @@ object AppStrings {
         "days_since_duty_short" to "Days on duty",
         "eligibility_target_short" to "Leave threshold",
         "total_leaves_short" to "Total leaves",
-        "leave_remaining_short" to "Days left"
+        "leave_remaining_short" to "Days left",
+        "cat_all" to "All",
+        "cat_on_duty" to "On Duty",
+        "cat_on_leave" to "On Leave",
+        "cat_more" to "More",
+        "personnel_list_title" to "Personnel List",
+        "see_all_btn" to "See All",
+        "personnel_card_btn_leave" to "Grant Leave",
+        "personnel_card_btn_manage" to "Manage",
+        "personnel_card_btn_view" to "View",
+        "personnel_header_greeting" to "Personnel Directory"
     )
 
     private val stringsTzm = mapOf(
@@ -3194,6 +3224,16 @@ object AppStrings {
         "days_since_duty_short" to "Ussan deg umahil",
         "eligibility_target_short" to "Talast n umuras",
         "total_leaves_short" to "Aɣrud n yimuras",
-        "leave_remaining_short" to "Ussan d-yeqqimen"
+        "leave_remaining_short" to "Ussan d-yeqqimen",
+        "cat_all" to "Akk",
+        "cat_on_duty" to "Deg umahil",
+        "cat_on_leave" to "Deg yimuras",
+        "cat_more" to "Ugar",
+        "personnel_list_title" to "Umuɣ n yimdanen",
+        "see_all_btn" to "Sken akk",
+        "personnel_card_btn_leave" to "Fek amuras",
+        "personnel_card_btn_manage" to "Sefrek",
+        "personnel_card_btn_view" to "Wali",
+        "personnel_header_greeting" to "Akaram n yimdanen"
     )
 }
