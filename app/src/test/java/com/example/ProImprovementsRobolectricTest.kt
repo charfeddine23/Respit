@@ -874,4 +874,18 @@ class ProImprovementsRobolectricTest {
             composeRule.onNodeWithTag("header_theme_toggle").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun dateFormats_returnsStableBidiAndPlainIsoStrings() {
+        assertEquals("-", com.example.util.DateFormats.formatIsoDate(0L))
+        assertEquals("-", com.example.util.DateFormats.formatIsoDateBidiSafe(0L))
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.MARCH, 15, 10, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val plain = com.example.util.DateFormats.formatIsoDate(cal.timeInMillis)
+        val bidi = com.example.util.DateFormats.formatIsoDateBidiSafe(cal.timeInMillis)
+        assertEquals("2026-03-15", plain)
+        assertEquals("\u200E2026-03-15\u200E", bidi)
+    }
 }

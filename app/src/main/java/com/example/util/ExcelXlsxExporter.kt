@@ -10,9 +10,6 @@ import com.example.data.formatRank
 import com.example.data.formatWilaya
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -23,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object ExcelXlsxExporter {
 
     fun defaultFileName(): String {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        val stamp = DateFormats.formatFileStamp(System.currentTimeMillis())
         return "RespitePulse_Database_$stamp.xlsx"
     }
 
@@ -275,7 +272,7 @@ object ExcelXlsxExporter {
         val lastCol = 'K'
         val colCount = 11
         val lastRow = (3 + personnelList.size).coerceAtLeast(3)
-        val printDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+        val printDate = DateFormats.formatDateTimeMinute(System.currentTimeMillis())
         val rtlFlag = if (lang.isRtl) "1" else "0"
 
         val titleText = "Respite Pulse — ${AppStrings.get("excel_personnel_report_title", lang)}"
@@ -387,7 +384,7 @@ object ExcelXlsxExporter {
         val lastCol = 'J'
         val colCount = 10
         val lastRow = (3 + leaveRecords.size).coerceAtLeast(3)
-        val printDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+        val printDate = DateFormats.formatDateTimeMinute(System.currentTimeMillis())
         val rtlFlag = if (lang.isRtl) "1" else "0"
 
         val titleText = "Respite Pulse — ${AppStrings.get("excel_leaves_report_title", lang)}"

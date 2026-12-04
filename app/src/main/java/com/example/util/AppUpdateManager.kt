@@ -350,6 +350,7 @@ object AppUpdateManager {
         if (!apkFile.exists()) return InstallLaunchResult.FAILED
         if (!verifyApkSignatureMatchesCurrentApp(context, apkFile)) {
             runCatching { apkFile.delete() }
+                .onFailure { android.util.Log.w("AppUpdateManager", "Failed to delete mismatched APK", it) }
             return InstallLaunchResult.SIGNATURE_MISMATCH
         }
         if (!canInstallPackages(context)) {
@@ -368,7 +369,8 @@ object AppUpdateManager {
             }
             context.startActivity(intent)
             InstallLaunchResult.LAUNCHED_SYSTEM_INSTALLER
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("AppUpdateManager", "Failed to launch system package installer", e)
             InstallLaunchResult.FAILED
         }
     }
@@ -383,8 +385,8 @@ object AppUpdateManager {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(intent)
-            } catch (_: Exception) {
-                // Ignore if device has no settings handler
+            } catch (e: Exception) {
+                android.util.Log.w("AppUpdateManager", "Unable to open install unknown apps settings", e)
             }
         }
     }

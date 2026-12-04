@@ -3,9 +3,7 @@ package com.example.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.example.util.DateFormats
 
 @Entity(
     tableName = "leave_records",
@@ -33,16 +31,8 @@ data class LeaveRecord(
 ) {
 
     val formattedStartDate: String
-        get() {
-            if (startDateMillis <= 0L) return "-"
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            return "\u200E${sdf.format(Date(startDateMillis))}\u200E"
-        }
+        get() = DateFormats.formatIsoDateBidiSafe(startDateMillis)
 
     val formattedReturnDate: String
-        get() {
-            if (returnDateMillis <= 0L) return "-"
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            return "\u200E${sdf.format(Date(returnDateMillis))}\u200E"
-        }
+        get() = DateFormats.formatIsoDateBidiSafe(returnDateMillis)
 }

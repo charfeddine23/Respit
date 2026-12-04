@@ -5,9 +5,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
-import java.text.SimpleDateFormat
+import com.example.util.DateFormats
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 enum class LeaveStatus(
@@ -425,18 +424,10 @@ data class Personnel(
     }
 
     val formattedStartDate: String
-        get() {
-            if (startDateMillis <= 0L) return "-"
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            return "\u200E${sdf.format(Date(startDateMillis))}\u200E"
-        }
+        get() = DateFormats.formatIsoDateBidiSafe(startDateMillis)
 
     val formattedReturnDate: String
-        get() {
-            if (returnDateMillis <= 0L) return "-"
-            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            return "\u200E${sdf.format(Date(returnDateMillis))}\u200E"
-        }
+        get() = DateFormats.formatIsoDateBidiSafe(returnDateMillis)
 
     // نسبة تقدم الإجازة من 0.0 إلى 1.0
     val leaveProgressFraction: Float

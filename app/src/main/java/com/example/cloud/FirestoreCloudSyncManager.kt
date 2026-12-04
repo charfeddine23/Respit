@@ -966,7 +966,14 @@ class FirestoreCloudSyncManager(
                     knownRemoteSettingsExists = false
                 }
             }
-            val existing = runCatching { docRef.get().await() }.getOrNull()
+            val existing = try {
+                docRef.get().await()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (fetchErr: Exception) {
+                Log.w(TAG, "Pre-write fetch failed for $path", fetchErr)
+                null
+            }
             if (existing?.exists() == true) {
                 knownRemoteSettingsExists = true
                 docRef.update(FirestoreSyncMapper.settingsToMap(settings, now, includeCreatedAt = false)).await()
@@ -1000,7 +1007,14 @@ class FirestoreCloudSyncManager(
                     docKeySet.remove(docId)
                 }
             }
-            val existing = runCatching { docRef.get().await() }.getOrNull()
+            val existing = try {
+                docRef.get().await()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (fetchErr: Exception) {
+                Log.w(TAG, "Pre-write fetch failed for $path", fetchErr)
+                null
+            }
             if (existing?.exists() == true) {
                 docKeySet.add(docId)
                 docRef.update(updatePayload()).await()

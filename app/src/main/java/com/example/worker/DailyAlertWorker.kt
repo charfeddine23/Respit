@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -119,11 +120,13 @@ class DailyAlertWorker(
             viewedKeys = store.viewedNotificationKeys,
             onDispatchedKeys = { keys -> store.markNotificationsDispatched(keys) }
         )
+        DailyAlertScheduler.scheduleDailyCheck(applicationContext)
         Result.success()
     }
 }
 
 object DailyAlertScheduler {
+    private const val TAG = "DailyAlertScheduler"
     private const val PERIODIC_WORK_NAME = "respite_daily_leave_permanence_alerts"
     private const val SCHEDULED_USER_WORK_NAME = "respite_user_scheduled_evening_alert"
     private const val IMMEDIATE_ALARM_WORK_NAME = "respite_user_alarm_immediate_alert"
@@ -176,6 +179,8 @@ object DailyAlertScheduler {
                 ExistingWorkPolicy.REPLACE,
                 work
             )
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to enqueue immediate daily alert check", error)
         }
     }
 
@@ -186,16 +191,14 @@ object DailyAlertScheduler {
     ) {
         val appContext = context.applicationContext
         val settingsManager = SettingsManager(appContext)
-        val targetHour = (overrideHour ?: if (settingsManager.isUserLoginSaved) {
-            settingsManager.userSettings.userNotificationHour
-        } else {
-            settingsManager.adminSettings.userNotificationHour
-        }).coerceIn(0, 23)
-        val targetMinute = (overrideMinute ?: if (settingsManager.isUserLoginSaved) {
-            settingsManager.userSettings.userNotificationMinute
-        } else {
-            settingsManager.adminSettings.userNotificationMinute
-        }).coerceIn(0, 59)
+        val isAdminActive = settingsManager.isAdminLoginSaved &&
+            settingsManager.savedAccessRole == "ADMINISTRATOR" &&
+            settingsManager.isAdminPasswordVerified
+        val isUserActive = settingsManager.isUserLoginSaved && !isAdminActive
+        val activeProfileStore = if (isUserActive) settingsManager.userSettings else settingsManager.adminSettings
+
+        val targetHour = (overrideHour ?: activeProfileStore.userNotificationHour).coerceIn(0, 23)
+        val targetMinute = (overrideMinute ?: activeProfileStore.userNotificationMinute).coerceIn(0, 59)
 
         val now = System.currentTimeMillis()
         val nextTriggerMillis = computeNextTriggerMillis(now, targetHour, targetMinute)
@@ -216,6 +219,8 @@ object DailyAlertScheduler {
                 alarmManager.cancel(pi)
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
             }
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to schedule AlarmManager daily alert trigger", error)
         }
 
         runCatching {
@@ -238,6 +243,8 @@ object DailyAlertScheduler {
                 ExistingPeriodicWorkPolicy.KEEP,
                 periodicFallback
             )
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to schedule WorkManager daily alert check", error)
         }
     }
 }

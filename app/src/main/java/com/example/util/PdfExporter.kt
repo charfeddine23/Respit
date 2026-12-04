@@ -120,8 +120,7 @@ object PdfExporter {
             val itemsPerPage = 22
             val chunks = personnelList.chunked(itemsPerPage)
             val totalPages = if (chunks.isEmpty()) 1 else chunks.size
-            val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-            val printDate = sdf.format(Date())
+            val printDate = DateFormats.formatDateTimeMinute(System.currentTimeMillis())
 
             val titleText = "Respite Pulse - ${AppStrings.get("pdf_export_title", lang)}"
             val subtitleText = AppStrings.get("pdf_export_subtitle", lang)

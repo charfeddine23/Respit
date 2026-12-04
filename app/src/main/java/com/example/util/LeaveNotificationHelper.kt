@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -26,11 +27,9 @@ import com.example.data.Personnel
 import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.formatWilaya
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 object LeaveNotificationHelper {
+    private const val TAG = "LeaveNotificationHelper"
     const val CHANNEL_ID = "channel_leave_notifications_v1"
     const val CHANNEL_URGENT_ID = "channel_leave_urgent_v2"
     private const val GROUP_KEY_LEAVES = "com.example.RESPITE_PULSE_LEAVES"
@@ -521,7 +520,9 @@ object LeaveNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 40000, notification)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing POST_NOTIFICATIONS permission for overdue alert", e)
+        }
     }
 
     private fun sendApproachingStartNotification(
@@ -615,7 +616,9 @@ object LeaveNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 10000, notification)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing POST_NOTIFICATIONS permission for approaching start alert", e)
+        }
     }
 
     private fun sendReturningTodayNotification(
@@ -686,7 +689,9 @@ object LeaveNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 20000, notification)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing POST_NOTIFICATIONS permission for return today alert", e)
+        }
     }
 
     private fun sendApproachingReturnNotification(
@@ -758,7 +763,9 @@ object LeaveNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 30000, notification)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing POST_NOTIFICATIONS permission for approaching return alert", e)
+        }
     }
 
     private fun sendPermanenceShiftNotification(
@@ -771,7 +778,7 @@ object LeaveNotificationHelper {
     ) {
         val rankStr = formatRank(personnel.rank, appLang)
         val displayName = personnel.getLocalizedName(appLang)
-        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(assignment.dateMillis))
+        val dateStr = DateFormats.formatIsoDate(assignment.dateMillis)
         val notifOffset = if (isToday) 50000 else 60000
         val pendingIntent = buildContentPendingIntent(
             context = context,
@@ -835,7 +842,9 @@ object LeaveNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(personnel.id.toInt() + notifOffset, notification)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing POST_NOTIFICATIONS permission for permanence alert", e)
+        }
     }
 
     fun cancelNotificationsForPersonnelId(context: Context, personnelId: Long) {
@@ -844,6 +853,7 @@ object LeaveNotificationHelper {
         val base = personnelId.toInt()
         listOf(5000, 10000, 20000, 30000, 40000, 50000, 60000).forEach { offset ->
             runCatching { nm.cancel(base + offset) }
+                .onFailure { Log.w(TAG, "Failed to cancel notification id=${base + offset}", it) }
         }
     }
 
@@ -854,6 +864,7 @@ object LeaveNotificationHelper {
     ) {
         val nm = NotificationManagerCompat.from(context)
         runCatching { nm.cancel(NOTIFY_ID_SUMMARY) }
+            .onFailure { Log.w(TAG, "Failed to cancel summary notification", it) }
         allKnownPersonnelIds.forEach { id ->
             if (id != keepPersonnelId) {
                 cancelNotificationsForPersonnelId(context, id)
@@ -867,6 +878,7 @@ object LeaveNotificationHelper {
     ) {
         val nm = NotificationManagerCompat.from(context)
         runCatching { nm.cancel(NOTIFY_ID_SUMMARY) }
+            .onFailure { Log.w(TAG, "Failed to cancel summary notification", it) }
         allKnownPersonnelIds.forEach { id ->
             cancelNotificationsForPersonnelId(context, id)
         }
