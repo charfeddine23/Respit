@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -204,7 +205,7 @@ fun LiquidGlassLabScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -239,10 +240,10 @@ fun LiquidGlassLabScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .liquidGlassPanel(
-                            shape = RoundedCornerShape(13.dp),
-                            cornerRadius = 13.dp,
+                            shape = RoundedCornerShape(12.dp),
+                            cornerRadius = 12.dp,
                             isDark = effectiveDark,
                             accent = accentColor,
                             secondaryAccent = RoyalBlueAccent,
@@ -255,7 +256,7 @@ fun LiquidGlassLabScreen(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
                         tint = accentColor,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -691,8 +692,105 @@ fun LiquidGlassLabScreen(
                             .verticalScroll(sheetScroll),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Quick Optical Presets Strip
+                        val presetChips = remember {
+                            listOf(
+                                Triple("optics_preset_soft", "optics_preset_soft_chip") { c: LiquidGlassOpticsConfig ->
+                                    c.copy(
+                                        cornerRadiusDp = 30f,
+                                        blurIntensity = 28f,
+                                        refraction = 0.20f,
+                                        specularRim = 0.24f,
+                                        tintScrim = 0.12f,
+                                        accentGlow = 0.22f,
+                                        edgeFalloff = 0.28f,
+                                        lensZoom = 1.06f,
+                                        refractionCurve = 2.0f,
+                                        dispersion = 0.08f
+                                    )
+                                },
+                                Triple("optics_preset_crystal", "optics_preset_crystal_chip") { c: LiquidGlassOpticsConfig ->
+                                    c.copy(
+                                        cornerRadiusDp = 24f,
+                                        blurIntensity = 16f,
+                                        refraction = 0.34f,
+                                        specularRim = 0.42f,
+                                        tintScrim = 0.06f,
+                                        accentGlow = 0.28f,
+                                        edgeFalloff = 0.16f,
+                                        lensZoom = 1.12f,
+                                        refractionCurve = 3.1f,
+                                        dispersion = 0.20f
+                                    )
+                                },
+                                Triple("optics_preset_subtle", "optics_preset_subtle_chip") { c: LiquidGlassOpticsConfig ->
+                                    c.copy(
+                                        cornerRadiusDp = 26f,
+                                        blurIntensity = 22f,
+                                        refraction = 0.10f,
+                                        specularRim = 0.14f,
+                                        tintScrim = 0.14f,
+                                        accentGlow = 0.10f,
+                                        edgeFalloff = 0.36f,
+                                        lensZoom = 1.02f,
+                                        refractionCurve = 1.6f,
+                                        dispersion = 0.04f
+                                    )
+                                }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            presetChips.forEach { (labelKey, tag, transform) ->
+                                val target = transform(optics)
+                                val isPresetActive =
+                                    kotlin.math.abs(optics.blurIntensity - target.blurIntensity) < 0.5f &&
+                                        kotlin.math.abs(optics.refraction - target.refraction) < 0.02f &&
+                                        kotlin.math.abs(optics.dispersion - target.dispersion) < 0.02f
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUpdateConfig(transform)
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isPresetActive) {
+                                        accentColor.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
+                                    } else {
+                                        if (effectiveDark) Color(0x331E293B) else Color(0x66FFFFFF)
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isPresetActive) 1.5.dp else 1.dp,
+                                        color = if (isPresetActive) {
+                                            accentColor
+                                        } else {
+                                            if (effectiveDark) Color(0x4464748B) else Color(0x66CBD5E1)
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag(tag)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = AppStrings.get(labelKey, currentLang),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isPresetActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                            color = if (isPresetActive) accentColor else textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
-                    // Existing 6 Controls
+                        // Existing 6 Controls
                     OpticSliderRow(
                         label = AppStrings.get("optics_corner_radius", currentLang),
                         valueText = "${optics.cornerRadiusDp.roundToInt()} dp",

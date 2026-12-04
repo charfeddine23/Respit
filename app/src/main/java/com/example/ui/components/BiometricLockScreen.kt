@@ -6,14 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
@@ -118,7 +123,9 @@ fun BiometricLockScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -132,12 +139,12 @@ fun BiometricLockScreen(
                                 isDark = effectiveDark,
                                 cornerRadius = 30.dp
                             )
-                            .padding(horizontal = 24.dp, vertical = 28.dp)
+                            .padding(horizontal = 24.dp, vertical = 24.dp)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             // Top Protection Shield Pill
                             Box(
@@ -174,10 +181,10 @@ fun BiometricLockScreen(
                             // Clean Circular Logo Medallion
                             Box(
                                 modifier = Modifier
-                                    .size(104.dp)
+                                    .size(92.dp)
                                     .liquidGlassPanel(
                                         shape = CircleShape,
-                                        cornerRadius = 52.dp,
+                                        cornerRadius = 46.dp,
                                         isDark = effectiveDark,
                                         accent = primaryAccent,
                                         secondaryAccent = secondaryAccent,
@@ -193,7 +200,7 @@ fun BiometricLockScreen(
                                     colorFilter = ColorFilter.tint(
                                         if (effectiveDark) Color.White else primaryAccent
                                     ),
-                                    modifier = Modifier.size(width = 76.dp, height = 60.dp)
+                                    modifier = Modifier.size(width = 68.dp, height = 54.dp)
                                 )
                             }
 

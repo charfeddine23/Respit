@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -81,6 +83,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -175,19 +178,22 @@ fun NotificationScreen(
         }
     }
 
+    val statusTopDp = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+    val effectiveTopClearance = maxOf(topBarClearance, statusTopDp) + 4.dp
+
     CompositionLocalProvider(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = topBarClearance)
+                .padding(top = effectiveTopClearance)
                 .testTag("notifications_scaffold")
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -195,17 +201,17 @@ fun NotificationScreen(
                         .fillMaxWidth()
                         .widthIn(max = 840.dp)
                         .liquidGlass(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(22.dp),
                             elevation = 5.dp,
                             borderAlpha = 0.9f,
                             isDark = effectiveDark,
-                            cornerRadius = 24.dp
+                            cornerRadius = 22.dp
                         )
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TactileCircleActionButton(
@@ -419,31 +425,33 @@ fun NotificationScreen(
                             )
                         }
 
-                        // Secondary Category Filter Chips
+                        // Secondary Contextual Sub-Filter Chips (complementing the 4 KPI summary tiles above)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            NotificationFilterChip(
-                                label = "${AppStrings.get("all_count", currentLang)} (${notifications.size})",
-                                isSelected = selectedFilter == "ALL",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = "ALL"
-                                },
-                                isDark = effectiveDark,
-                                accentColor = primaryAccent
-                            )
+                            if (selectedFilter in listOf("PINNED", "RETURNING_TODAY", "OVERDUE", "PERMANENCE")) {
+                                NotificationFilterChip(
+                                    label = "${AppStrings.get("all_count", currentLang)} (${notifications.size})",
+                                    isSelected = false,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedFilter = "ALL"
+                                    },
+                                    isDark = effectiveDark,
+                                    accentColor = primaryAccent
+                                )
+                            }
                             if (pinnedCount > 0) {
                                 NotificationFilterChip(
                                     label = "${AppStrings.get("filter_pinned", currentLang)} ($pinnedCount)",
                                     isSelected = selectedFilter == "PINNED",
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedFilter = "PINNED"
+                                        selectedFilter = if (selectedFilter == "PINNED") "ALL" else "PINNED"
                                     },
                                     isDark = effectiveDark,
                                     accentColor = AmberWarning
@@ -454,7 +462,7 @@ fun NotificationScreen(
                                 isSelected = selectedFilter == "RETURNING_TODAY",
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = "RETURNING_TODAY"
+                                    selectedFilter = if (selectedFilter == "RETURNING_TODAY") "ALL" else "RETURNING_TODAY"
                                 },
                                 isDark = effectiveDark,
                                 accentColor = primaryAccent
@@ -464,37 +472,17 @@ fun NotificationScreen(
                                 isSelected = selectedFilter == "OVERDUE",
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = "OVERDUE"
+                                    selectedFilter = if (selectedFilter == "OVERDUE") "ALL" else "OVERDUE"
                                 },
                                 isDark = effectiveDark,
                                 accentColor = RedDanger
-                            )
-                            NotificationFilterChip(
-                                label = "${AppStrings.get("filter_approaching", currentLang)} ($approachingCount)",
-                                isSelected = selectedFilter == "APPROACHING",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = "APPROACHING"
-                                },
-                                isDark = effectiveDark,
-                                accentColor = AmberWarning
-                            )
-                            NotificationFilterChip(
-                                label = "${AppStrings.get("filter_eligible", currentLang)} ($eligibleCount)",
-                                isSelected = selectedFilter == "ELIGIBLE",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = "ELIGIBLE"
-                                },
-                                isDark = effectiveDark,
-                                accentColor = EmeraldSuccess
                             )
                             NotificationFilterChip(
                                 label = "${AppStrings.get("filter_permanence", currentLang)} ($permanenceCount)",
                                 isSelected = selectedFilter == "PERMANENCE",
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = "PERMANENCE"
+                                    selectedFilter = if (selectedFilter == "PERMANENCE") "ALL" else "PERMANENCE"
                                 },
                                 isDark = effectiveDark,
                                 accentColor = RoyalBlueAccent

@@ -194,6 +194,7 @@ fun DashboardListPane(
                     val greetingAnnotatedText = remember(
                         greetingPrefix,
                         cleanGreetingUser,
+                        formattedDatePill,
                         dashTextSecondary,
                         dashAccent
                     ) {
@@ -217,11 +218,20 @@ fun DashboardListPane(
                                     append(cleanGreetingUser)
                                 }
                             }
+                            withStyle(
+                                SpanStyle(
+                                    color = dashTextSecondary.copy(alpha = 0.72f),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp
+                                )
+                            ) {
+                                append("  •  $formattedDatePill")
+                            }
                         }
                     }
                     Text(
                         text = greetingAnnotatedText,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("dashboard_greeting_text")
@@ -294,74 +304,48 @@ fun DashboardListPane(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                val roleTint = if (isReadOnlyUser) EmeraldSuccess else RoyalBlueAccent
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clickable { onSwitchRole() }
+                        .testTag("dashboard_role_pill"),
+                    contentAlignment = Alignment.CenterEnd
                 ) {
                     Box(
                         modifier = Modifier
-                            .liquidGlass(
+                            .defaultMinSize(minHeight = 34.dp)
+                            .liquidGlassPanel(
                                 shape = CircleShape,
-                                elevation = 2.dp,
+                                cornerRadius = 50.dp,
                                 isDark = effectiveDashDark,
-                                cornerRadius = 50.dp
+                                accent = roleTint,
+                                isSelected = true,
+                                softTintWhenSelected = true
                             )
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = formattedDatePill,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                            color = dashTextSecondary,
-                            maxLines = 1
-                        )
-                    }
-
-                    val roleTint = if (isReadOnlyUser) EmeraldSuccess else RoyalBlueAccent
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clickable { onSwitchRole() }
-                            .testTag("dashboard_role_pill"),
-                        contentAlignment = Alignment.CenterEnd
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 32.dp)
-                                .liquidGlassPanel(
-                                    shape = CircleShape,
-                                    cornerRadius = 50.dp,
-                                    isDark = effectiveDashDark,
-                                    accent = roleTint,
-                                    isSelected = true,
-                                    softTintWhenSelected = true
-                                )
-                                .padding(horizontal = 11.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
-                                    contentDescription = null,
-                                    tint = roleTint,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = AppStrings.get(
-                                        if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
-                                        currentLang
-                                    ),
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = roleTint,
-                                    maxLines = 1
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                                contentDescription = null,
+                                tint = roleTint,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = AppStrings.get(
+                                    if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
+                                    currentLang
+                                ),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = roleTint,
+                                maxLines = 1
+                            )
                         }
                     }
                 }

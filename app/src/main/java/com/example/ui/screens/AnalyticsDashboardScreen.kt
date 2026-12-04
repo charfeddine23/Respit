@@ -128,6 +128,7 @@ import kotlin.math.roundToInt
 
 private enum class MonthlyChartMetric { COUNT, DAYS }
 private enum class PersonnelStatsSort { LEAVES_DESC, DAYS_DESC, DUTY_DESC }
+private enum class AnalyticsSectionTab { OVERVIEW, CHARTS, PERSONNEL }
 
 private val analyticsPalette = listOf(
     Color(0xFF0F766E), // Deep Teal
@@ -162,6 +163,7 @@ fun AnalyticsDashboardScreen(
     val dutyThreshold by viewModel.dutyThresholdDays.collectAsState()
     val report by viewModel.analyticsReport.collectAsState()
 
+    var activeSectionTab by rememberSaveable { mutableStateOf(AnalyticsSectionTab.OVERVIEW) }
     var chartMetric by rememberSaveable { mutableStateOf(MonthlyChartMetric.COUNT) }
     var selectedMonthIndex by rememberSaveable(report.selectedYear) {
         mutableIntStateOf(report.peakMonthIndex ?: -1)
@@ -242,7 +244,7 @@ fun AnalyticsDashboardScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // 1. Header Banner + Year Selector
+                // 1. Compact Header Banner + Year Selector + Segmented Section Tabs
                 item {
                     Box(
                         modifier = Modifier
@@ -254,9 +256,9 @@ fun AnalyticsDashboardScreen(
                                 isDark = isDarkMode,
                                 cornerRadius = 24.dp
                             )
-                            .padding(16.dp)
+                            .padding(14.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -268,8 +270,8 @@ fun AnalyticsDashboardScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(primaryAccent.copy(alpha = if (isDarkMode) 0.18f else 0.12f)),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -277,22 +279,25 @@ fun AnalyticsDashboardScreen(
                                             imageVector = Icons.Default.Insights,
                                             contentDescription = null,
                                             tint = primaryAccent,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(
                                             text = AppStrings.get("analytics_title", currentLang),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Black,
-                                            color = textPrimary
+                                            color = textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = AppStrings.get("analytics_subtitle", currentLang),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = textSecondary,
-                                            lineHeight = 15.sp
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -322,7 +327,7 @@ fun AnalyticsDashboardScreen(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                             contentDescription = AppStrings.get("back", currentLang),
                                             tint = primaryAccent,
-                                            modifier = Modifier.size(21.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
@@ -352,7 +357,7 @@ fun AnalyticsDashboardScreen(
                                         shape = RoundedCornerShape(50.dp),
                                         color = Color.Transparent,
                                         modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
+                                            .defaultMinSize(minHeight = 40.dp)
                                             .liquidGlassPanel(
                                                 shape = RoundedCornerShape(50.dp),
                                                 cornerRadius = 50.dp,
@@ -366,283 +371,80 @@ fun AnalyticsDashboardScreen(
                                     ) {
                                         Box(
                                             contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                         ) {
                                             Text(
                                                 text = "$year",
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontFamily = FontFamily.Monospace,
-                                                fontSize = 13.sp,
+                                                fontSize = 12.5.sp,
                                                 color = if (selected) Color.White else textPrimary
                                             )
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
-                }
 
-                // 2. Executive KPI Summary Grid
-                item {
-                    val avgFormatted = remember(report.averageDurationDays) {
-                        String.format(Locale.US, "%.1f", report.averageDurationDays)
-                    }
-                    val slateAccent = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
-                    if (isTablet) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AnalyticsKpiCard(
-                                title = AppStrings.get("analytics_total_leaves", currentLang),
-                                value = "${report.totalLeavesInYear}",
-                                subtitle = "${report.selectedYear}",
-                                icon = Icons.Default.BarChart,
-                                accent = primaryAccent,
-                                isDarkMode = isDarkMode,
-                                modifier = Modifier.weight(1f)
-                            )
-                            AnalyticsKpiCard(
-                                title = AppStrings.get("analytics_total_days", currentLang),
-                                value = "${report.totalDaysInYear}",
-                                subtitle = AppStrings.get("days", currentLang),
-                                icon = Icons.Default.CalendarMonth,
-                                accent = EmeraldSuccess,
-                                isDarkMode = isDarkMode,
-                                modifier = Modifier.weight(1f)
-                            )
-                            AnalyticsKpiCard(
-                                title = AppStrings.get("analytics_avg_duration", currentLang),
-                                value = avgFormatted,
-                                subtitle = AppStrings.get("days", currentLang),
-                                icon = Icons.Default.Schedule,
-                                accent = slateAccent,
-                                isDarkMode = isDarkMode,
-                                modifier = Modifier.weight(1f)
-                            )
-                            AnalyticsKpiCard(
-                                title = AppStrings.get("analytics_eligible_now", currentLang),
-                                value = "${report.eligiblePersonnelCount}",
-                                subtitle = "$dutyThreshold+ ${AppStrings.get("days", currentLang)}",
-                                icon = Icons.Default.Star,
-                                accent = AmberWarning,
-                                isDarkMode = isDarkMode,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                AnalyticsKpiCard(
-                                    title = AppStrings.get("analytics_total_leaves", currentLang),
-                                    value = "${report.totalLeavesInYear}",
-                                    subtitle = "${report.selectedYear}",
-                                    icon = Icons.Default.BarChart,
-                                    accent = primaryAccent,
-                                    isDarkMode = isDarkMode,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                AnalyticsKpiCard(
-                                    title = AppStrings.get("analytics_total_days", currentLang),
-                                    value = "${report.totalDaysInYear}",
-                                    subtitle = AppStrings.get("days", currentLang),
-                                    icon = Icons.Default.CalendarMonth,
-                                    accent = EmeraldSuccess,
-                                    isDarkMode = isDarkMode,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                AnalyticsKpiCard(
-                                    title = AppStrings.get("analytics_avg_duration", currentLang),
-                                    value = avgFormatted,
-                                    subtitle = AppStrings.get("days", currentLang),
-                                    icon = Icons.Default.Schedule,
-                                    accent = slateAccent,
-                                    isDarkMode = isDarkMode,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                AnalyticsKpiCard(
-                                    title = AppStrings.get("analytics_eligible_now", currentLang),
-                                    value = "${report.eligiblePersonnelCount}",
-                                    subtitle = "$dutyThreshold+ ${AppStrings.get("days", currentLang)}",
-                                    icon = Icons.Default.Star,
-                                    accent = AmberWarning,
-                                    isDarkMode = isDarkMode,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3. Monthly Leaves Interactive Chart Card
-                item {
-                    MonthlyLeavesChartCard(
-                        monthlyStats = report.monthlyStats,
-                        totalLeavesInYear = report.totalLeavesInYear,
-                        totalDaysInYear = report.totalDaysInYear,
-                        metric = chartMetric,
-                        onSelectMetric = { chartMetric = it },
-                        selectedMonthIndex = selectedMonthIndex,
-                        onSelectMonth = { idx ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedMonthIndex = if (selectedMonthIndex == idx) -1 else idx
-                        },
-                        currentLang = currentLang,
-                        isDarkMode = isDarkMode,
-                        animationsEnabled = animationsEnabled
-                    )
-                }
-
-                // 4. Rank Distribution Interactive Donut Chart + Ranked Bars
-                item {
-                    RankDistributionChartCard(
-                        rankStats = report.rankStats,
-                        totalLeavesInYear = report.totalLeavesInYear,
-                        selectedRankIndex = selectedRankIndex,
-                        onSelectRank = { idx ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedRankIndex = if (selectedRankIndex == idx) -1 else idx
-                        },
-                        currentLang = currentLang,
-                        isDarkMode = isDarkMode,
-                        animationsEnabled = animationsEnabled,
-                        isTablet = isTablet
-                    )
-                }
-
-                // 5. Decision Support Insights & Leave Types
-                item {
-                    DecisionInsightsCard(
-                        report = report,
-                        currentLang = currentLang,
-                        isDarkMode = isDarkMode
-                    )
-                }
-
-                // 6. Per-Personnel Annual Statistics Header + Search & Sort
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .liquidGlass(
-                                shape = LiquidGlassDefaults.CardShape,
-                                elevation = 4.dp,
-                                borderAlpha = 0.85f,
-                                isDark = isDarkMode,
-                                cornerRadius = 24.dp
-                            )
-                            .padding(16.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            LiquidGlassSectionHighlight(
-                                title = AppStrings.get("analytics_personnel_annual_title", currentLang),
-                                icon = Icons.Default.Person,
-                                accent = primaryAccent,
-                                isDark = isDarkMode,
-                                badgeText = "${filteredPersonnelStats.size}"
-                            )
-
-                            Text(
-                                text = AppStrings.get("analytics_personnel_annual_sub", currentLang),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = textSecondary
-                            )
-
-                            OutlinedTextField(
-                                value = personnelSearchQuery,
-                                onValueChange = { personnelSearchQuery = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("analytics_search_field"),
-                                placeholder = {
-                                    Text(
-                                        text = AppStrings.get("analytics_search_personnel", currentLang),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = textSecondary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = AppStrings.get("search_label", currentLang),
-                                        tint = primaryAccent
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (personnelSearchQuery.isNotEmpty()) {
-                                        IconButton(
-                                            onClick = { personnelSearchQuery = "" },
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Clear,
-                                                contentDescription = AppStrings.get("clear_search", currentLang),
-                                                tint = textSecondary
-                                            )
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = textPrimary,
-                                    unfocusedTextColor = textPrimary,
-                                    focusedContainerColor = if (isDarkMode) Color(0x331E293B) else Color(0xF5FFFFFF),
-                                    unfocusedContainerColor = if (isDarkMode) Color(0x221E293B) else Color(0xD9FFFFFF),
-                                    unfocusedBorderColor = if (isDarkMode) Color(0x33475569) else Color(0x40CBD5E1),
-                                    focusedBorderColor = primaryAccent
-                                )
-                            )
-
+                            // 3 Segmented Navigation Tabs: Overview / Charts / Personnel
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .liquidGlassPanel(
+                                        shape = RoundedCornerShape(16.dp),
+                                        cornerRadius = 16.dp,
+                                        isDark = isDarkMode,
+                                        accent = primaryAccent,
+                                        secondaryAccent = secondaryAccent
+                                    )
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 listOf(
-                                    PersonnelStatsSort.LEAVES_DESC to "analytics_sort_leaves",
-                                    PersonnelStatsSort.DAYS_DESC to "analytics_sort_days",
-                                    PersonnelStatsSort.DUTY_DESC to "analytics_sort_duty"
-                                ).forEach { (sortKey, labelKey) ->
-                                    val isSelected = personnelSort == sortKey
+                                    Triple(AnalyticsSectionTab.OVERVIEW, Icons.Default.Insights, "analytics_tab_overview"),
+                                    Triple(AnalyticsSectionTab.CHARTS, Icons.Default.BarChart, "analytics_tab_charts"),
+                                    Triple(AnalyticsSectionTab.PERSONNEL, Icons.Default.Person, "analytics_tab_personnel")
+                                ).forEach { (tab, tabIcon, labelKey) ->
+                                    val isTabSelected = activeSectionTab == tab
                                     Surface(
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            personnelSort = sortKey
+                                            activeSectionTab = tab
                                         },
-                                        shape = RoundedCornerShape(50.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = Color.Transparent,
                                         modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 44.dp)
                                             .liquidGlassPanel(
-                                                shape = RoundedCornerShape(50.dp),
-                                                cornerRadius = 50.dp,
+                                                shape = RoundedCornerShape(12.dp),
+                                                cornerRadius = 12.dp,
                                                 isDark = isDarkMode,
                                                 accent = primaryAccent,
                                                 secondaryAccent = secondaryAccent,
-                                                isSelected = isSelected,
-                                                softTintWhenSelected = true
+                                                isSelected = isTabSelected,
+                                                softTintWhenSelected = false
                                             )
+                                            .testTag("analytics_subtab_${tab.name.lowercase()}")
                                     ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
                                         ) {
+                                            Icon(
+                                                imageVector = tabIcon,
+                                                contentDescription = null,
+                                                tint = if (isTabSelected) Color.White else primaryAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = AppStrings.get(labelKey, currentLang),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                color = if (isSelected) primaryAccent else textSecondary
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isTabSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                color = if (isTabSelected) Color.White else textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -652,43 +454,320 @@ fun AnalyticsDashboardScreen(
                     }
                 }
 
-                // 7. Individual Personnel Annual Cards
-                if (filteredPersonnelStats.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .liquidGlass(
-                                    shape = LiquidGlassDefaults.CardShape,
-                                    elevation = 3.dp,
-                                    isDark = isDarkMode
-                                )
-                                .padding(28.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = AppStrings.get("no_results", currentLang),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = textSecondary
+                when (activeSectionTab) {
+                    AnalyticsSectionTab.OVERVIEW -> {
+                        // 2. Executive KPI Summary Grid
+                        item {
+                            val avgFormatted = remember(report.averageDurationDays) {
+                                String.format(Locale.US, "%.1f", report.averageDurationDays)
+                            }
+                            val slateAccent = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
+                            if (isTablet) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    AnalyticsKpiCard(
+                                        title = AppStrings.get("analytics_total_leaves", currentLang),
+                                        value = "${report.totalLeavesInYear}",
+                                        subtitle = "${report.selectedYear}",
+                                        icon = Icons.Default.BarChart,
+                                        accent = primaryAccent,
+                                        isDarkMode = isDarkMode,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AnalyticsKpiCard(
+                                        title = AppStrings.get("analytics_total_days", currentLang),
+                                        value = "${report.totalDaysInYear}",
+                                        subtitle = AppStrings.get("days", currentLang),
+                                        icon = Icons.Default.CalendarMonth,
+                                        accent = EmeraldSuccess,
+                                        isDarkMode = isDarkMode,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AnalyticsKpiCard(
+                                        title = AppStrings.get("analytics_avg_duration", currentLang),
+                                        value = avgFormatted,
+                                        subtitle = AppStrings.get("days", currentLang),
+                                        icon = Icons.Default.Schedule,
+                                        accent = slateAccent,
+                                        isDarkMode = isDarkMode,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AnalyticsKpiCard(
+                                        title = AppStrings.get("analytics_eligible_now", currentLang),
+                                        value = "${report.eligiblePersonnelCount}",
+                                        subtitle = "$dutyThreshold+ ${AppStrings.get("days", currentLang)}",
+                                        icon = Icons.Default.Star,
+                                        accent = AmberWarning,
+                                        isDarkMode = isDarkMode,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        AnalyticsKpiCard(
+                                            title = AppStrings.get("analytics_total_leaves", currentLang),
+                                            value = "${report.totalLeavesInYear}",
+                                            subtitle = "${report.selectedYear}",
+                                            icon = Icons.Default.BarChart,
+                                            accent = primaryAccent,
+                                            isDarkMode = isDarkMode,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        AnalyticsKpiCard(
+                                            title = AppStrings.get("analytics_total_days", currentLang),
+                                            value = "${report.totalDaysInYear}",
+                                            subtitle = AppStrings.get("days", currentLang),
+                                            icon = Icons.Default.CalendarMonth,
+                                            accent = EmeraldSuccess,
+                                            isDarkMode = isDarkMode,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        AnalyticsKpiCard(
+                                            title = AppStrings.get("analytics_avg_duration", currentLang),
+                                            value = avgFormatted,
+                                            subtitle = AppStrings.get("days", currentLang),
+                                            icon = Icons.Default.Schedule,
+                                            accent = slateAccent,
+                                            isDarkMode = isDarkMode,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        AnalyticsKpiCard(
+                                            title = AppStrings.get("analytics_eligible_now", currentLang),
+                                            value = "${report.eligiblePersonnelCount}",
+                                            subtitle = "$dutyThreshold+ ${AppStrings.get("days", currentLang)}",
+                                            icon = Icons.Default.Star,
+                                            accent = AmberWarning,
+                                            isDarkMode = isDarkMode,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 5. Decision Support Insights & Leave Types
+                        item {
+                            DecisionInsightsCard(
+                                report = report,
+                                currentLang = currentLang,
+                                isDarkMode = isDarkMode
                             )
                         }
                     }
-                } else {
-                    items(
-                        items = filteredPersonnelStats,
-                        key = { "${it.personnelId}_${it.registrationNumber}" }
-                    ) { stat ->
-                        PersonnelAnnualStatCard(
-                            stat = stat,
-                            selectedYear = report.selectedYear,
-                            dutyThreshold = dutyThreshold,
-                            currentLang = currentLang,
-                            isDarkMode = isDarkMode,
-                            onClick = if (stat.isActiveInPersonnel && stat.personnelId > 0L && onSelectPersonnel != null) {
-                                { onSelectPersonnel(stat.personnelId) }
-                            } else null
-                        )
+
+                    AnalyticsSectionTab.CHARTS -> {
+                        // 3. Monthly Leaves Interactive Chart Card
+                        item {
+                            MonthlyLeavesChartCard(
+                                monthlyStats = report.monthlyStats,
+                                totalLeavesInYear = report.totalLeavesInYear,
+                                totalDaysInYear = report.totalDaysInYear,
+                                metric = chartMetric,
+                                onSelectMetric = { chartMetric = it },
+                                selectedMonthIndex = selectedMonthIndex,
+                                onSelectMonth = { idx ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedMonthIndex = if (selectedMonthIndex == idx) -1 else idx
+                                },
+                                currentLang = currentLang,
+                                isDarkMode = isDarkMode,
+                                animationsEnabled = animationsEnabled
+                            )
+                        }
+
+                        // 4. Rank Distribution Interactive Donut Chart + Ranked Bars
+                        item {
+                            RankDistributionChartCard(
+                                rankStats = report.rankStats,
+                                totalLeavesInYear = report.totalLeavesInYear,
+                                selectedRankIndex = selectedRankIndex,
+                                onSelectRank = { idx ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedRankIndex = if (selectedRankIndex == idx) -1 else idx
+                                },
+                                currentLang = currentLang,
+                                isDarkMode = isDarkMode,
+                                animationsEnabled = animationsEnabled,
+                                isTablet = isTablet
+                            )
+                        }
+                    }
+
+                    AnalyticsSectionTab.PERSONNEL -> {
+                        // 6. Per-Personnel Annual Statistics Header + Search & Sort
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .liquidGlass(
+                                        shape = LiquidGlassDefaults.CardShape,
+                                        elevation = 4.dp,
+                                        borderAlpha = 0.85f,
+                                        isDark = isDarkMode,
+                                        cornerRadius = 24.dp
+                                    )
+                                    .padding(16.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    LiquidGlassSectionHighlight(
+                                        title = AppStrings.get("analytics_personnel_annual_title", currentLang),
+                                        icon = Icons.Default.Person,
+                                        accent = primaryAccent,
+                                        isDark = isDarkMode,
+                                        badgeText = "${filteredPersonnelStats.size}"
+                                    )
+
+                                    Text(
+                                        text = AppStrings.get("analytics_personnel_annual_sub", currentLang),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = textSecondary
+                                    )
+
+                                    OutlinedTextField(
+                                        value = personnelSearchQuery,
+                                        onValueChange = { personnelSearchQuery = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("analytics_search_field"),
+                                        placeholder = {
+                                            Text(
+                                                text = AppStrings.get("analytics_search_personnel", currentLang),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = textSecondary
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Search,
+                                                contentDescription = AppStrings.get("search_label", currentLang),
+                                                tint = primaryAccent
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            if (personnelSearchQuery.isNotEmpty()) {
+                                                IconButton(
+                                                    onClick = { personnelSearchQuery = "" },
+                                                    modifier = Modifier.size(48.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = AppStrings.get("clear_search", currentLang),
+                                                        tint = textSecondary
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedTextColor = textPrimary,
+                                            unfocusedTextColor = textPrimary,
+                                            focusedContainerColor = if (isDarkMode) Color(0x331E293B) else Color(0xF5FFFFFF),
+                                            unfocusedContainerColor = if (isDarkMode) Color(0x221E293B) else Color(0xD9FFFFFF),
+                                            unfocusedBorderColor = if (isDarkMode) Color(0x33475569) else Color(0x40CBD5E1),
+                                            focusedBorderColor = primaryAccent
+                                        )
+                                    )
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(
+                                            PersonnelStatsSort.LEAVES_DESC to "analytics_sort_leaves",
+                                            PersonnelStatsSort.DAYS_DESC to "analytics_sort_days",
+                                            PersonnelStatsSort.DUTY_DESC to "analytics_sort_duty"
+                                        ).forEach { (sortKey, labelKey) ->
+                                            val isSelected = personnelSort == sortKey
+                                            Surface(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    personnelSort = sortKey
+                                                },
+                                                shape = RoundedCornerShape(50.dp),
+                                                color = Color.Transparent,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 44.dp)
+                                                    .liquidGlassPanel(
+                                                        shape = RoundedCornerShape(50.dp),
+                                                        cornerRadius = 50.dp,
+                                                        isDark = isDarkMode,
+                                                        accent = primaryAccent,
+                                                        secondaryAccent = secondaryAccent,
+                                                        isSelected = isSelected,
+                                                        softTintWhenSelected = true
+                                                    )
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = AppStrings.get(labelKey, currentLang),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                        color = if (isSelected) primaryAccent else textSecondary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 7. Individual Personnel Annual Cards
+                        if (filteredPersonnelStats.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .liquidGlass(
+                                            shape = LiquidGlassDefaults.CardShape,
+                                            elevation = 3.dp,
+                                            isDark = isDarkMode
+                                        )
+                                        .padding(28.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = AppStrings.get("no_results", currentLang),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textSecondary
+                                    )
+                                }
+                            }
+                        } else {
+                            items(
+                                items = filteredPersonnelStats,
+                                key = { "${it.personnelId}_${it.registrationNumber}" }
+                            ) { stat ->
+                                PersonnelAnnualStatCard(
+                                    stat = stat,
+                                    selectedYear = report.selectedYear,
+                                    dutyThreshold = dutyThreshold,
+                                    currentLang = currentLang,
+                                    isDarkMode = isDarkMode,
+                                    onClick = if (stat.isActiveInPersonnel && stat.personnelId > 0L && onSelectPersonnel != null) {
+                                        { onSelectPersonnel(stat.personnelId) }
+                                    } else null
+                                )
+                            }
+                        }
                     }
                 }
             }

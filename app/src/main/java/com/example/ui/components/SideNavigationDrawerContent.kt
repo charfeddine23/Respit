@@ -329,7 +329,7 @@ fun SideNavigationDrawerContent(
                         .fillMaxWidth()
                         .verticalScroll(homeScroll)
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     if (isFullScreenPage && topBarClearance > 0.dp) {
                         Spacer(modifier = Modifier.height(topBarClearance))
@@ -831,12 +831,23 @@ fun SideNavigationDrawerContent(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = AppStrings.get("drawer_quick_stats", currentLang),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(headerPrimary)
+                            )
+                            Text(
+                                text = AppStrings.get("drawer_quick_stats", currentLang),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2997,15 +3008,15 @@ private fun DrawerNavigationItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(38.dp)
                     .liquidGlassPanel(
-                        shape = RoundedCornerShape(12.dp),
-                        cornerRadius = 12.dp,
+                        shape = RoundedCornerShape(11.dp),
+                        cornerRadius = 11.dp,
                         isDark = effectiveDark,
                         accent = iconTint,
                         secondaryAccent = iconTint,
@@ -3018,7 +3029,7 @@ private fun DrawerNavigationItem(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 

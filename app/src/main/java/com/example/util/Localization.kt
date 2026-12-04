@@ -785,7 +785,18 @@ object AppStrings {
         "full_app_glass_active_sub" to "مفعّل • يطبّق إعدادات المختبر على الشريط السفلي وزري الوضع والإشعارات",
         "full_app_glass_inactive_sub" to "معطّل • فعّل لتطبيق الزجاج المنكسر على الشريط السفلي وزري الوضع والإشعارات",
         "full_app_glass_enabled_toast" to "تم تفعيل زجاج المختبر للشريط السفلي وأزرار الأعلى ✨",
-        "full_app_glass_disabled_toast" to "تم إيقاف زجاج المختبر السائل"
+        "full_app_glass_disabled_toast" to "تم إيقاف زجاج المختبر السائل",
+        "analytics_tab_overview" to "نظرة عامة",
+        "analytics_tab_charts" to "الرسوم البيانية",
+        "analytics_tab_personnel" to "الأفراد",
+        "optics_preset_soft" to "ناعم حريري",
+        "optics_preset_crystal" to "كريستالي حاد",
+        "optics_preset_subtle" to "خفيف هادئ",
+        "permanence_today_badge" to "اليوم",
+        "permanence_legend_weekend" to "عطلة نهاية الأسبوع",
+        "permanence_legend_locked" to "مؤمّن",
+        "permanence_legend_conflict" to "تعارض",
+        "room_status_ready" to "قاعدة البيانات نشطة"
     )
 
     private val stringsFr = mapOf(
@@ -1548,7 +1559,18 @@ object AppStrings {
         "full_app_glass_active_sub" to "Actif • Barre inférieure + boutons Thème et Notifications",
         "full_app_glass_inactive_sub" to "Inactif • Appliquer à la barre inférieure et aux boutons du haut",
         "full_app_glass_enabled_toast" to "Verre Liquide AGSL activé pour les barres ✨",
-        "full_app_glass_disabled_toast" to "Verre Liquide AGSL désactivé"
+        "full_app_glass_disabled_toast" to "Verre Liquide AGSL désactivé",
+        "analytics_tab_overview" to "Aperçu",
+        "analytics_tab_charts" to "Graphiques",
+        "analytics_tab_personnel" to "Personnel",
+        "optics_preset_soft" to "Soie douce",
+        "optics_preset_crystal" to "Cristal net",
+        "optics_preset_subtle" to "Léger",
+        "permanence_today_badge" to "Aujourd'hui",
+        "permanence_legend_weekend" to "Week-end",
+        "permanence_legend_locked" to "Verrouillé",
+        "permanence_legend_conflict" to "Conflit",
+        "room_status_ready" to "Base locale active"
     )
 
     private val stringsEn = mapOf(
@@ -2312,7 +2334,18 @@ object AppStrings {
         "full_app_glass_active_sub" to "Active • Bottom bar + top Theme & Notifications buttons",
         "full_app_glass_inactive_sub" to "Off • Apply Lab optics to bottom bar & top controls",
         "full_app_glass_enabled_toast" to "Liquid Glass AGSL enabled on navigation & top buttons ✨",
-        "full_app_glass_disabled_toast" to "Liquid Glass AGSL deactivated"
+        "full_app_glass_disabled_toast" to "Liquid Glass AGSL deactivated",
+        "analytics_tab_overview" to "Overview",
+        "analytics_tab_charts" to "Charts",
+        "analytics_tab_personnel" to "Personnel",
+        "optics_preset_soft" to "Soft Silk",
+        "optics_preset_crystal" to "Crystal Clear",
+        "optics_preset_subtle" to "Subtle Frost",
+        "permanence_today_badge" to "Today",
+        "permanence_legend_weekend" to "Weekend",
+        "permanence_legend_locked" to "Locked",
+        "permanence_legend_conflict" to "Conflict",
+        "room_status_ready" to "Database Active"
     )
 
     private val stringsTzm = mapOf(
@@ -3074,6 +3107,17 @@ object AppStrings {
         "full_app_glass_active_sub" to "Yermed • Afeggag n wadda + tqeffalin n usentel d yilɣuten",
         "full_app_glass_inactive_sub" to "Yensa • Snes zzaj AGSL i ufeggag n wadda d tqeffalin n ufella",
         "full_app_glass_enabled_toast" to "Yermed zzaj AGSL i ufeggag d tqeffalin ✨",
-        "full_app_glass_disabled_toast" to "Yensa zzaj AGSL"
+        "full_app_glass_disabled_toast" to "Yensa zzaj AGSL",
+        "analytics_tab_overview" to "Askan amatu",
+        "analytics_tab_charts" to "Udlifen",
+        "analytics_tab_personnel" to "Imdanen",
+        "optics_preset_soft" to "Aleqqaq",
+        "optics_preset_crystal" to "Akristal",
+        "optics_preset_subtle" to "Afessas",
+        "permanence_today_badge" to "Ass-a",
+        "permanence_legend_weekend" to "Tagara n dduṛt",
+        "permanence_legend_locked" to "Yettwaḍmen",
+        "permanence_legend_conflict" to "Amyezger",
+        "room_status_ready" to "Taffa tadigant tarmed"
     )
 }

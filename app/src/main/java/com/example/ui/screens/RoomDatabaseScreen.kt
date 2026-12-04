@@ -217,7 +217,7 @@ fun RoomDatabaseScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -228,10 +228,10 @@ fun RoomDatabaseScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(40.dp)
                                         .liquidGlassPanel(
-                                            shape = RoundedCornerShape(14.dp),
-                                            cornerRadius = 14.dp,
+                                            shape = RoundedCornerShape(13.dp),
+                                            cornerRadius = 13.dp,
                                             isDark = effectiveDark,
                                             accent = primaryAccent,
                                             secondaryAccent = secondaryAccent,
@@ -244,7 +244,7 @@ fun RoomDatabaseScreen(
                                         imageVector = Icons.Default.Storage,
                                         contentDescription = null,
                                         tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
@@ -268,12 +268,9 @@ fun RoomDatabaseScreen(
 
                             Spacer(modifier = Modifier.width(8.dp))
 
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.liquidGlassPanel(
+                            Box(
+                                modifier = Modifier
+                                    .liquidGlassPanel(
                                         shape = RoundedCornerShape(50.dp),
                                         cornerRadius = 50.dp,
                                         isDark = effectiveDark,
@@ -282,48 +279,26 @@ fun RoomDatabaseScreen(
                                         isSelected = true,
                                         softTintWhenSelected = true
                                     )
+                                    .testTag("room_ksp_badge")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(EmeraldSuccess)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = "Room 2.7.0",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 11.sp,
-                                            color = EmeraldSuccess,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .liquidGlassPanel(
-                                            shape = RoundedCornerShape(50.dp),
-                                            cornerRadius = 50.dp,
-                                            isDark = effectiveDark,
-                                            accent = EmeraldSuccess,
-                                            secondaryAccent = VibrantCyan,
-                                            isSelected = true,
-                                            softTintWhenSelected = true
-                                        )
-                                        .testTag("room_ksp_badge")
-                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(EmeraldSuccess)
+                                    )
                                     Text(
-                                        text = AppStrings.get("room_ksp_active", currentLang),
+                                        text = "${AppStrings.get("room_status_ready", currentLang)} • ${personnelCount + leavesCount}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
+                                        fontSize = 10.5.sp,
                                         color = EmeraldSuccess,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        maxLines = 1
                                     )
                                 }
                             }

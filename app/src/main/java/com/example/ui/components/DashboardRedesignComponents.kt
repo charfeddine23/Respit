@@ -351,7 +351,7 @@ fun DashboardQuickActionRow(
             Box(
                 modifier = Modifier
                     .weight(1.06f)
-                    .defaultMinSize(minHeight = 52.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .shadow(
                         elevation = 5.dp,
                         shape = primaryShape,
@@ -372,7 +372,7 @@ fun DashboardQuickActionRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -440,7 +440,7 @@ private fun QuickActionGlassTile(
     val tileShape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 52.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .liquidGlass(
                 shape = tileShape,
                 elevation = 3.dp,
@@ -454,7 +454,7 @@ private fun QuickActionGlassTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 14.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {

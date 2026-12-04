@@ -84,7 +84,6 @@ import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.SyncDialogSecureWindow
 
-private val BrandAmberGold = Color(0xFFF59E0B)
 internal const val DEFAULT_USER_LOGIN_EMAIL = "charfeddine23aa@gmail.com"
 
 /**
@@ -111,6 +110,7 @@ fun UserLoginScreen(
 
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
+    val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
     val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = if (effectiveDark) Color(0xFF8195AA) else Color(0xFF475569)
 
@@ -164,12 +164,12 @@ fun UserLoginScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                                .padding(horizontal = 24.dp, vertical = 26.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Text(
                                 text = AppStrings.get("app_title", currentLang),
-                                color = BrandAmberGold,
+                                color = brandAccent,
                                 fontSize = 30.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = KufiArabicBrandFontFamily,
@@ -280,6 +280,7 @@ fun AdminWelcomeScreen(
 
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
+    val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
     val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
     var rememberLogin by rememberSaveable { mutableStateOf(initialRememberLogin) }
 
@@ -328,11 +329,11 @@ fun AdminWelcomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 34.dp),
+                                .padding(horizontal = 24.dp, vertical = 32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
                                 text = AppStrings.get("admin_welcome_title", currentLang),
@@ -354,7 +355,7 @@ fun AdminWelcomeScreen(
                                 )
                                 Text(
                                     text = "${AppStrings.get("app_title", currentLang)} !",
-                                    color = BrandAmberGold,
+                                    color = brandAccent,
                                     fontSize = 29.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontFamily = KufiArabicBrandFontFamily
@@ -442,6 +443,7 @@ fun AdminLoginScreen(
 
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
+    val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
     val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = if (effectiveDark) Color(0xFF8195AA) else Color(0xFF475569)
 
@@ -503,7 +505,7 @@ fun AdminLoginScreen(
                         ) {
                             Text(
                                 text = AppStrings.get("app_title", currentLang),
-                                color = BrandAmberGold,
+                                color = brandAccent,
                                 fontSize = 30.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = KufiArabicBrandFontFamily,

@@ -789,8 +789,8 @@ fun PersonnelCard(
                         }
 
                         Text(
-                            text = localizedRank,
-                            fontSize = 12.5.sp,
+                            text = personnel.registrationNumber,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             color = textSecondary,
                             maxLines = 1,
@@ -876,21 +876,6 @@ fun PersonnelCard(
                             color = primaryAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = neutralChipBg,
-                        border = BorderStroke(1.dp, neutralChipBorder)
-                    ) {
-                        Text(
-                            text = personnel.registrationNumber,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = textPrimary,
-                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }

@@ -330,7 +330,7 @@ fun PersonnelDetailScreen(
                     top = 4.dp,
                     bottom = resolvedBottomPadding
                 ),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // 2. Hero Identity & Counter Card
                 item {
@@ -352,14 +352,14 @@ fun PersonnelDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = visual.color.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
+                                shape = RoundedCornerShape(20.dp),
+                                color = visual.color.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
                                 border = BorderStroke(
-                                    1.2.dp,
-                                    visual.color.copy(alpha = if (effectiveDark) 0.42f else 0.28f)
+                                    1.4.dp,
+                                    visual.color.copy(alpha = if (effectiveDark) 0.48f else 0.30f)
                                 ),
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(66.dp)
                                     .testTag("personnel_detail_days_counter_${personnel.id}")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -465,7 +465,7 @@ fun PersonnelDetailScreen(
                 }
             }
 
-            // 3. Personal & Service Information Card
+            // 3. Service Metrics & Alternate Identity (non-redundant summary)
             item {
                 Box(
                     modifier = Modifier
@@ -476,7 +476,7 @@ fun PersonnelDetailScreen(
                             isDark = effectiveDark,
                             cornerRadius = 22.dp
                         )
-                        .padding(16.dp)
+                        .padding(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeaderRow(
@@ -487,33 +487,7 @@ fun PersonnelDetailScreen(
                         )
                         HorizontalDivider(thickness = 1.dp, color = dividerColor)
 
-                        DetailInfoRow(
-                            label = AppStrings.get("rank_label", currentLang),
-                            value = localizedRank,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            bg = innerSurface,
-                            borderColor = innerBorder
-                        )
-                        DetailInfoRow(
-                            label = AppStrings.get("reg_number_label", currentLang),
-                            value = personnel.registrationNumber,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            bg = innerSurface,
-                            borderColor = innerBorder
-                        )
-                        if (localizedWilaya.isNotBlank()) {
-                            DetailInfoRow(
-                                label = AppStrings.get("wilaya_label", currentLang).removeSuffix(":").trim(),
-                                value = localizedWilaya,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary,
-                                bg = innerSurface,
-                                borderColor = innerBorder
-                            )
-                        }
-                        if (personnel.fullNameLatin.isNotBlank()) {
+                        if (personnel.fullNameLatin.isNotBlank() && secondaryName.isBlank()) {
                             DetailInfoRow(
                                 label = AppStrings.get("personnel_latin_name_label", currentLang),
                                 value = personnel.fullNameLatin,

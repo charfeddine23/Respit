@@ -237,6 +237,15 @@ fun PermanenceScreen(
         buildWeekRows(summary.dayEvaluations)
     }
 
+    val todayDayOfMonth = remember(summary.year, summary.monthZeroBased) {
+        val now = Calendar.getInstance()
+        if (now.get(Calendar.YEAR) == summary.year && now.get(Calendar.MONTH) == summary.monthZeroBased) {
+            now.get(Calendar.DAY_OF_MONTH)
+        } else {
+            -1
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -360,12 +369,24 @@ fun PermanenceScreen(
                     )
                 }
 
+                if (activeTab != PermanenceSubTab.ROSTER) {
+                    item {
+                        PermanenceLegendStrip(
+                            currentLang = currentLang,
+                            effectiveDark = effectiveDark,
+                            primaryAccent = primaryAccent,
+                            textSecondary = textSecondary
+                        )
+                    }
+                }
+
                 // 7. Active Sub-View Content
                 when (activeTab) {
                     PermanenceSubTab.CALENDAR -> {
                         items(weekRows, key = { "week_${summary.yearMonth}_${it.weekIndex}" }) { week ->
                             PermanenceWeekBlockCard(
                                 week = week,
+                                todayDayOfMonth = todayDayOfMonth,
                                 currentLang = currentLang,
                                 effectiveDark = effectiveDark,
                                 primaryAccent = primaryAccent,
@@ -384,6 +405,7 @@ fun PermanenceScreen(
                         ) { dayEval ->
                             PermanenceDailyRowCard(
                                 dayEval = dayEval,
+                                isToday = dayEval.dayOfMonth == todayDayOfMonth,
                                 currentLang = currentLang,
                                 effectiveDark = effectiveDark,
                                 primaryAccent = primaryAccent,
@@ -1121,8 +1143,67 @@ private fun PermanenceViewModeTabs(
 }
 
 @Composable
+private fun PermanenceLegendStrip(
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    textSecondary: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PermanenceLegendDot(
+            color = AmberWarning,
+            label = AppStrings.get("permanence_legend_weekend", currentLang),
+            textSecondary = textSecondary
+        )
+        PermanenceLegendDot(
+            color = primaryAccent,
+            label = AppStrings.get("permanence_legend_locked", currentLang),
+            textSecondary = textSecondary
+        )
+        PermanenceLegendDot(
+            color = RedDanger,
+            label = AppStrings.get("permanence_legend_conflict", currentLang),
+            textSecondary = textSecondary
+        )
+    }
+}
+
+@Composable
+private fun PermanenceLegendDot(
+    color: Color,
+    label: String,
+    textSecondary: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = textSecondary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun PermanenceWeekBlockCard(
     week: PermanenceWeekRow,
+    todayDayOfMonth: Int,
     currentLang: AppLanguage,
     effectiveDark: Boolean,
     primaryAccent: Color,
@@ -1165,6 +1246,7 @@ private fun PermanenceWeekBlockCard(
                     if (cell != null) {
                         PermanenceWeekdayMiniCell(
                             dayEval = cell,
+                            isToday = cell.dayOfMonth == todayDayOfMonth,
                             currentLang = currentLang,
                             effectiveDark = effectiveDark,
                             primaryAccent = primaryAccent,
@@ -1177,7 +1259,7 @@ private fun PermanenceWeekBlockCard(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(86.dp)
+                                .height(90.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     if (effectiveDark) Color(0x221E293B) else Color(0x18CBD5E1)
@@ -1190,6 +1272,7 @@ private fun PermanenceWeekBlockCard(
             // Unified Weekend Span Card (Thursday + Friday + Saturday — SAME person!)
             if (week.weekendDays.isNotEmpty()) {
                 val rep = week.weekendDays.first()
+                val isWeekendToday = week.weekendDays.any { it.dayOfMonth == todayDayOfMonth }
                 val person = rep.assignedPersonnel
                 val anyConflict = week.weekendDays.any { it.hasLeaveConflict }
                 val anyLocked = week.weekendDays.any { it.assignment?.isLocked == true }
@@ -1247,6 +1330,20 @@ private fun PermanenceWeekBlockCard(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = weekendAccent
                                 )
+                                if (isWeekendToday) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.24f else 0.16f)
+                                    ) {
+                                        Text(
+                                            text = AppStrings.get("permanence_today_badge", currentLang),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = EmeraldSuccess,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "($dayNumbersLabel)",
                                     fontSize = 10.5.sp,
@@ -1310,6 +1407,7 @@ private fun PermanenceWeekBlockCard(
 @Composable
 private fun PermanenceWeekdayMiniCell(
     dayEval: PermanenceDayEvaluation,
+    isToday: Boolean,
     currentLang: AppLanguage,
     effectiveDark: Boolean,
     primaryAccent: Color,
@@ -1322,12 +1420,14 @@ private fun PermanenceWeekdayMiniCell(
     val hasConflict = dayEval.hasLeaveConflict
     val isLocked = dayEval.assignment?.isLocked == true
     val borderColor = when {
-        hasConflict -> RedDanger.copy(alpha = 0.7f)
+        hasConflict -> RedDanger.copy(alpha = 0.78f)
+        isToday -> primaryAccent
         isLocked -> primaryAccent.copy(alpha = 0.6f)
         else -> if (effectiveDark) Color(0xFF283B4D) else Color(0xFFD5E4E3)
     }
     val cellBg = when {
         hasConflict -> RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.08f)
+        isToday -> primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f)
         else -> if (effectiveDark) Color(0x8813202B) else Color(0xDDF8FCFC)
     }
 
@@ -1335,9 +1435,9 @@ private fun PermanenceWeekdayMiniCell(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = cellBg,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(if (isToday) 1.5.dp else 1.dp, borderColor),
         modifier = modifier
-            .defaultMinSize(minHeight = 86.dp)
+            .defaultMinSize(minHeight = 90.dp)
             .testTag("permanence_day_cell_${dayEval.dayOfMonth}")
     ) {
         Column(
@@ -1355,7 +1455,7 @@ private fun PermanenceWeekdayMiniCell(
                 Text(
                     text = shortWeekdayLabel(dayEval.dayOfWeek, currentLang),
                     fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
                     color = primaryAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1365,14 +1465,17 @@ private fun PermanenceWeekdayMiniCell(
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)),
+                        .background(
+                            if (isToday) primaryAccent
+                            else primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "${dayEval.dayOfMonth}",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = primaryAccent,
+                        color = if (isToday) Color.White else primaryAccent,
                         maxLines = 1
                     )
                 }
@@ -1430,6 +1533,7 @@ private fun PermanenceWeekdayMiniCell(
 @Composable
 private fun PermanenceDailyRowCard(
     dayEval: PermanenceDayEvaluation,
+    isToday: Boolean,
     currentLang: AppLanguage,
     effectiveDark: Boolean,
     primaryAccent: Color,
@@ -1461,9 +1565,15 @@ private fun PermanenceDailyRowCard(
             .fillMaxWidth()
             .liquidGlass(
                 shape = shape,
-                elevation = 2.dp,
+                elevation = if (isToday) 5.dp else 2.dp,
+                borderAlpha = if (isToday) 1f else 0.85f,
                 isDark = effectiveDark,
                 cornerRadius = 18.dp
+            )
+            .then(
+                if (isToday) {
+                    Modifier.border(1.4.dp, primaryAccent.copy(alpha = 0.72f), shape)
+                } else Modifier
             )
             .then(if (!isReadOnly) Modifier.clickable(onClick = onClick) else Modifier)
             .testTag("permanence_list_row_${dayEval.dayOfMonth}")
@@ -1479,14 +1589,17 @@ private fun PermanenceDailyRowCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)),
+                    .background(
+                        if (isToday) primaryAccent
+                        else accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "${dayEval.dayOfMonth}",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = accent
+                    color = if (isToday) Color.White else accent
                 )
             }
 
@@ -1504,6 +1617,20 @@ private fun PermanenceDailyRowCard(
                         fontWeight = FontWeight.SemiBold,
                         color = textSecondary
                     )
+                    if (isToday) {
+                        Surface(
+                            shape = CircleShape,
+                            color = primaryAccent.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = AppStrings.get("permanence_today_badge", currentLang),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = primaryAccent,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     Surface(
                         shape = CircleShape,
                         color = accent.copy(alpha = 0.14f)
@@ -1593,7 +1720,6 @@ private fun PermanenceRosterFairnessCard(
     textSecondary: Color,
     animationsEnabled: Boolean
 ) {
-    val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val statusColor = when (stat.availability) {
         PermanenceRosterAvailability.AVAILABLE_ALL_MONTH -> EmeraldSuccess
         PermanenceRosterAvailability.PARTIAL_LEAVE -> AmberWarning
@@ -1603,7 +1729,7 @@ private fun PermanenceRosterFairnessCard(
         PermanenceRosterAvailability.AVAILABLE_ALL_MONTH ->
             AppStrings.get("permanence_present_badge", currentLang)
         PermanenceRosterAvailability.PARTIAL_LEAVE -> {
-            val ret = stat.activeLeaveReturnMillis?.let { dateFmt.format(Date(it)) } ?: ""
+            val ret = stat.activeLeaveReturnMillis?.let { com.example.util.DateFormats.formatIsoDate(it) } ?: ""
             if (ret.isNotBlank()) {
                 "${AppStrings.get("permanence_leave_until", currentLang)} $ret • ${AppStrings.get("permanence_partial_leave_badge", currentLang)}"
             } else {

@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -99,6 +100,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -776,7 +778,7 @@ fun LeaveTrackerMainApp(
                         .testTag("main_scaffold"),
                     containerColor = Color.Transparent,
                     topBar = {
-                        if (!showFullScreenDetail) {
+                        if (!showFullScreenDetail && selectedNavPage != AppNavPage.NOTIFICATIONS) {
                             MainTopBar(
                                 currentLang = currentLang,
                                 isDarkMode = isDarkMode,
@@ -1591,8 +1593,46 @@ fun LeaveTrackerMainApp(
                                                                     Text(
                                                                         text = AppStrings.get("no_results_desc", currentLang),
                                                                         style = MaterialTheme.typography.bodySmall,
-                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        textAlign = TextAlign.Center
                                                                     )
+                                                                    if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
+                                                                        Spacer(modifier = Modifier.height(14.dp))
+                                                                        val resetAccent = activeThemePreset?.primary ?: if (isDarkMode) CyanGlow else VibrantCyan
+                                                                        Surface(
+                                                                            onClick = {
+                                                                                viewModel.searchQuery.value = ""
+                                                                                viewModel.selectedStatus.value = "ALL"
+                                                                                viewModel.selectedRank.value = "ALL"
+                                                                                viewModel.sortOption.value = SortOption.RETURN_SOON
+                                                                            },
+                                                                            shape = RoundedCornerShape(14.dp),
+                                                                            color = resetAccent.copy(alpha = if (isDarkMode) 0.18f else 0.11f),
+                                                                            border = BorderStroke(1.dp, resetAccent.copy(alpha = 0.4f)),
+                                                                            modifier = Modifier
+                                                                                .defaultMinSize(minHeight = 48.dp)
+                                                                                .testTag("records_empty_reset_btn")
+                                                                        ) {
+                                                                            Row(
+                                                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                            ) {
+                                                                                Icon(
+                                                                                    imageVector = Icons.Default.Refresh,
+                                                                                    contentDescription = null,
+                                                                                    tint = resetAccent,
+                                                                                    modifier = Modifier.size(16.dp)
+                                                                                )
+                                                                                Text(
+                                                                                    text = AppStrings.get("reset_filters", currentLang),
+                                                                                    fontSize = 12.5.sp,
+                                                                                    fontWeight = FontWeight.Bold,
+                                                                                    color = resetAccent
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                    }
                                                                 }
                                                             }
                                                         }
