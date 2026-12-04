@@ -322,40 +322,46 @@ fun DashboardListPane(
                     val roleTint = if (isReadOnlyUser) EmeraldSuccess else RoyalBlueAccent
                     Box(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 32.dp)
-                            .liquidGlassPanel(
-                                shape = CircleShape,
-                                cornerRadius = 50.dp,
-                                isDark = effectiveDashDark,
-                                accent = roleTint,
-                                isSelected = true,
-                                softTintWhenSelected = true
-                            )
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clickable { onSwitchRole() }
-                            .padding(horizontal = 11.dp, vertical = 5.dp)
                             .testTag("dashboard_role_pill"),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.CenterEnd
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 32.dp)
+                                .liquidGlassPanel(
+                                    shape = CircleShape,
+                                    cornerRadius = 50.dp,
+                                    isDark = effectiveDashDark,
+                                    accent = roleTint,
+                                    isSelected = true,
+                                    softTintWhenSelected = true
+                                )
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
-                                contentDescription = null,
-                                tint = roleTint,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = AppStrings.get(
-                                    if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
-                                    currentLang
-                                ),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = roleTint,
-                                maxLines = 1
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                                    contentDescription = null,
+                                    tint = roleTint,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = AppStrings.get(
+                                        if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
+                                        currentLang
+                                    ),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = roleTint,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }

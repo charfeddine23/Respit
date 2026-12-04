@@ -1349,7 +1349,7 @@ private fun PermanenceWeekdayMiniCell(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -1357,7 +1357,9 @@ private fun PermanenceWeekdayMiniCell(
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = primaryAccent,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 Box(
                     modifier = Modifier
@@ -1370,7 +1372,8 @@ private fun PermanenceWeekdayMiniCell(
                         text = "${dayEval.dayOfMonth}",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = primaryAccent
+                        color = primaryAccent,
+                        maxLines = 1
                     )
                 }
             }

@@ -58,13 +58,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CyanGlow
-import com.example.ui.theme.LocalLiquidGlassOptics
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
-import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
-import com.example.ui.theme.agslOpticalGlassSurface
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 
@@ -120,9 +117,7 @@ fun AppNavigationRail(
         if (isReadOnly) railTabs.filter { it.page != AppNavPage.DATABASE } else railTabs
     }
 
-    val optics = LocalLiquidGlassOptics.current.clamped()
-    val fullGlassActive = optics.isFullAppGlassEnabled
-    val railRadiusDp = if (fullGlassActive) optics.cornerRadiusDp.dp else 26.dp
+    val railRadiusDp = 26.dp
     val railShape = RoundedCornerShape(railRadiusDp)
 
     val containerBg = if (effectiveDark) {
@@ -130,21 +125,12 @@ fun AppNavigationRail(
     } else {
         Color.White.copy(alpha = 0.86f)
     }
-    val borderBrush = if (fullGlassActive) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = (0.34f + optics.specularRim * 0.62f).coerceIn(0.25f, 0.98f)),
-                activeAccent.copy(alpha = (0.24f + optics.accentGlow * 0.52f).coerceIn(0.20f, 0.80f))
-            )
+    val borderBrush = Brush.verticalGradient(
+        listOf(
+            Color.White.copy(alpha = if (effectiveDark) 0.16f else 0.92f),
+            activeAccent.copy(alpha = if (effectiveDark) 0.22f else 0.16f)
         )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (effectiveDark) 0.16f else 0.92f),
-                activeAccent.copy(alpha = if (effectiveDark) 0.22f else 0.16f)
-            )
-        )
-    }
+    )
 
     Box(
         modifier = modifier
@@ -154,26 +140,8 @@ fun AppNavigationRail(
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
             .width(92.dp)
             .clip(railShape)
-            .then(
-                if (fullGlassActive) {
-                    Modifier.agslOpticalGlassSurface(
-                        config = optics,
-                        cornerRadius = railRadiusDp,
-                        isDark = effectiveDark,
-                        accentColor = activeAccent,
-                        secondaryColor = preset?.secondary ?: RoyalBlueAccent,
-                        minSurfaceAlpha = if (effectiveDark) 0.34f else 0.38f,
-                        maxSurfaceAlpha = if (effectiveDark) 0.72f else 0.78f
-                    )
-                } else {
-                    Modifier.background(containerBg)
-                }
-            )
-            .border(
-                if (fullGlassActive) (1.0f + optics.specularRim * 0.45f).dp else 1.dp,
-                borderBrush,
-                railShape
-            )
+            .background(containerBg)
+            .border(1.dp, borderBrush, railShape)
             .testTag("app_navigation_rail"),
         contentAlignment = Alignment.Center
     ) {

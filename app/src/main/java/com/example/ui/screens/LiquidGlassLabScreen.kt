@@ -605,10 +605,10 @@ fun LiquidGlassLabScreen(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(top = 10.dp)
                     .heightIn(max = controlsSheetMaxHeight)
                     .liquidGlass(
                         shape = RoundedCornerShape(24.dp),

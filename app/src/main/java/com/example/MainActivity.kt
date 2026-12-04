@@ -175,6 +175,7 @@ import com.example.ui.theme.DynamicAuroraBackground
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LiquidGlassDefaults
+import com.example.ui.theme.LiquidGlassLabHeaderButton
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.RedDanger
@@ -847,13 +848,14 @@ fun LeaveTrackerMainApp(
                                                 .widthIn(max = if (isExpandedListDetail) 1240.dp else 680.dp)
                                                 .fillMaxWidth()
                                                 .testTag("top_bar_glass_capsule"),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 modifier = Modifier
+                                                    .weight(1f)
                                                     .padding(vertical = 2.dp)
                                                     .testTag("app_title_row")
                                             ) {
@@ -899,7 +901,8 @@ fun LeaveTrackerMainApp(
                                                     ),
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = topPreset?.textPrimary ?: if (effectiveTopDark) Color.White else SlateTextPrimary,
-                                                    maxLines = 1
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
 
@@ -932,20 +935,14 @@ fun LeaveTrackerMainApp(
                                                 }
 
                                                 val isNotifOpen = selectedNavPage == AppNavPage.NOTIFICATIONS
-                                                val iconTileShape = RoundedCornerShape(14.dp)
                                                 val iconInk = topPreset?.textPrimary ?: if (effectiveTopDark) Color.White else SlateTextPrimary
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .liquidGlass(
-                                                            shape = iconTileShape,
-                                                            elevation = 3.dp,
-                                                            isDark = effectiveTopDark,
-                                                            cornerRadius = 14.dp
-                                                        )
-                                                        .clickable { openNotificationsPage() }
-                                                        .testTag("header_notifications_button"),
-                                                    contentAlignment = Alignment.Center
+                                                LiquidGlassLabHeaderButton(
+                                                    onClick = { openNotificationsPage() },
+                                                    isDarkMode = effectiveTopDark,
+                                                    activeAccent = if (isNotifOpen) RedDanger else topActiveAccent,
+                                                    backdropLayer = backdropLayer,
+                                                    backdropOffsetInRoot = backdropOffsetInRoot,
+                                                    modifier = Modifier.testTag("header_notifications_button")
                                                 ) {
                                                     BadgedBox(
                                                         badge = {
@@ -973,18 +970,17 @@ fun LeaveTrackerMainApp(
                                                 }
 
                                                 val isCustomThemeActive = topPreset != null
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .liquidGlass(
-                                                            shape = iconTileShape,
-                                                            elevation = 3.dp,
-                                                            isDark = effectiveTopDark,
-                                                            cornerRadius = 14.dp
-                                                        )
-                                                        .clickable { viewModel.cycleTopBarThemeMode() }
-                                                        .testTag("header_theme_toggle"),
-                                                    contentAlignment = Alignment.Center
+                                                LiquidGlassLabHeaderButton(
+                                                    onClick = { viewModel.cycleTopBarThemeMode() },
+                                                    isDarkMode = effectiveTopDark,
+                                                    activeAccent = when {
+                                                        isCustomThemeActive -> topPreset.primary
+                                                        isDarkMode -> AmberWarning
+                                                        else -> topActiveAccent
+                                                    },
+                                                    backdropLayer = backdropLayer,
+                                                    backdropOffsetInRoot = backdropOffsetInRoot,
+                                                    modifier = Modifier.testTag("header_theme_toggle")
                                                 ) {
                                                     Icon(
                                                         imageVector = when {
@@ -1706,14 +1702,17 @@ fun LeaveTrackerMainApp(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .padding(horizontal = 4.dp),
-                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             Text(
                                                                 text = "${AppStrings.get("total_personnel", currentLang)} (${personnelList.size} / ${allPersonnelList.size})",
                                                                 style = MaterialTheme.typography.titleSmall,
                                                                 fontWeight = FontWeight.ExtraBold,
-                                                                color = MaterialTheme.colorScheme.onSurface
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f)
                                                             )
 
                                                             Row(
@@ -1723,7 +1722,7 @@ fun LeaveTrackerMainApp(
                                                                 if (!isReadOnlyUser) {
                                                                     Box(
                                                                         modifier = Modifier
-                                                                            .defaultMinSize(minHeight = 40.dp)
+                                                                            .defaultMinSize(minHeight = 48.dp)
                                                                             .liquidGlassPanel(
                                                                                 shape = RoundedCornerShape(50.dp),
                                                                                 cornerRadius = 50.dp,
@@ -1754,7 +1753,9 @@ fun LeaveTrackerMainApp(
                                                                                 },
                                                                                 fontSize = 11.sp,
                                                                                 fontWeight = FontWeight.Bold,
-                                                                                color = CoralRedAccent
+                                                                                color = CoralRedAccent,
+                                                                                maxLines = 1,
+                                                                                overflow = TextOverflow.Ellipsis
                                                                             )
                                                                         }
                                                                     }
@@ -1764,7 +1765,9 @@ fun LeaveTrackerMainApp(
                                                                     text = currentSort.getTitle(currentLang),
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     color = MaterialTheme.colorScheme.primary,
-                                                                    fontWeight = FontWeight.Bold
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
                                                                 )
                                                             }
                                                         }
@@ -1916,6 +1919,8 @@ fun LeaveTrackerMainApp(
                             }
                         }
 
+                        val isAddFabVisible = !showFullScreenDetail && selectedNavPage == AppNavPage.RECORDS && !isReadOnlyUser
+                        val undoBannerBottomOffset = bottomDockClearance + if (isAddFabVisible) 80.dp else 14.dp
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !isReadOnlyUser && lastSwipeDeletedPerson != null,
                             enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f),
@@ -1926,7 +1931,7 @@ fun LeaveTrackerMainApp(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = 14.dp,
-                                    bottom = bottomDockClearance + 14.dp
+                                    bottom = undoBannerBottomOffset
                                 )
                         ) {
                             lastSwipeDeletedPerson?.let { deletedPerson ->
@@ -1947,7 +1952,7 @@ fun LeaveTrackerMainApp(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
@@ -1987,10 +1992,10 @@ fun LeaveTrackerMainApp(
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Box(
                                                 modifier = Modifier
-                                                    .defaultMinSize(minHeight = 40.dp)
+                                                    .defaultMinSize(minHeight = 48.dp)
                                                     .liquidGlassPanel(
                                                         shape = CircleShape,
-                                                        cornerRadius = 20.dp,
+                                                        cornerRadius = 24.dp,
                                                         isDark = isDarkMode,
                                                         accent = EmeraldSuccess,
                                                         isSelected = true
@@ -2000,7 +2005,7 @@ fun LeaveTrackerMainApp(
                                                         lastSwipeDeletedPerson = null
                                                         Toast.makeText(context, AppStrings.get("trash_restored_toast", currentLang), Toast.LENGTH_SHORT).show()
                                                     }
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                                                     .testTag("swipe_delete_undo_button"),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -2022,10 +2027,10 @@ fun LeaveTrackerMainApp(
                                             }
                                             Box(
                                                 modifier = Modifier
-                                                    .defaultMinSize(minHeight = 40.dp)
+                                                    .defaultMinSize(minHeight = 48.dp)
                                                     .liquidGlassPanel(
                                                         shape = CircleShape,
-                                                        cornerRadius = 20.dp,
+                                                        cornerRadius = 24.dp,
                                                         isDark = isDarkMode,
                                                         accent = VibrantCyan,
                                                         isSelected = false
@@ -2034,7 +2039,7 @@ fun LeaveTrackerMainApp(
                                                         lastSwipeDeletedPerson = null
                                                         showTrashBinDialog = true
                                                     }
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                                                     .testTag("swipe_delete_open_trash_button"),
                                                 contentAlignment = Alignment.Center
                                             ) {

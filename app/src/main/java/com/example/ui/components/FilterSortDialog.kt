@@ -475,7 +475,7 @@ fun FilterSortDialog(
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     SectionHeaderRow(
@@ -483,20 +483,23 @@ fun FilterSortDialog(
                                         title = AppStrings.get("all_ranks", currentLang),
                                         accent = AmberWarning,
                                         isDark = effectiveDark,
-                                        textPrimary = textPrimary
+                                        textPrimary = textPrimary,
+                                        modifier = Modifier.weight(1f)
                                     )
 
                                     if (selectedRank != "ALL") {
                                         Box(
-                                            modifier = Modifier.liquidGlassPanel(
-                                                shape = RoundedCornerShape(50.dp),
-                                                cornerRadius = 50.dp,
-                                                isDark = effectiveDark,
-                                                accent = primaryColor,
-                                                secondaryAccent = secondaryColor,
-                                                isSelected = true,
-                                                softTintWhenSelected = true
-                                            )
+                                            modifier = Modifier
+                                                .widthIn(max = 170.dp)
+                                                .liquidGlassPanel(
+                                                    shape = RoundedCornerShape(50.dp),
+                                                    cornerRadius = 50.dp,
+                                                    isDark = effectiveDark,
+                                                    accent = primaryColor,
+                                                    secondaryAccent = secondaryColor,
+                                                    isSelected = true,
+                                                    softTintWhenSelected = true
+                                                )
                                         ) {
                                             Text(
                                                 text = selectedRankLabel,
@@ -682,9 +685,11 @@ private fun SectionHeaderRow(
     title: String,
     accent: Color,
     isDark: Boolean,
-    textPrimary: Color
+    textPrimary: Color,
+    modifier: Modifier = Modifier
 ) {
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

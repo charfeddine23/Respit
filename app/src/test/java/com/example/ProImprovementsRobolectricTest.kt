@@ -855,10 +855,23 @@ class ProImprovementsRobolectricTest {
             assertEquals(2.5f, resetConfig.refractionCurve, 0.001f)
             assertEquals(0.12f, resetConfig.dispersion, 0.001f)
 
-            // Verify toggling switch inside the Lab disables full-app AGSL glass cleanly
+            // Verify toggling switch inside the Lab disables AGSL glass cleanly
             composeRule.onNodeWithTag("liquid_glass_full_app_switch").performClick()
             composeRule.waitForIdle()
             assertFalse(SettingsManager(context).liquidGlassOpticsConfig.isFullAppGlassEnabled)
+
+            // Turn AGSL optics back ON and verify bottom bar + top Notifications & Theme buttons remain displayed
+            composeRule.onNodeWithTag("liquid_glass_full_app_switch").performClick()
+            composeRule.waitForIdle()
+            assertTrue(SettingsManager(context).liquidGlassOpticsConfig.isFullAppGlassEnabled)
+            composeRule.onNodeWithTag("liquid_glass_lab_back_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("header_notifications_button").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("bottom_nav_panel").assertIsDisplayed()
+            composeRule.onNodeWithTag("header_notifications_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("header_theme_toggle").assertIsDisplayed()
         }
     }
 }
