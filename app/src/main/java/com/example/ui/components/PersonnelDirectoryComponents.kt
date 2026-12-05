@@ -1,20 +1,30 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -66,14 +76,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -81,7 +98,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -99,13 +118,17 @@ import com.example.data.LeaveStatus
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.LocalLiquidGlassOptics
+import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SkyLeaveBlue
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
+import com.example.ui.theme.liquidGlassOpticsLayer
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import kotlinx.coroutines.delay
@@ -126,18 +149,378 @@ private val DirectoryLavenderPrimary = Color(0xFF7467C9)
 private val DirectoryLavenderDark = Color(0xFF6D62D6)
 private val DirectoryLavenderIconTint = Color(0xFF6F63C8)
 
+fun heroTopStopColor(isDark: Boolean, preset: AppThemePreset?): Color {
+    val baseTop = if (isDark) PersonnelHeroTopDark else PersonnelHeroTopLight
+    return if (preset != null) lerp(baseTop, preset.primary, 0.18f) else baseTop
+}
+
 @Composable
-fun rememberPersonnelHeroBrush(isDark: Boolean): Brush {
-    return remember(isDark) {
-        if (isDark) {
+fun rememberPersonnelHeroBrush(
+    isDark: Boolean,
+    preset: AppThemePreset? = LocalThemePreset.current
+): Brush {
+    return remember(isDark, preset) {
+        val baseTop = if (isDark) PersonnelHeroTopDark else PersonnelHeroTopLight
+        val baseMid = if (isDark) PersonnelHeroMidDark else PersonnelHeroMidLight
+        val baseBottom = if (isDark) PersonnelHeroBottomDark else PersonnelHeroBottomLight
+        if (preset != null) {
             Brush.verticalGradient(
-                listOf(PersonnelHeroTopDark, PersonnelHeroMidDark, PersonnelHeroBottomDark)
+                listOf(
+                    lerp(baseTop, preset.primary, 0.16f),
+                    lerp(baseMid, preset.secondary, 0.20f),
+                    lerp(baseBottom, preset.primary, 0.24f)
+                )
             )
         } else {
-            Brush.verticalGradient(
-                listOf(PersonnelHeroTopLight, PersonnelHeroMidLight, PersonnelHeroBottomLight)
+            Brush.verticalGradient(listOf(baseTop, baseMid, baseBottom))
+        }
+    }
+}
+
+/**
+ * Adds soft luminous optical orbs behind the Hero Top Bar inside the recorded backdropLayer
+ * so the floating Liquid Glass capsule and circular buttons refract rich specular light.
+ */
+fun Modifier.heroAtmosphericGlow(
+    isDark: Boolean,
+    accentColor: Color,
+    secondaryColor: Color = DirectoryLavenderPrimary
+): Modifier = this.drawBehind {
+    val w = size.width
+    val heroBandHeight = (190.dp.toPx()).coerceAtMost(size.height)
+    if (w <= 1f || heroBandHeight <= 1f) return@drawBehind
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                accentColor.copy(alpha = if (isDark) 0.26f else 0.30f),
+                Color.Transparent
+            ),
+            center = Offset(w * 0.16f, heroBandHeight * 0.26f),
+            radius = w * 0.44f
+        ),
+        center = Offset(w * 0.16f, heroBandHeight * 0.26f),
+        radius = w * 0.44f
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                secondaryColor.copy(alpha = if (isDark) 0.24f else 0.28f),
+                Color.Transparent
+            ),
+            center = Offset(w * 0.84f, heroBandHeight * 0.34f),
+            radius = w * 0.48f
+        ),
+        center = Offset(w * 0.84f, heroBandHeight * 0.34f),
+        radius = w * 0.48f
+    )
+}
+
+/**
+ * Translucent Liquid Glass Hero Capsule matching AppBottomNavigationPanel's optical behavior
+ * (live Android 12+ backdrop blur & frosted indigo glass by default, switching to full
+ * AGSL Shader refraction + chromatic dispersion when Liquid Glass Lab is enabled).
+ */
+@Composable
+fun HeroLiquidGlassCapsule(
+    modifier: Modifier = Modifier,
+    isDarkMode: Boolean,
+    activeAccent: Color,
+    isLiving: Boolean = false,
+    backdropLayer: GraphicsLayer? = null,
+    backdropOffsetInRoot: Offset = Offset.Zero,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val optics = LocalLiquidGlassOptics.current.clamped()
+    val fullGlassActive = optics.isFullAppGlassEnabled
+    val capsuleRadiusDp = if (fullGlassActive) optics.cornerRadiusDp.coerceIn(16f, 34f).dp else 26.dp
+    val capsuleShape = RoundedCornerShape(capsuleRadiusDp)
+    var capsulePositionInRoot by remember { mutableStateOf(Offset.Zero) }
+
+    val supportsHardwareBlur = remember {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    }
+
+    val capsuleBreath = if (isLiving) {
+        val inf = rememberInfiniteTransition(label = "livingHeroCapsule")
+        val p by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "heroCapsuleBreath"
+        )
+        p
+    } else 0f
+
+    val hasLiveBlur = backdropLayer != null && (supportsHardwareBlur || fullGlassActive)
+    val baseGlassColor = if (isDarkMode) Color(0xFF131836) else Color(0xFF2B2F5A)
+    val fillColor = if (fullGlassActive) {
+        baseGlassColor.copy(alpha = (0.20f + optics.tintScrim * 0.42f).coerceIn(0.20f, 0.62f))
+    } else {
+        baseGlassColor.copy(
+            alpha = if (hasLiveBlur) {
+                if (isDarkMode) 0.48f else 0.40f
+            } else {
+                if (isDarkMode) 0.62f else 0.54f
+            }
+        )
+    }
+
+    val borderBrush = if (fullGlassActive) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.36f + optics.specularRim * 0.60f).coerceIn(0.28f, 0.98f)),
+                activeAccent.copy(alpha = (0.26f + optics.accentGlow * 0.52f).coerceIn(0.22f, 0.85f))
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isLiving) 0.34f + 0.14f * capsuleBreath else 0.34f),
+                activeAccent.copy(alpha = if (isLiving) 0.28f + 0.14f * capsuleBreath else 0.22f),
+                Color.White.copy(alpha = 0.14f)
+            )
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = if (fullGlassActive) 12.dp else if (isLiving) 10.dp else 8.dp,
+                shape = capsuleShape,
+                clip = false,
+                ambientColor = Color(0x55090B1A),
+                spotColor = if (fullGlassActive || isLiving) activeAccent.copy(alpha = 0.30f) else Color(0x550B0F26)
+            )
+            .clip(capsuleShape)
+            .onGloballyPositioned { coords ->
+                capsulePositionInRoot = coords.positionInRoot()
+            }
+    ) {
+        if (backdropLayer != null && (supportsHardwareBlur || fullGlassActive)) {
+            val canvasModifier = if (fullGlassActive) {
+                Modifier
+                    .matchParentSize()
+                    .liquidGlassOpticsLayer(
+                        config = optics,
+                        tintColor = baseGlassColor,
+                        accentColor = activeAccent
+                    )
+            } else {
+                Modifier
+                    .matchParentSize()
+                    .blur(radius = if (isLiving) 22.dp else 18.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+            }
+            Canvas(modifier = canvasModifier) {
+                val layerSize = backdropLayer.size
+                if (layerSize.width > 0 && layerSize.height > 0) {
+                    val dx = backdropOffsetInRoot.x - capsulePositionInRoot.x
+                    val dy = backdropOffsetInRoot.y - capsulePositionInRoot.y
+                    withTransform({
+                        translate(left = dx, top = dy)
+                    }) {
+                        drawLayer(backdropLayer)
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(fillColor)
+                .drawWithContent {
+                    drawContent()
+                    val sheenAlpha = if (fullGlassActive) {
+                        (0.24f + optics.specularRim * 0.45f).coerceIn(0.16f, 0.78f)
+                    } else {
+                        (if (isLiving) 0.34f + 0.14f * capsuleBreath else 0.30f)
+                    }
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = sheenAlpha),
+                                activeAccent.copy(alpha = sheenAlpha * 0.65f),
+                                Color.Transparent
+                            )
+                        ),
+                        start = Offset(size.width * 0.10f, 1.5.dp.toPx()),
+                        end = Offset(size.width * 0.90f, 1.5.dp.toPx()),
+                        strokeWidth = 1.6.dp.toPx()
+                    )
+                }
+                .border(
+                    width = if (fullGlassActive) (1.0f + optics.specularRim * 0.55f).dp else 1.dp,
+                    brush = borderBrush,
+                    shape = capsuleShape
+                )
+        )
+
+        content()
+    }
+}
+
+/**
+ * Circular Liquid Glass action button for the Hero Top Bar (keeps 48.dp touch target
+ * and applies matching bottom-bar frost blur or full AGSL Shader refraction).
+ */
+@Composable
+fun HeroLiquidGlassIconButton(
+    onClick: () -> Unit,
+    isDarkMode: Boolean,
+    activeAccent: Color,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    backdropLayer: GraphicsLayer? = null,
+    backdropOffsetInRoot: Offset = Offset.Zero,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val optics = LocalLiquidGlassOptics.current.clamped()
+    val fullGlassActive = optics.isFullAppGlassEnabled
+    val visualRadius = if (fullGlassActive) {
+        (optics.cornerRadiusDp * 0.72f).coerceIn(12f, 22f).dp
+    } else {
+        21.dp
+    }
+    val visualShape = RoundedCornerShape(visualRadius)
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+        label = "heroBtnPressScale"
+    )
+    var buttonPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+    val supportsHardwareBlur = remember {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    }
+
+    val buttonConfig = remember(optics, visualRadius) {
+        optics.copy(cornerRadiusDp = visualRadius.value)
+    }
+    val heroTintBase = if (isDarkMode) Color(0xFF14193A) else Color(0xFF33376B)
+    val fillColor = when {
+        fullGlassActive -> {
+            if (isSelected) activeAccent.copy(alpha = 0.28f)
+            else heroTintBase.copy(alpha = (0.16f + optics.tintScrim * 0.36f).coerceIn(0.16f, 0.52f))
+        }
+        isSelected -> activeAccent.copy(alpha = 0.32f)
+        else -> Color.White.copy(alpha = 0.16f)
+    }
+    val borderBrush = if (fullGlassActive) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = (0.38f + optics.specularRim * 0.58f).coerceIn(0.28f, 0.96f)),
+                activeAccent.copy(alpha = (0.28f + optics.accentGlow * 0.52f).coerceIn(0.22f, 0.85f))
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isSelected) 0.55f else 0.38f),
+                activeAccent.copy(alpha = if (isSelected) 0.42f else 0.20f)
+            )
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(bounded = false, radius = 24.dp)
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(visualShape)
+                .onGloballyPositioned { coords ->
+                    buttonPositionInRoot = coords.positionInRoot()
+                }
+        ) {
+            if (backdropLayer != null && (supportsHardwareBlur || fullGlassActive)) {
+                val canvasModifier = if (fullGlassActive) {
+                    Modifier
+                        .matchParentSize()
+                        .liquidGlassOpticsLayer(
+                            config = buttonConfig,
+                            tintColor = heroTintBase,
+                            accentColor = activeAccent
+                        )
+                } else {
+                    Modifier
+                        .matchParentSize()
+                        .blur(radius = 14.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                }
+                Canvas(modifier = canvasModifier) {
+                    val layerSize = backdropLayer.size
+                    if (layerSize.width > 0 && layerSize.height > 0) {
+                        val dx = backdropOffsetInRoot.x - buttonPositionInRoot.x
+                        val dy = backdropOffsetInRoot.y - buttonPositionInRoot.y
+                        withTransform({
+                            translate(left = dx, top = dy)
+                        }) {
+                            drawLayer(backdropLayer)
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(fillColor)
+                    .drawWithContent {
+                        drawContent()
+                        val sheenAlpha = if (fullGlassActive) {
+                            (0.22f + optics.specularRim * 0.45f).coerceIn(0.16f, 0.72f)
+                        } else {
+                            0.28f
+                        }
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = sheenAlpha),
+                                    Color.Transparent
+                                )
+                            ),
+                            start = Offset(size.width * 0.20f, 1.5.dp.toPx()),
+                            end = Offset(size.width * 0.80f, 1.5.dp.toPx()),
+                            strokeWidth = 1.4.dp.toPx()
+                        )
+                    }
+                    .border(
+                        width = if (fullGlassActive) (0.95f + optics.specularRim * 0.45f).dp else 1.dp,
+                        brush = borderBrush,
+                        shape = visualShape
+                    )
             )
         }
+
+        // Render icon + badge cleanly centered inside the 48.dp container so BadgedBox is never clipped
+        Box(
+            modifier = Modifier.size(42.dp),
+            contentAlignment = Alignment.Center,
+            content = content
+        )
     }
 }
 
@@ -152,9 +535,16 @@ fun PersonnelHeroHeader(
     isSearchActive: Boolean,
     notificationsCount: Int,
     maxContentWidth: Dp,
+    backdropLayer: GraphicsLayer? = null,
+    backdropOffsetInRoot: Offset = Offset.Zero,
     onToggleSearch: () -> Unit,
     onOpenNotifications: () -> Unit
 ) {
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val activeAccent = preset?.primary ?: Color(0xFF9E96F5)
+    val isLiving = LocalLivingLuxuryMode.current
+
     val localDensity = LocalDensity.current
     val liveStatusBarTopPx = WindowInsets.statusBars.getTop(localDensity)
     val ignoringVisStatusBarTopPx = WindowInsets.statusBarsIgnoringVisibility.getTop(localDensity)
@@ -184,155 +574,137 @@ fun PersonnelHeroHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = preservedStatusBarTopDp)
-            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 18.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Row(
+        HeroLiquidGlassCapsule(
             modifier = Modifier
                 .widthIn(max = maxContentWidth)
                 .fillMaxWidth()
-                .testTag("personnel_hero_header"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .testTag("top_bar_glass_capsule"),
+            isDarkMode = effectiveDark,
+            activeAccent = activeAccent,
+            isLiving = isLiving,
+            backdropLayer = backdropLayer,
+            backdropOffsetInRoot = backdropOffsetInRoot
         ) {
-            // Circular Hero Avatar / App Emblem
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isDarkMode) Color(0xFF2B2F59) else Color(0xFFEEEFF9)
-                    )
-                    .border(
-                        width = 1.5.dp,
-                        color = Color.White.copy(alpha = 0.65f),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.app_logo),
-                    contentDescription = AppStrings.get("app_icon_desc", currentLang),
-                    contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(
-                        if (isDarkMode) Color.White else PersonnelHeroTopLight
-                    ),
-                    modifier = Modifier.size(30.dp)
-                )
-            }
-
-            // Two-line Subtitle + Bold Title
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = headerSubtitle,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = headerTitle,
-                    fontSize = 18.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Translucent Glass Action Buttons (Search + Notifications)
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                    .testTag("personnel_hero_header"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                HeroGlassCircleButton(
-                    icon = Icons.Outlined.Search,
-                    contentDescription = AppStrings.get("search_label", currentLang),
-                    isSelected = isSearchActive,
-                    onClick = onToggleSearch,
-                    testTag = "records_search_toggle_button"
-                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (effectiveDark) Color(0xFF2B2F59) else Color(0xFFEEEFF9)
+                        )
+                        .border(
+                            width = 1.5.dp,
+                            color = Color.White.copy(alpha = 0.72f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.app_logo),
+                        contentDescription = AppStrings.get("app_icon_desc", currentLang),
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(
+                            if (effectiveDark) Color.White else PersonnelHeroTopLight
+                        ),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
 
-                HeroGlassCircleButton(
-                    icon = Icons.Outlined.Notifications,
-                    contentDescription = AppStrings.get("notifications_page_title", currentLang),
-                    badgeCount = notificationsCount,
-                    onClick = onOpenNotifications,
-                    testTag = "records_notifications_button"
-                )
-            }
-        }
-    }
-}
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = headerSubtitle,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = headerTitle,
+                        fontSize = 17.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-@Composable
-private fun HeroGlassCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    isSelected: Boolean = false,
-    badgeCount: Int = 0,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val haptic = LocalHapticFeedback.current
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            }
-            .testTag(testTag),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(
-                    Color.White.copy(alpha = if (isSelected) 0.28f else 0.16f)
-                )
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = if (isSelected) 0.45f else 0.24f),
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (badgeCount > 0) {
-                BadgedBox(
-                    badge = {
-                        Badge(
-                            containerColor = RedDanger,
-                            contentColor = Color.White
-                        ) {
-                            Text(
-                                text = if (badgeCount > 99) "99+" else "$badgeCount",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    HeroLiquidGlassIconButton(
+                        onClick = onToggleSearch,
+                        isDarkMode = effectiveDark,
+                        activeAccent = activeAccent,
+                        isSelected = isSearchActive,
+                        backdropLayer = backdropLayer,
+                        backdropOffsetInRoot = backdropOffsetInRoot,
+                        modifier = Modifier.testTag("records_search_toggle_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = AppStrings.get("search_label", currentLang),
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    HeroLiquidGlassIconButton(
+                        onClick = onOpenNotifications,
+                        isDarkMode = effectiveDark,
+                        activeAccent = if (notificationsCount > 0) RedDanger else activeAccent,
+                        isSelected = false,
+                        backdropLayer = backdropLayer,
+                        backdropOffsetInRoot = backdropOffsetInRoot,
+                        modifier = Modifier.testTag("records_notifications_button")
+                    ) {
+                        if (notificationsCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(
+                                        containerColor = RedDanger,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            text = if (notificationsCount > 99) "99+" else "$notificationsCount",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = AppStrings.get("notifications_page_title", currentLang),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = AppStrings.get("notifications_page_title", currentLang),
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = contentDescription,
-                        tint = Color.White,
-                        modifier = Modifier.size(21.dp)
-                    )
                 }
-            } else {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = Color.White,
-                    modifier = Modifier.size(21.dp)
-                )
             }
         }
     }

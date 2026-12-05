@@ -118,7 +118,8 @@ fun PersonnelDetailScreen(
     onExtendLeave: (() -> Unit)? = null,
     onQuickAddLeave: (() -> Unit)? = null,
     topClearance: Dp = 0.dp,
-    bottomClearance: Dp = 0.dp
+    bottomClearance: Dp = 0.dp,
+    respectStatusBarInset: Boolean = true
 ) {
     BackHandler { onBack() }
 
@@ -129,7 +130,7 @@ fun PersonnelDetailScreen(
     val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
 
     val density = LocalDensity.current
-    val statusTopDp = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
+    val statusTopDp = if (respectStatusBarInset) with(density) { WindowInsets.statusBars.getTop(density).toDp() } else 0.dp
     val navBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
     val resolvedTopPadding = maxOf(topClearance, statusTopDp) + 12.dp
     val resolvedBottomPadding = maxOf(bottomClearance, navBottomDp) + 28.dp

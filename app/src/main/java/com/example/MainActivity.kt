@@ -100,6 +100,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -139,8 +140,8 @@ import com.example.ui.components.MainTopBar
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.PersonnelCategoryQuickRow
 import com.example.ui.components.PersonnelGridCard
-import com.example.ui.components.PersonnelHeroHeader
 import com.example.ui.components.SideNavigationDrawerContent
+import com.example.ui.components.heroAtmosphericGlow
 import com.example.ui.components.rememberPersonnelHeroBrush
 import com.example.ui.components.stripLeadingEmojiPrefix
 import com.example.ui.components.windowWidthClassFor
@@ -391,6 +392,12 @@ fun LeaveTrackerMainApp(
     }
 
     if (currentAccessRole == AppAccessRole.UNSELECTED) {
+        val authStatusBarView = LocalView.current
+        val effectiveAuthDark = activeThemePreset?.isDark ?: isDarkMode
+        LaunchedEffect(effectiveAuthDark) {
+            val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
+            WindowCompat.getInsetsController(window, authStatusBarView).isAppearanceLightStatusBars = !effectiveAuthDark
+        }
         AuthPortalFlow(
             viewModel = viewModel,
             currentAccessRole = currentAccessRole,
@@ -558,6 +565,7 @@ fun LeaveTrackerMainApp(
     var swipeUndoTicket by remember { mutableIntStateOf(0) }
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
     var previousNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
+    var isRecordsSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedDetailPersonnelId by rememberSaveable { mutableStateOf<Long?>(null) }
     val selectedDetailPerson = remember(selectedDetailPersonnelId, allPersonnelList) {
         selectedDetailPersonnelId?.let { targetId ->
@@ -709,6 +717,12 @@ fun LeaveTrackerMainApp(
     }
 
     if (isLocked) {
+        val lockStatusBarView = LocalView.current
+        val effectiveLockDark = activeThemePreset?.isDark ?: isDarkMode
+        LaunchedEffect(effectiveLockDark) {
+            val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
+            WindowCompat.getInsetsController(window, lockStatusBarView).isAppearanceLightStatusBars = !effectiveLockDark
+        }
         BiometricLockScreen(
             onUnlockSuccess = {
                 viewModel.unlockWithBiometric()
@@ -741,8 +755,34 @@ fun LeaveTrackerMainApp(
             val isTablet = widthClass != AppWindowWidthClass.COMPACT
             val isExpandedListDetail = widthClass == AppWindowWidthClass.EXPANDED && selectedNavPage == AppNavPage.DASHBOARD
             val showFullScreenDetail = selectedDetailPerson != null && !isExpandedListDetail
+            val showUnifiedHeroScreen = !showFullScreenDetail && selectedNavPage != AppNavPage.NOTIFICATIONS
 
             val effectiveContainerDark = activeThemePreset?.isDark ?: isDarkMode
+            val statusBarView = LocalView.current
+            LaunchedEffect(showUnifiedHeroScreen, effectiveContainerDark) {
+                val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
+                WindowCompat.getInsetsController(window, statusBarView).isAppearanceLightStatusBars =
+                    if (showUnifiedHeroScreen) false else !effectiveContainerDark
+            }
+
+            val heroSubtitle = AppStrings.get("personnel_header_greeting", currentLang)
+            val heroTitle = remember(
+                selectedUserPersonnel,
+                signedInUserEmail,
+                firebaseUserEmail,
+                currentLang
+            ) {
+                val personaName = selectedUserPersonnel?.getLocalizedName(currentLang)
+                val emailLocal = (signedInUserEmail ?: firebaseUserEmail)
+                    ?.substringBefore("@")
+                    ?.takeIf { it.isNotBlank() }
+                when {
+                    !personaName.isNullOrBlank() -> personaName
+                    !emailLocal.isNullOrBlank() -> emailLocal
+                    else -> "${AppStrings.get("app_title", currentLang)} • ${AppStrings.get("page_records_title", currentLang)}"
+                }
+            }
+
             val railBackdropBrush = remember(effectiveContainerDark, activeThemePreset) {
                 val topColor = activeThemePreset?.backgroundTop
                     ?: if (effectiveContainerDark) Color(0xFF0B1220) else AuroraCyanTop
@@ -785,10 +825,7 @@ fun LeaveTrackerMainApp(
                         .testTag("main_scaffold"),
                     containerColor = Color.Transparent,
                     topBar = {
-                        if (!showFullScreenDetail &&
-                            selectedNavPage != AppNavPage.NOTIFICATIONS &&
-                            selectedNavPage != AppNavPage.RECORDS
-                        ) {
+                        if (showUnifiedHeroScreen) {
                             MainTopBar(
                                 currentLang = currentLang,
                                 isDarkMode = isDarkMode,
@@ -803,7 +840,13 @@ fun LeaveTrackerMainApp(
                                 backdropOffsetInRoot = backdropOffsetInRoot,
                                 onOpenNotifications = { openNotificationsPage() },
                                 onCycleTheme = { viewModel.cycleTopBarThemeMode() },
-                                onOpenUpdateDialog = { viewModel.openUpdateDialog() }
+                                onOpenUpdateDialog = { viewModel.openUpdateDialog() },
+                                recordsHeroSubtitle = heroSubtitle,
+                                recordsHeroTitle = heroTitle,
+                                isRecordsSearchActive = isRecordsSearchExpanded || searchQuery.isNotBlank(),
+                                onToggleRecordsSearch = {
+                                    isRecordsSearchExpanded = !isRecordsSearchExpanded
+                                }
                             )
                         }
                     },
@@ -877,17 +920,12 @@ fun LeaveTrackerMainApp(
                                 drawLayer(backdropLayer)
                             }
                     ) {
-                        DynamicAuroraBackground(
-                            isDark = isDarkMode,
-                            animationsEnabled = isDynamicAnimationsEnabled
-                        )
-
                         val contentMaxWidth = if (widthClass == AppWindowWidthClass.EXPANDED) 1260.dp else if (isTablet) 980.dp else 680.dp
                         val horizontalPadding = if (isTablet) 24.dp else 16.dp
-                        val contentPadding = PaddingValues(
+                        val sheetContentPadding = PaddingValues(
                             start = horizontalPadding,
                             end = horizontalPadding,
-                            top = topBarClearance + 10.dp,
+                            top = 16.dp,
                             bottom = 14.dp
                         )
 
@@ -895,18 +933,22 @@ fun LeaveTrackerMainApp(
                         val dashboardListState = rememberLazyListState()
                         val recordsListState = rememberLazyListState()
 
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            if (!isExpandedListDetail && selectedDetailPerson != null) {
-                                val detailLeavesCount = remember(
-                                    selectedDetailPerson.id,
-                                    selectedDetailPerson.registrationNumber,
-                                    allLeavesList
-                                ) {
-                                    Personnel.findLeavesForPersonnel(selectedDetailPerson, allLeavesList).size
-                                }
+                        if (!isExpandedListDetail && selectedDetailPerson != null) {
+                            DynamicAuroraBackground(
+                                isDark = isDarkMode,
+                                animationsEnabled = isDynamicAnimationsEnabled
+                            )
+                            val detailLeavesCount = remember(
+                                selectedDetailPerson.id,
+                                selectedDetailPerson.registrationNumber,
+                                allLeavesList
+                            ) {
+                                Personnel.findLeavesForPersonnel(selectedDetailPerson, allLeavesList).size
+                            }
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
                                 PersonnelDetailScreen(
                                     personnel = selectedDetailPerson,
                                     dutyThresholdDays = dutyThreshold,
@@ -948,437 +990,433 @@ fun LeaveTrackerMainApp(
                                     },
                                     topClearance = if (isFitToScreenEnabled) 24.dp else 0.dp
                                 )
-                            } else {
-                                Crossfade(
-                                    targetState = selectedNavPage,
-                                    animationSpec = tween(
-                                        durationMillis = if (isDynamicAnimationsEnabled) 115 else 0,
-                                        easing = FastOutSlowInEasing
-                                    ),
-                                    label = "mainNavCrossfade"
-                                ) { currentPage ->
-                                    saveableStateHolder.SaveableStateProvider(key = currentPage) {
-                                        when (currentPage) {
-                                            AppNavPage.PERMANENCE -> {
-                                                PermanenceScreen(
-                                                    viewModel = viewModel,
-                                                    onBack = { selectedNavPage = AppNavPage.DASHBOARD },
-                                                    isReadOnly = isReadOnlyUser,
-                                                    topBarClearance = topBarClearance,
-                                                    bottomDockClearance = bottomDockClearance
-                                                )
+                            }
+                        } else if (selectedNavPage == AppNavPage.NOTIFICATIONS) {
+                            DynamicAuroraBackground(
+                                isDark = isDarkMode,
+                                animationsEnabled = isDynamicAnimationsEnabled
+                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                NotificationScreen(
+                                    viewModel = viewModel,
+                                    onBack = { selectedNavPage = previousNavPage },
+                                    onSelectPersonnel = { personnelId ->
+                                        if (isReadOnlyUser) {
+                                            selectedDetailPersonnelId = personnelId
+                                        } else {
+                                            val p = allPersonnelList.find { it.id == personnelId }
+                                            if (p != null) {
+                                                personnelToEdit = p
+                                                showAddEditDialog = true
                                             }
-                                            AppNavPage.DATABASE -> {
-                                                if (isReadOnlyUser) {
-                                                    LaunchedEffect(Unit) {
-                                                        selectedNavPage = AppNavPage.DASHBOARD
-                                                    }
-                                                } else {
-                                                    RoomDatabaseScreen(
-                                                        viewModel = viewModel,
-                                                        onBack = { selectedNavPage = AppNavPage.DASHBOARD },
-                                                        isReadOnly = false,
-                                                        topBarClearance = topBarClearance,
-                                                        bottomDockClearance = bottomDockClearance
-                                                    )
-                                                }
-                                            }
-                                            AppNavPage.ANALYTICS -> {
-                                                AnalyticsDashboardScreen(
-                                                    viewModel = viewModel,
-                                                    onBack = { selectedNavPage = AppNavPage.DASHBOARD },
-                                                    onSelectPersonnel = { personnelId ->
-                                                        if (isReadOnlyUser) {
-                                                            selectedDetailPersonnelId = personnelId
-                                                        } else {
-                                                            val p = allPersonnelList.find { it.id == personnelId }
-                                                            if (p != null) {
-                                                                personnelToEdit = p
-                                                                showAddEditDialog = true
-                                                            }
-                                                        }
-                                                    },
-                                                    topBarClearance = topBarClearance,
-                                                    bottomDockClearance = bottomDockClearance
-                                                )
-                                            }
-                                            AppNavPage.NOTIFICATIONS -> {
-                                                NotificationScreen(
-                                                    viewModel = viewModel,
-                                                    onBack = { selectedNavPage = previousNavPage },
-                                                    onSelectPersonnel = { personnelId ->
-                                                        if (isReadOnlyUser) {
-                                                            selectedDetailPersonnelId = personnelId
-                                                        } else {
-                                                            val p = allPersonnelList.find { it.id == personnelId }
-                                                            if (p != null) {
-                                                                personnelToEdit = p
-                                                                showAddEditDialog = true
-                                                            }
-                                                        }
-                                                    },
-                                                    isReadOnly = isReadOnlyUser,
-                                                    topBarClearance = topBarClearance,
-                                                    bottomDockClearance = bottomDockClearance
-                                                )
-                                            }
-                                            AppNavPage.SETTINGS -> {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .widthIn(max = contentMaxWidth)
-                                                ) {
-                                                    SideNavigationDrawerContent(
-                                                        currentLang = currentLang,
-                                                        isDarkMode = isDarkMode,
-                                                        lastUndo = lastUndo,
-                                                        stats = stats,
-                                                        onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
-                                                        onUndo = {
-                                                            if (!isReadOnlyUser) {
-                                                                viewModel.undo()
-                                                                Toast.makeText(context, AppStrings.get("undo_success", currentLang), Toast.LENGTH_SHORT).show()
-                                                            }
-                                                        },
-                                                        onCheckNotifications = { openNotificationsPage() },
-                                                        onExportPdf = {
-                                                            if (!isReadOnlyUser) {
-                                                                viewModel.exportPdf(context)
-                                                            }
-                                                        },
-                                                        onExportExcel = {
-                                                            if (!isReadOnlyUser) {
-                                                                excelExportLauncher.launch(ExcelXlsxExporter.defaultFileName())
-                                                            }
-                                                        },
-                                                        onOpenBackup = { if (!isReadOnlyUser) showExportDialog = true },
-                                                        onOpenRoomDatabase = {
-                                                            if (!isReadOnlyUser) {
-                                                                selectedNavPage = AppNavPage.DATABASE
-                                                            }
-                                                        },
-                                                        onToggleTheme = { viewModel.toggleTheme() },
-                                                        onOpenDeveloper = { showDeveloperDialog = true },
-                                                        onResetSampleData = { if (!isReadOnlyUser) showResetConfirmDialog = true },
-                                                        currentThemeMode = currentThemeMode,
-                                                        onSelectThemeMode = { viewModel.setThemeMode(it) },
-                                                        selectedThemeEngineId = selectedThemeEngineId,
-                                                        onSelectThemeEngine = { viewModel.setThemeEngine(it) },
-                                                        dutyThreshold = dutyThreshold,
-                                                        onSaveThreshold = {
-                                                            if (!isReadOnlyUser) {
-                                                                viewModel.setDutyThreshold(it)
-                                                            }
-                                                        },
-                                                        isBiometricEnabled = isBiometricEnabled,
-                                                        onToggleBiometric = { enabled -> viewModel.setBiometricLock(enabled) },
-                                                        isNoScreenshotEnabled = effectiveNoScreenshot,
-                                                        onToggleNoScreenshot = { enabled ->
-                                                            if (!isReadOnlyUser) {
-                                                                viewModel.setNoScreenshotEnabled(enabled)
-                                                            }
-                                                        },
-                                                        onLockNow = { viewModel.lockApp() },
-                                                        isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
-                                                        onToggleDynamicAnimations = { viewModel.setDynamicAnimationsEnabled(it) },
-                                                        isLivingLuxuryMode = isLivingLuxuryMode,
-                                                        onToggleLivingLuxuryMode = { viewModel.setLivingLuxuryMode(it) },
-                                                        isFitToScreenEnabled = isFitToScreenEnabled,
-                                                        onToggleFitToScreen = { viewModel.setFitToScreenEnabled(it) },
-                                                        trashedCount = trashedCount,
-                                                        onOpenTrashBin = { if (!isReadOnlyUser) showTrashBinDialog = true },
-                                                        isDriveSyncEnabled = isDriveSyncEnabled,
-                                                        onToggleDriveSync = { if (!isReadOnlyUser) viewModel.setDriveSyncEnabled(it) },
-                                                        lastDriveBackupTime = lastDriveBackupTime,
-                                                        onBackupToDrive = {
-                                                            if (!isReadOnlyUser) {
-                                                                driveBackupLauncher.launch("respite_pulse_backup_${System.currentTimeMillis()}.json")
-                                                            }
-                                                        },
-                                                        onRestoreFromDrive = {
-                                                            if (!isReadOnlyUser) {
-                                                                driveRestoreLauncher.launch(arrayOf("application/json", "text/*"))
-                                                            }
-                                                        },
-                                                        drawerIsOpen = (selectedNavPage == AppNavPage.SETTINGS),
-                                                        onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
-                                                        availableUpdateVersion = (appUpdateState as? AppUpdateState.UpdateAvailable)?.versionName,
-                                                        isFullScreenPage = true,
-                                                        isReadOnly = isReadOnlyUser,
-                                                        signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
-                                                        selectedUserPersonnel = selectedUserPersonnel,
-                                                        onChangeUserPersona = if (isReadOnlyUser) {
-                                                            {
-                                                                viewModel.refreshCloudPersonnelForSelection()
-                                                                showUserPersonaPickerDialog = true
-                                                            }
-                                                        } else {
-                                                            null
-                                                        },
-                                                        onSwitchRole = handleSwitchRole,
-                                                        cloudSyncState = cloudSyncState,
-                                                        onTriggerCloudSync = { viewModel.triggerManualCloudSync() },
-                                                        userNotificationHour = userNotificationHour,
-                                                        userNotificationMinute = userNotificationMinute,
-                                                        onSaveUserNotificationSchedule = { hour, minute ->
-                                                            if (!isReadOnlyUser) {
-                                                                viewModel.setUserNotificationSchedule(hour, minute)
-                                                            }
-                                                        },
-                                                        userAccessLogs = userAccessLogs,
-                                                        isUserAccessLogsLoading = isUserAccessLogsLoading,
-                                                        onRefreshUserAccessLogs = { viewModel.refreshUserAccessLogs() },
-                                                        onClearUserAccessLogs = { viewModel.clearUserAccessLogs() },
-                                                        liquidGlassOptics = liquidGlassOptics,
-                                                        onUpdateLiquidGlassOptics = { transform ->
-                                                            viewModel.updateLiquidGlassOptics(transform)
-                                                        },
-                                                        onResetLiquidGlassOptics = {
-                                                            viewModel.resetLiquidGlassOptics()
-                                                        },
-                                                        topBarClearance = topBarClearance,
-                                                        bottomDockClearance = bottomDockClearance
-                                                    )
-                                                }
-                                            }
-                                            AppNavPage.DASHBOARD -> {
-                                                val dashboardGreetingName = if (isReadOnlyUser) {
-                                                    selectedUserPersonnel?.getLocalizedName(currentLang).orEmpty()
-                                                } else {
-                                                    UserAuthHelper.currentSignedInDisplayName()
-                                                        ?: AppStrings.get("greeting_admin_label", currentLang)
-                                                }
-                                                if (isExpandedListDetail) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .widthIn(max = contentMaxWidth),
-                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                                    ) {
-                                                        DashboardListPane(
-                                                            modifier = Modifier.weight(0.54f),
-                                                            context = context,
-                                                            viewModel = viewModel,
-                                                            listState = dashboardListState,
-                                                            contentPadding = contentPadding,
-                                                            bottomSpacerHeight = bottomListSpacer,
-                                                            personnelList = personnelList,
-                                                            allPersonnelList = allPersonnelList,
-                                                            allLeavesList = allLeavesList,
-                                                            dutyReferenceMap = dutyReferenceMap,
-                                                            lastShortLeaveMap = lastShortLeaveMap,
-                                                            stats = stats,
-                                                            searchQuery = searchQuery,
-                                                            recentSearches = recentSearches,
-                                                            selectedRank = selectedRank,
-                                                            selectedStatus = selectedStatus,
-                                                            currentSort = currentSort,
-                                                            dutyThreshold = dutyThreshold,
-                                                            todayMillis = todayMillis,
-                                                            resumeRefreshCount = resumeRefreshCount,
-                                                            cloudSyncState = cloudSyncState,
-                                                            currentLang = currentLang,
-                                                            isDarkMode = isDarkMode,
-                                                            isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
-                                                            isReadOnlyUser = isReadOnlyUser,
-                                                            greetingUserName = dashboardGreetingName,
-                                                            onSwitchRole = handleSwitchRole,
-                                                            onNavigatePage = { selectedNavPage = it },
-                                                            onOpenNotifications = {
-                                                                if (selectedNavPage != AppNavPage.NOTIFICATIONS) {
-                                                                    previousNavPage = selectedNavPage
-                                                                }
-                                                                selectedNavPage = AppNavPage.NOTIFICATIONS
-                                                            },
-                                                            onOpenAddPersonnel = {
-                                                                personnelToEdit = null
-                                                                showAddEditDialog = true
-                                                            },
-                                                            onOpenFilterDialog = { showFilterSortDialog = true },
-                                                            onSelectPersonDetail = { selectedDetailPersonnelId = it },
-                                                            onSwipeDeleted = { deleted ->
-                                                                lastSwipeDeletedPerson = deleted
-                                                                swipeUndoTicket++
-                                                            }
-                                                        )
+                                        }
+                                    },
+                                    isReadOnly = isReadOnlyUser,
+                                    topBarClearance = topBarClearance,
+                                    bottomDockClearance = bottomDockClearance
+                                )
+                            }
+                        } else {
+                            val heroBrush = rememberPersonnelHeroBrush(
+                                isDark = effectiveContainerDark,
+                                preset = activeThemePreset
+                            )
+                            val heroGlowAccent = activeThemePreset?.primary
+                                ?: if (effectiveContainerDark) CyanGlow else Color(0xFF9E96F5)
+                            val heroGlowSecondary = activeThemePreset?.secondary ?: Color(0xFF7467C9)
+                            val sheetBgColor = activeThemePreset?.backgroundMid
+                                ?: if (effectiveContainerDark) Color(0xFF0B1120) else Color(0xFFF6F7FB)
 
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(heroBrush)
+                                    .heroAtmosphericGlow(
+                                        isDark = effectiveContainerDark,
+                                        accentColor = heroGlowAccent,
+                                        secondaryColor = heroGlowSecondary
+                                    )
+                            ) {
+                                Spacer(modifier = Modifier.height(topBarClearance))
+
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                    color = sheetBgColor
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.TopCenter
+                                    ) {
+                                        Crossfade(
+                                            targetState = selectedNavPage,
+                                            animationSpec = tween(
+                                                durationMillis = if (isDynamicAnimationsEnabled) 115 else 0,
+                                                easing = FastOutSlowInEasing
+                                            ),
+                                            label = "mainNavCrossfade"
+                                        ) { currentPage ->
+                                            saveableStateHolder.SaveableStateProvider(key = currentPage) {
+                                                when (currentPage) {
+                                                    AppNavPage.PERMANENCE -> {
+                                                        PermanenceScreen(
+                                                            viewModel = viewModel,
+                                                            onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                            isReadOnly = isReadOnlyUser,
+                                                            topBarClearance = 0.dp,
+                                                            bottomDockClearance = bottomDockClearance
+                                                        )
+                                                    }
+                                                    AppNavPage.DATABASE -> {
+                                                        if (isReadOnlyUser) {
+                                                            LaunchedEffect(Unit) {
+                                                                selectedNavPage = AppNavPage.DASHBOARD
+                                                            }
+                                                        } else {
+                                                            RoomDatabaseScreen(
+                                                                viewModel = viewModel,
+                                                                onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                                isReadOnly = false,
+                                                                topBarClearance = 0.dp,
+                                                                bottomDockClearance = bottomDockClearance
+                                                            )
+                                                        }
+                                                    }
+                                                    AppNavPage.ANALYTICS -> {
+                                                        AnalyticsDashboardScreen(
+                                                            viewModel = viewModel,
+                                                            onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                            onSelectPersonnel = { personnelId ->
+                                                                if (isReadOnlyUser) {
+                                                                    selectedDetailPersonnelId = personnelId
+                                                                } else {
+                                                                    val p = allPersonnelList.find { it.id == personnelId }
+                                                                    if (p != null) {
+                                                                        personnelToEdit = p
+                                                                        showAddEditDialog = true
+                                                                    }
+                                                                }
+                                                            },
+                                                            topBarClearance = 0.dp,
+                                                            bottomDockClearance = bottomDockClearance
+                                                        )
+                                                    }
+                                                    AppNavPage.NOTIFICATIONS -> {
+                                                        // Rendered above outside the Hero + rounded-top sheet branch
+                                                    }
+                                                    AppNavPage.SETTINGS -> {
                                                         Box(
                                                             modifier = Modifier
-                                                                .weight(0.46f)
-                                                                .fillMaxHeight()
-                                                                .padding(
-                                                                    top = topBarClearance + 10.dp,
-                                                                    bottom = 16.dp,
-                                                                    end = horizontalPadding
-                                                                )
-                                                                .testTag("dashboard_detail_pane")
+                                                                .fillMaxSize()
+                                                                .widthIn(max = contentMaxWidth)
                                                         ) {
-                                                            val panePerson = selectedDetailPerson
-                                                            if (panePerson != null) {
-                                                                val detailLeavesCount = remember(
-                                                                    panePerson.id,
-                                                                    panePerson.registrationNumber,
-                                                                    allLeavesList
-                                                                ) {
-                                                                    Personnel.findLeavesForPersonnel(panePerson, allLeavesList).size
-                                                                }
-                                                                PersonnelDetailScreen(
-                                                                    personnel = panePerson,
-                                                                    dutyThresholdDays = dutyThreshold,
-                                                                    effectiveDaysSinceDuty = dutyReferenceMap[panePerson.id]?.daysSinceReference
-                                                                        ?: panePerson.daysSinceDutyReturn,
-                                                                    lastShortLeaveInfo = lastShortLeaveMap[panePerson.id],
-                                                                    leaveRecordsCount = detailLeavesCount,
-                                                                    isDarkMode = isDarkMode,
-                                                                    animationsEnabled = isDynamicAnimationsEnabled,
+                                                            SideNavigationDrawerContent(
+                                                                currentLang = currentLang,
+                                                                isDarkMode = isDarkMode,
+                                                                lastUndo = lastUndo,
+                                                                stats = stats,
+                                                                onSelectLanguage = { lang -> viewModel.setLanguage(lang) },
+                                                                onUndo = {
+                                                                    if (!isReadOnlyUser) {
+                                                                        viewModel.undo()
+                                                                        Toast.makeText(context, AppStrings.get("undo_success", currentLang), Toast.LENGTH_SHORT).show()
+                                                                    }
+                                                                },
+                                                                onCheckNotifications = { openNotificationsPage() },
+                                                                onExportPdf = {
+                                                                    if (!isReadOnlyUser) {
+                                                                        viewModel.exportPdf(context)
+                                                                    }
+                                                                },
+                                                                onExportExcel = {
+                                                                    if (!isReadOnlyUser) {
+                                                                        excelExportLauncher.launch(ExcelXlsxExporter.defaultFileName())
+                                                                    }
+                                                                },
+                                                                onOpenBackup = { if (!isReadOnlyUser) showExportDialog = true },
+                                                                onOpenRoomDatabase = {
+                                                                    if (!isReadOnlyUser) {
+                                                                        selectedNavPage = AppNavPage.DATABASE
+                                                                    }
+                                                                },
+                                                                onToggleTheme = { viewModel.toggleTheme() },
+                                                                onOpenDeveloper = { showDeveloperDialog = true },
+                                                                onResetSampleData = { if (!isReadOnlyUser) showResetConfirmDialog = true },
+                                                                currentThemeMode = currentThemeMode,
+                                                                onSelectThemeMode = { viewModel.setThemeMode(it) },
+                                                                selectedThemeEngineId = selectedThemeEngineId,
+                                                                onSelectThemeEngine = { viewModel.setThemeEngine(it) },
+                                                                dutyThreshold = dutyThreshold,
+                                                                onSaveThreshold = {
+                                                                    if (!isReadOnlyUser) {
+                                                                        viewModel.setDutyThreshold(it)
+                                                                    }
+                                                                },
+                                                                isBiometricEnabled = isBiometricEnabled,
+                                                                onToggleBiometric = { enabled -> viewModel.setBiometricLock(enabled) },
+                                                                isNoScreenshotEnabled = effectiveNoScreenshot,
+                                                                onToggleNoScreenshot = { enabled ->
+                                                                    if (!isReadOnlyUser) {
+                                                                        viewModel.setNoScreenshotEnabled(enabled)
+                                                                    }
+                                                                },
+                                                                onLockNow = { viewModel.lockApp() },
+                                                                isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
+                                                                onToggleDynamicAnimations = { viewModel.setDynamicAnimationsEnabled(it) },
+                                                                isLivingLuxuryMode = isLivingLuxuryMode,
+                                                                onToggleLivingLuxuryMode = { viewModel.setLivingLuxuryMode(it) },
+                                                                isFitToScreenEnabled = isFitToScreenEnabled,
+                                                                onToggleFitToScreen = { viewModel.setFitToScreenEnabled(it) },
+                                                                trashedCount = trashedCount,
+                                                                onOpenTrashBin = { if (!isReadOnlyUser) showTrashBinDialog = true },
+                                                                isDriveSyncEnabled = isDriveSyncEnabled,
+                                                                onToggleDriveSync = { if (!isReadOnlyUser) viewModel.setDriveSyncEnabled(it) },
+                                                                lastDriveBackupTime = lastDriveBackupTime,
+                                                                onBackupToDrive = {
+                                                                    if (!isReadOnlyUser) {
+                                                                        driveBackupLauncher.launch("respite_pulse_backup_${System.currentTimeMillis()}.json")
+                                                                    }
+                                                                },
+                                                                onRestoreFromDrive = {
+                                                                    if (!isReadOnlyUser) {
+                                                                        driveRestoreLauncher.launch(arrayOf("application/json", "text/*"))
+                                                                    }
+                                                                },
+                                                                drawerIsOpen = (selectedNavPage == AppNavPage.SETTINGS),
+                                                                onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
+                                                                availableUpdateVersion = (appUpdateState as? AppUpdateState.UpdateAvailable)?.versionName,
+                                                                isFullScreenPage = true,
+                                                                isReadOnly = isReadOnlyUser,
+                                                                signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
+                                                                selectedUserPersonnel = selectedUserPersonnel,
+                                                                onChangeUserPersona = if (isReadOnlyUser) {
+                                                                    {
+                                                                        viewModel.refreshCloudPersonnelForSelection()
+                                                                        showUserPersonaPickerDialog = true
+                                                                    }
+                                                                } else {
+                                                                    null
+                                                                },
+                                                                onSwitchRole = handleSwitchRole,
+                                                                cloudSyncState = cloudSyncState,
+                                                                onTriggerCloudSync = { viewModel.triggerManualCloudSync() },
+                                                                userNotificationHour = userNotificationHour,
+                                                                userNotificationMinute = userNotificationMinute,
+                                                                onSaveUserNotificationSchedule = { hour, minute ->
+                                                                    if (!isReadOnlyUser) {
+                                                                        viewModel.setUserNotificationSchedule(hour, minute)
+                                                                    }
+                                                                },
+                                                                userAccessLogs = userAccessLogs,
+                                                                isUserAccessLogsLoading = isUserAccessLogsLoading,
+                                                                onRefreshUserAccessLogs = { viewModel.refreshUserAccessLogs() },
+                                                                onClearUserAccessLogs = { viewModel.clearUserAccessLogs() },
+                                                                liquidGlassOptics = liquidGlassOptics,
+                                                                onUpdateLiquidGlassOptics = { transform ->
+                                                                    viewModel.updateLiquidGlassOptics(transform)
+                                                                },
+                                                                onResetLiquidGlassOptics = {
+                                                                    viewModel.resetLiquidGlassOptics()
+                                                                },
+                                                                topBarClearance = 0.dp,
+                                                                bottomDockClearance = bottomDockClearance
+                                                            )
+                                                        }
+                                                    }
+                                                    AppNavPage.DASHBOARD -> {
+                                                        val dashboardGreetingName = if (isReadOnlyUser) {
+                                                            selectedUserPersonnel?.getLocalizedName(currentLang).orEmpty()
+                                                        } else {
+                                                            UserAuthHelper.currentSignedInDisplayName()
+                                                                ?: AppStrings.get("greeting_admin_label", currentLang)
+                                                        }
+                                                        if (isExpandedListDetail) {
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .widthIn(max = contentMaxWidth),
+                                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                            ) {
+                                                                DashboardListPane(
+                                                                    modifier = Modifier.weight(0.54f),
+                                                                    context = context,
+                                                                    viewModel = viewModel,
+                                                                    listState = dashboardListState,
+                                                                    contentPadding = sheetContentPadding,
+                                                                    bottomSpacerHeight = bottomListSpacer,
+                                                                    personnelList = personnelList,
+                                                                    allPersonnelList = allPersonnelList,
+                                                                    allLeavesList = allLeavesList,
+                                                                    dutyReferenceMap = dutyReferenceMap,
+                                                                    lastShortLeaveMap = lastShortLeaveMap,
+                                                                    stats = stats,
+                                                                    searchQuery = searchQuery,
+                                                                    recentSearches = recentSearches,
+                                                                    selectedRank = selectedRank,
+                                                                    selectedStatus = selectedStatus,
+                                                                    currentSort = currentSort,
+                                                                    dutyThreshold = dutyThreshold,
+                                                                    todayMillis = todayMillis,
+                                                                    resumeRefreshCount = resumeRefreshCount,
+                                                                    cloudSyncState = cloudSyncState,
                                                                     currentLang = currentLang,
-                                                                    isReadOnly = isReadOnlyUser,
-                                                                    onBack = { selectedDetailPersonnelId = null },
-                                                                    onConfirmDuty = {
-                                                                        viewModel.confirmReturnToDuty(panePerson.id)
-                                                                        Toast.makeText(
-                                                                            context,
-                                                                            "${AppStrings.get("confirm_duty_btn", currentLang)}: ${formatRank(panePerson.rank, currentLang)} / ${panePerson.getLocalizedName(currentLang)}",
-                                                                            Toast.LENGTH_SHORT
-                                                                        ).show()
+                                                                    isDarkMode = isDarkMode,
+                                                                    isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
+                                                                    isReadOnlyUser = isReadOnlyUser,
+                                                                    greetingUserName = dashboardGreetingName,
+                                                                    onSwitchRole = handleSwitchRole,
+                                                                    onNavigatePage = { selectedNavPage = it },
+                                                                    onOpenNotifications = {
+                                                                        if (selectedNavPage != AppNavPage.NOTIFICATIONS) {
+                                                                            previousNavPage = selectedNavPage
+                                                                        }
+                                                                        selectedNavPage = AppNavPage.NOTIFICATIONS
                                                                     },
-                                                                    onEdit = {
-                                                                        personnelToEdit = panePerson
+                                                                    onOpenAddPersonnel = {
+                                                                        personnelToEdit = null
                                                                         showAddEditDialog = true
                                                                     },
-                                                                    onDelete = {
-                                                                        personnelToDelete = panePerson
-                                                                    },
-                                                                    onViewHistory = {
-                                                                        personnelForHistory = panePerson
-                                                                    },
-                                                                    onExtendLeave = {
-                                                                        personnelToExtend = panePerson
-                                                                    },
-                                                                    onQuickAddLeave = {
-                                                                        if (!isReadOnlyUser) {
-                                                                            quickLeavePersonnelId = panePerson.id
-                                                                            showAddLeaveDialog = true
+                                                                    onOpenFilterDialog = { showFilterSortDialog = true },
+                                                                    onSelectPersonDetail = { selectedDetailPersonnelId = it },
+                                                                    onSwipeDeleted = { deleted ->
+                                                                        lastSwipeDeletedPerson = deleted
+                                                                        swipeUndoTicket++
+                                                                    }
+                                                                )
+
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .weight(0.46f)
+                                                                        .fillMaxHeight()
+                                                                        .padding(
+                                                                            top = 16.dp,
+                                                                            bottom = 16.dp,
+                                                                            end = horizontalPadding
+                                                                        )
+                                                                        .testTag("dashboard_detail_pane")
+                                                                ) {
+                                                                    val panePerson = selectedDetailPerson
+                                                                    if (panePerson != null) {
+                                                                        val detailLeavesCount = remember(
+                                                                            panePerson.id,
+                                                                            panePerson.registrationNumber,
+                                                                            allLeavesList
+                                                                        ) {
+                                                                            Personnel.findLeavesForPersonnel(panePerson, allLeavesList).size
                                                                         }
-                                                                    },
-                                                                    topClearance = 0.dp,
-                                                                    bottomClearance = 16.dp
-                                                                )
-                                                            } else {
-                                                                DashboardDetailPlaceholderCard(
-                                                                    isDarkMode = isDarkMode,
-                                                                    currentLang = currentLang
-                                                                )
+                                                                        PersonnelDetailScreen(
+                                                                            personnel = panePerson,
+                                                                            dutyThresholdDays = dutyThreshold,
+                                                                            effectiveDaysSinceDuty = dutyReferenceMap[panePerson.id]?.daysSinceReference
+                                                                                ?: panePerson.daysSinceDutyReturn,
+                                                                            lastShortLeaveInfo = lastShortLeaveMap[panePerson.id],
+                                                                            leaveRecordsCount = detailLeavesCount,
+                                                                            isDarkMode = isDarkMode,
+                                                                            animationsEnabled = isDynamicAnimationsEnabled,
+                                                                            currentLang = currentLang,
+                                                                            isReadOnly = isReadOnlyUser,
+                                                                            onBack = { selectedDetailPersonnelId = null },
+                                                                            onConfirmDuty = {
+                                                                                viewModel.confirmReturnToDuty(panePerson.id)
+                                                                                Toast.makeText(
+                                                                                    context,
+                                                                                    "${AppStrings.get("confirm_duty_btn", currentLang)}: ${formatRank(panePerson.rank, currentLang)} / ${panePerson.getLocalizedName(currentLang)}",
+                                                                                    Toast.LENGTH_SHORT
+                                                                                ).show()
+                                                                            },
+                                                                            onEdit = {
+                                                                                personnelToEdit = panePerson
+                                                                                showAddEditDialog = true
+                                                                            },
+                                                                            onDelete = {
+                                                                                personnelToDelete = panePerson
+                                                                            },
+                                                                            onViewHistory = {
+                                                                                personnelForHistory = panePerson
+                                                                            },
+                                                                            onExtendLeave = {
+                                                                                personnelToExtend = panePerson
+                                                                            },
+                                                                            onQuickAddLeave = {
+                                                                                if (!isReadOnlyUser) {
+                                                                                    quickLeavePersonnelId = panePerson.id
+                                                                                    showAddLeaveDialog = true
+                                                                                }
+                                                                            },
+                                                                            topClearance = 0.dp,
+                                                                            bottomClearance = 16.dp,
+                                                                            respectStatusBarInset = false
+                                                                        )
+                                                                    } else {
+                                                                        DashboardDetailPlaceholderCard(
+                                                                            isDarkMode = isDarkMode,
+                                                                            currentLang = currentLang
+                                                                        )
+                                                                    }
+                                                                }
                                                             }
+                                                        } else {
+                                                            DashboardListPane(
+                                                                modifier = Modifier.widthIn(max = contentMaxWidth),
+                                                                context = context,
+                                                                viewModel = viewModel,
+                                                                listState = dashboardListState,
+                                                                contentPadding = sheetContentPadding,
+                                                                bottomSpacerHeight = bottomListSpacer,
+                                                                personnelList = personnelList,
+                                                                allPersonnelList = allPersonnelList,
+                                                                allLeavesList = allLeavesList,
+                                                                dutyReferenceMap = dutyReferenceMap,
+                                                                lastShortLeaveMap = lastShortLeaveMap,
+                                                                stats = stats,
+                                                                searchQuery = searchQuery,
+                                                                recentSearches = recentSearches,
+                                                                selectedRank = selectedRank,
+                                                                selectedStatus = selectedStatus,
+                                                                currentSort = currentSort,
+                                                                dutyThreshold = dutyThreshold,
+                                                                todayMillis = todayMillis,
+                                                                resumeRefreshCount = resumeRefreshCount,
+                                                                cloudSyncState = cloudSyncState,
+                                                                currentLang = currentLang,
+                                                                isDarkMode = isDarkMode,
+                                                                isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
+                                                                isReadOnlyUser = isReadOnlyUser,
+                                                                greetingUserName = dashboardGreetingName,
+                                                                onSwitchRole = handleSwitchRole,
+                                                                onNavigatePage = { selectedNavPage = it },
+                                                                onOpenNotifications = {
+                                                                    if (selectedNavPage != AppNavPage.NOTIFICATIONS) {
+                                                                        previousNavPage = selectedNavPage
+                                                                    }
+                                                                    selectedNavPage = AppNavPage.NOTIFICATIONS
+                                                                },
+                                                                onOpenAddPersonnel = {
+                                                                    personnelToEdit = null
+                                                                    showAddEditDialog = true
+                                                                },
+                                                                onOpenFilterDialog = { showFilterSortDialog = true },
+                                                                onSelectPersonDetail = { selectedDetailPersonnelId = it },
+                                                                onSwipeDeleted = { deleted ->
+                                                                    lastSwipeDeletedPerson = deleted
+                                                                    swipeUndoTicket++
+                                                                }
+                                                            )
                                                         }
                                                     }
-                                                } else {
-                                                    DashboardListPane(
-                                                        modifier = Modifier.widthIn(max = contentMaxWidth),
-                                                        context = context,
-                                                        viewModel = viewModel,
-                                                        listState = dashboardListState,
-                                                        contentPadding = contentPadding,
-                                                        bottomSpacerHeight = bottomListSpacer,
-                                                        personnelList = personnelList,
-                                                        allPersonnelList = allPersonnelList,
-                                                        allLeavesList = allLeavesList,
-                                                        dutyReferenceMap = dutyReferenceMap,
-                                                        lastShortLeaveMap = lastShortLeaveMap,
-                                                        stats = stats,
-                                                        searchQuery = searchQuery,
-                                                        recentSearches = recentSearches,
-                                                        selectedRank = selectedRank,
-                                                        selectedStatus = selectedStatus,
-                                                        currentSort = currentSort,
-                                                        dutyThreshold = dutyThreshold,
-                                                        todayMillis = todayMillis,
-                                                        resumeRefreshCount = resumeRefreshCount,
-                                                        cloudSyncState = cloudSyncState,
-                                                        currentLang = currentLang,
-                                                        isDarkMode = isDarkMode,
-                                                        isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
-                                                        isReadOnlyUser = isReadOnlyUser,
-                                                        greetingUserName = dashboardGreetingName,
-                                                        onSwitchRole = handleSwitchRole,
-                                                        onNavigatePage = { selectedNavPage = it },
-                                                        onOpenNotifications = {
-                                                            if (selectedNavPage != AppNavPage.NOTIFICATIONS) {
-                                                                previousNavPage = selectedNavPage
-                                                            }
-                                                            selectedNavPage = AppNavPage.NOTIFICATIONS
-                                                        },
-                                                        onOpenAddPersonnel = {
-                                                            personnelToEdit = null
-                                                            showAddEditDialog = true
-                                                        },
-                                                        onOpenFilterDialog = { showFilterSortDialog = true },
-                                                        onSelectPersonDetail = { selectedDetailPersonnelId = it },
-                                                        onSwipeDeleted = { deleted ->
-                                                            lastSwipeDeletedPerson = deleted
-                                                            swipeUndoTicket++
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                            AppNavPage.RECORDS -> {
-                                                val activeFilterCount = (if (selectedStatus != "ALL") 1 else 0) +
-                                                    (if (selectedRank != "ALL") 1 else 0) +
-                                                    (if (currentSort != SortOption.RETURN_SOON) 1 else 0)
-                                                val chunkedPersonnel = remember(personnelList) { personnelList.chunked(2) }
-                                                var isRecordsSearchExpanded by rememberSaveable { mutableStateOf(false) }
-                                                var isRecordsMoreExpanded by rememberSaveable { mutableStateOf(false) }
+                                                    AppNavPage.RECORDS -> {
+                                                        val activeFilterCount = (if (selectedStatus != "ALL") 1 else 0) +
+                                                            (if (selectedRank != "ALL") 1 else 0) +
+                                                            (if (currentSort != SortOption.RETURN_SOON) 1 else 0)
+                                                        val chunkedPersonnel = remember(personnelList) { personnelList.chunked(2) }
+                                                        var isRecordsMoreExpanded by rememberSaveable { mutableStateOf(false) }
+                                                        val effectiveRecordsDark = effectiveContainerDark
 
-                                                val effectiveRecordsDark = activeThemePreset?.isDark ?: isDarkMode
-                                                val heroBrush = rememberPersonnelHeroBrush(isDark = effectiveRecordsDark)
-                                                val sheetBgColor = activeThemePreset?.backgroundMid
-                                                    ?: if (effectiveRecordsDark) Color(0xFF0B1120) else Color(0xFFF6F7FB)
-
-                                                val heroSubtitle = AppStrings.get("personnel_header_greeting", currentLang)
-                                                val heroTitle = remember(
-                                                    selectedUserPersonnel,
-                                                    signedInUserEmail,
-                                                    firebaseUserEmail,
-                                                    currentLang
-                                                ) {
-                                                    val personaName = selectedUserPersonnel?.getLocalizedName(currentLang)
-                                                    val emailLocal = (signedInUserEmail ?: firebaseUserEmail)
-                                                        ?.substringBefore("@")
-                                                        ?.takeIf { it.isNotBlank() }
-                                                    when {
-                                                        !personaName.isNullOrBlank() -> personaName
-                                                        !emailLocal.isNullOrBlank() -> emailLocal
-                                                        else -> "${AppStrings.get("app_title", currentLang)} • ${AppStrings.get("page_records_title", currentLang)}"
-                                                    }
-                                                }
-
-                                                Column(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .background(heroBrush)
-                                                ) {
-                                                    PersonnelHeroHeader(
-                                                        headerSubtitle = heroSubtitle,
-                                                        headerTitle = heroTitle,
-                                                        isDarkMode = effectiveRecordsDark,
-                                                        isFitToScreenEnabled = isFitToScreenEnabled,
-                                                        currentLang = currentLang,
-                                                        isSearchActive = isRecordsSearchExpanded || searchQuery.isNotBlank(),
-                                                        notificationsCount = notificationsCount,
-                                                        maxContentWidth = contentMaxWidth,
-                                                        onToggleSearch = {
-                                                            isRecordsSearchExpanded = !isRecordsSearchExpanded
-                                                        },
-                                                        onOpenNotifications = { openNotificationsPage() }
-                                                    )
-
-                                                    Surface(
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .fillMaxWidth(),
-                                                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                                                        color = sheetBgColor
-                                                    ) {
                                                         Box(
                                                             modifier = Modifier.fillMaxSize(),
                                                             contentAlignment = Alignment.TopCenter
