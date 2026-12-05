@@ -618,7 +618,7 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("permanence_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_smart_generate_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("permanence_export_pdf_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("permanence_order_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("permanence_swap_open_btn").assertIsDisplayed()
 

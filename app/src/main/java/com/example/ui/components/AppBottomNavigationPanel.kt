@@ -336,13 +336,14 @@ fun LiquidGlassFloatingCapsule(
             !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
     }
 
+    val hasLiveBlur = backdropLayer != null && supportsHardwareBlur
     val fillColor = if (fullGlassActive) {
         val baseTint = if (isDarkMode) Color(0xFF101C28) else Color.White
         baseTint.copy(alpha = (0.14f + optics.tintScrim * 0.42f).coerceIn(0.14f, 0.56f))
     } else if (isDarkMode) {
-        Color(0xFF151E30).copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.84f else 0.96f)
+        Color(0xFF151E30).copy(alpha = if (hasLiveBlur) 0.46f else 0.94f)
     } else {
-        Color.White.copy(alpha = if (backdropLayer != null && supportsHardwareBlur) 0.88f else 0.96f)
+        Color.White.copy(alpha = if (hasLiveBlur) 0.52f else 0.94f)
     }
 
     val capsuleBreath = if (isLiving) {
@@ -549,14 +550,14 @@ private fun EdgeFadeToBlurOverlay(
 
     val atmosphericVeil = remember(edge, mistColor, effectiveDark, supportsHardwareBlur) {
         val peakAlpha = if (supportsHardwareBlur) {
-            if (effectiveDark) 0.44f else 0.38f
+            if (effectiveDark) 0.34f else 0.28f
         } else {
-            if (effectiveDark) 0.80f else 0.76f
+            if (effectiveDark) 0.72f else 0.68f
         }
         val midAlpha = if (supportsHardwareBlur) {
-            if (effectiveDark) 0.22f else 0.18f
+            if (effectiveDark) 0.14f else 0.11f
         } else {
-            if (effectiveDark) 0.46f else 0.42f
+            if (effectiveDark) 0.38f else 0.34f
         }
         if (edge == FadeBlurEdge.TOP) {
             Brush.verticalGradient(

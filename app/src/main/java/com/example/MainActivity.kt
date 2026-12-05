@@ -759,10 +759,10 @@ fun LeaveTrackerMainApp(
 
             val effectiveContainerDark = activeThemePreset?.isDark ?: isDarkMode
             val statusBarView = LocalView.current
-            LaunchedEffect(showUnifiedHeroScreen, effectiveContainerDark) {
+            LaunchedEffect(effectiveContainerDark) {
                 val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
                 WindowCompat.getInsetsController(window, statusBarView).isAppearanceLightStatusBars =
-                    if (showUnifiedHeroScreen) false else !effectiveContainerDark
+                    !effectiveContainerDark
             }
 
             val heroSubtitle = AppStrings.get("personnel_header_greeting", currentLang)
@@ -925,7 +925,7 @@ fun LeaveTrackerMainApp(
                         val sheetContentPadding = PaddingValues(
                             start = horizontalPadding,
                             end = horizontalPadding,
-                            top = 16.dp,
+                            top = topBarClearance + 10.dp,
                             bottom = 14.dp
                         )
 
@@ -1020,92 +1020,67 @@ fun LeaveTrackerMainApp(
                                 )
                             }
                         } else {
-                            val heroBrush = rememberPersonnelHeroBrush(
-                                isDark = effectiveContainerDark,
-                                preset = activeThemePreset
+                            DynamicAuroraBackground(
+                                isDark = isDarkMode,
+                                animationsEnabled = isDynamicAnimationsEnabled
                             )
-                            val heroGlowAccent = activeThemePreset?.primary
-                                ?: if (effectiveContainerDark) CyanGlow else Color(0xFF9E96F5)
-                            val heroGlowSecondary = activeThemePreset?.secondary ?: Color(0xFF7467C9)
-                            val sheetBgColor = activeThemePreset?.backgroundMid
-                                ?: if (effectiveContainerDark) Color(0xFF0B1120) else Color(0xFFF6F7FB)
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(heroBrush)
-                                    .heroAtmosphericGlow(
-                                        isDark = effectiveContainerDark,
-                                        accentColor = heroGlowAccent,
-                                        secondaryColor = heroGlowSecondary
-                                    )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter
                             ) {
-                                Spacer(modifier = Modifier.height(topBarClearance))
-
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth(),
-                                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                                    color = sheetBgColor
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.TopCenter
-                                    ) {
-                                        Crossfade(
-                                            targetState = selectedNavPage,
-                                            animationSpec = tween(
-                                                durationMillis = if (isDynamicAnimationsEnabled) 115 else 0,
-                                                easing = FastOutSlowInEasing
-                                            ),
-                                            label = "mainNavCrossfade"
-                                        ) { currentPage ->
-                                            saveableStateHolder.SaveableStateProvider(key = currentPage) {
-                                                when (currentPage) {
-                                                    AppNavPage.PERMANENCE -> {
-                                                        PermanenceScreen(
-                                                            viewModel = viewModel,
-                                                            onBack = { selectedNavPage = AppNavPage.DASHBOARD },
-                                                            isReadOnly = isReadOnlyUser,
-                                                            topBarClearance = 0.dp,
-                                                            bottomDockClearance = bottomDockClearance
-                                                        )
+                                Crossfade(
+                                    targetState = selectedNavPage,
+                                    animationSpec = tween(
+                                        durationMillis = if (isDynamicAnimationsEnabled) 115 else 0,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    label = "mainNavCrossfade"
+                                ) { currentPage ->
+                                    saveableStateHolder.SaveableStateProvider(key = currentPage) {
+                                        when (currentPage) {
+                                            AppNavPage.PERMANENCE -> {
+                                                PermanenceScreen(
+                                                    viewModel = viewModel,
+                                                    onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                    isReadOnly = isReadOnlyUser,
+                                                    topBarClearance = topBarClearance,
+                                                    bottomDockClearance = bottomDockClearance
+                                                )
+                                            }
+                                            AppNavPage.DATABASE -> {
+                                                if (isReadOnlyUser) {
+                                                    LaunchedEffect(Unit) {
+                                                        selectedNavPage = AppNavPage.DASHBOARD
                                                     }
-                                                    AppNavPage.DATABASE -> {
+                                                } else {
+                                                    RoomDatabaseScreen(
+                                                        viewModel = viewModel,
+                                                        onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                        isReadOnly = false,
+                                                        topBarClearance = topBarClearance,
+                                                        bottomDockClearance = bottomDockClearance
+                                                    )
+                                                }
+                                            }
+                                            AppNavPage.ANALYTICS -> {
+                                                AnalyticsDashboardScreen(
+                                                    viewModel = viewModel,
+                                                    onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                    onSelectPersonnel = { personnelId ->
                                                         if (isReadOnlyUser) {
-                                                            LaunchedEffect(Unit) {
-                                                                selectedNavPage = AppNavPage.DASHBOARD
-                                                            }
+                                                            selectedDetailPersonnelId = personnelId
                                                         } else {
-                                                            RoomDatabaseScreen(
-                                                                viewModel = viewModel,
-                                                                onBack = { selectedNavPage = AppNavPage.DASHBOARD },
-                                                                isReadOnly = false,
-                                                                topBarClearance = 0.dp,
-                                                                bottomDockClearance = bottomDockClearance
-                                                            )
+                                                            val p = allPersonnelList.find { it.id == personnelId }
+                                                            if (p != null) {
+                                                                personnelToEdit = p
+                                                                showAddEditDialog = true
+                                                            }
                                                         }
-                                                    }
-                                                    AppNavPage.ANALYTICS -> {
-                                                        AnalyticsDashboardScreen(
-                                                            viewModel = viewModel,
-                                                            onBack = { selectedNavPage = AppNavPage.DASHBOARD },
-                                                            onSelectPersonnel = { personnelId ->
-                                                                if (isReadOnlyUser) {
-                                                                    selectedDetailPersonnelId = personnelId
-                                                                } else {
-                                                                    val p = allPersonnelList.find { it.id == personnelId }
-                                                                    if (p != null) {
-                                                                        personnelToEdit = p
-                                                                        showAddEditDialog = true
-                                                                    }
-                                                                }
-                                                            },
-                                                            topBarClearance = 0.dp,
-                                                            bottomDockClearance = bottomDockClearance
-                                                        )
-                                                    }
+                                                    },
+                                                    topBarClearance = topBarClearance,
+                                                    bottomDockClearance = bottomDockClearance
+                                                )
+                                            }
                                                     AppNavPage.NOTIFICATIONS -> {
                                                         // Rendered above outside the Hero + rounded-top sheet branch
                                                     }
@@ -1223,7 +1198,7 @@ fun LeaveTrackerMainApp(
                                                                 onResetLiquidGlassOptics = {
                                                                     viewModel.resetLiquidGlassOptics()
                                                                 },
-                                                                topBarClearance = 0.dp,
+                                                                topBarClearance = topBarClearance,
                                                                 bottomDockClearance = bottomDockClearance
                                                             )
                                                         }
@@ -1294,7 +1269,7 @@ fun LeaveTrackerMainApp(
                                                                         .weight(0.46f)
                                                                         .fillMaxHeight()
                                                                         .padding(
-                                                                            top = 16.dp,
+                                                                            top = topBarClearance + 12.dp,
                                                                             bottom = 16.dp,
                                                                             end = horizontalPadding
                                                                         )
@@ -1431,7 +1406,7 @@ fun LeaveTrackerMainApp(
                                                                 contentPadding = PaddingValues(
                                                                     start = horizontalPadding,
                                                                     end = horizontalPadding,
-                                                                    top = 18.dp,
+                                                                    top = topBarClearance + 10.dp,
                                                                     bottom = 14.dp
                                                                 ),
                                                                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1862,14 +1837,12 @@ fun LeaveTrackerMainApp(
                                                                     Spacer(modifier = Modifier.height(bottomListSpacer))
                                                                 }
                                                             }
-                                                        }
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
                         }
 
                         val isAddFabVisible = !showFullScreenDetail && selectedNavPage == AppNavPage.RECORDS && !isReadOnlyUser

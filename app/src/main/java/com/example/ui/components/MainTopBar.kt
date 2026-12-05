@@ -79,6 +79,8 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -111,9 +113,13 @@ fun MainTopBar(
     ) {
         val topPreset = LocalThemePreset.current
         val effectiveTopDark = topPreset?.isDark ?: isDarkMode
-        val topActiveAccent = topPreset?.primary ?: if (effectiveTopDark) CyanGlow else Color(0xFF9E96F5)
+        val topActiveAccent = topPreset?.primary ?: if (effectiveTopDark) CyanGlow else VibrantCyan
         val isLivingHeader = isLivingLuxuryMode && isDynamicAnimationsEnabled
-        val heroEdgeMistColor = heroTopStopColor(effectiveTopDark, topPreset)
+        val contentPrimary = topPreset?.textPrimary ?: if (effectiveTopDark) Color.White else SlateTextPrimary
+        val contentSecondary = topPreset?.textSecondary ?: if (effectiveTopDark) Color(0xFF94A3B8) else SlateTextSecondary
+        val logoTint = if (effectiveTopDark) Color.White else contentPrimary
+        val unifiedLogoBoxSize = 50.dp
+        val unifiedLogoImgSize = 42.dp
 
         val localDensity = LocalDensity.current
         val liveStatusBarTopPx = WindowInsets.statusBars.getTop(localDensity)
@@ -159,18 +165,13 @@ fun MainTopBar(
                 .fillMaxWidth()
                 .background(Color.Transparent)
         ) {
-            // Soft dark-hero atmospheric top scrim preserving status bar contrast without washing out hero colors
-            Box(
+            TopBarFadeToBlurOverlay(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to heroEdgeMistColor.copy(alpha = 0.42f),
-                            0.65f to heroEdgeMistColor.copy(alpha = 0.14f),
-                            1.0f to Color.Transparent
-                        )
-                    )
-                    .testTag("top_bar_fade_to_blur")
+                    .testTag("top_bar_fade_to_blur"),
+                isDarkMode = effectiveTopDark,
+                backdropLayer = backdropLayer,
+                backdropOffsetInRoot = backdropOffsetInRoot
             )
 
             BoxWithConstraints(
@@ -181,7 +182,7 @@ fun MainTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 val isCompactWidth = maxWidth < 380.dp
-                HeroLiquidGlassCapsule(
+                LiquidGlassFloatingCapsule(
                     modifier = Modifier
                         .widthIn(max = if (isExpandedListDetail) 1240.dp else 680.dp)
                         .fillMaxWidth()
@@ -203,33 +204,23 @@ fun MainTopBar(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (effectiveTopDark) Color(0xFF2B2F59) else Color(0xFFEEEFF9)
-                                    )
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = Color.White.copy(alpha = 0.72f),
-                                        shape = CircleShape
-                                    )
+                                    .size(unifiedLogoBoxSize)
                                     .graphicsLayer {
                                         if (isLivingHeader) {
                                             val s = 1f + 0.036f * headerBreath
                                             scaleX = s
                                             scaleY = s
                                         }
-                                    },
+                                    }
+                                    .testTag("top_bar_app_logo"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.app_logo),
                                     contentDescription = AppStrings.get("app_icon_desc", currentLang),
                                     contentScale = ContentScale.Fit,
-                                    colorFilter = ColorFilter.tint(
-                                        if (effectiveTopDark) Color.White else Color(0xFF282B4E)
-                                    ),
-                                    modifier = Modifier.size(28.dp)
+                                    colorFilter = ColorFilter.tint(logoTint),
+                                    modifier = Modifier.size(unifiedLogoImgSize)
                                 )
                             }
 
@@ -243,7 +234,7 @@ fun MainTopBar(
                                     },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color.White.copy(alpha = 0.80f),
+                                    color = contentSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -253,7 +244,7 @@ fun MainTopBar(
                                     },
                                     fontSize = 17.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = contentPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -275,7 +266,7 @@ fun MainTopBar(
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
                                         contentDescription = AppStrings.get("search_label", currentLang),
-                                        tint = Color.White,
+                                        tint = if (isRecordsSearchActive) topActiveAccent else contentPrimary,
                                         modifier = Modifier.size(21.dp)
                                     )
                                 }
@@ -307,7 +298,7 @@ fun MainTopBar(
                                             Icon(
                                                 imageVector = Icons.Outlined.Notifications,
                                                 contentDescription = AppStrings.get("notifications_page_title", currentLang),
-                                                tint = Color.White,
+                                                tint = contentPrimary,
                                                 modifier = Modifier.size(21.dp)
                                             )
                                         }
@@ -315,7 +306,7 @@ fun MainTopBar(
                                         Icon(
                                             imageVector = Icons.Outlined.Notifications,
                                             contentDescription = AppStrings.get("notifications_page_title", currentLang),
-                                            tint = Color.White,
+                                            tint = contentPrimary,
                                             modifier = Modifier.size(21.dp)
                                         )
                                     }
@@ -327,7 +318,7 @@ fun MainTopBar(
                         val pageLabelKey = when (selectedNavPage) {
                             AppNavPage.DASHBOARD -> "page_home_title"
                             AppNavPage.RECORDS -> "page_records_title"
-                            AppNavPage.PERMANENCE -> "page_calendar_title"
+                            AppNavPage.PERMANENCE -> "permanence_title"
                             AppNavPage.DATABASE -> "page_database_title"
                             AppNavPage.ANALYTICS -> "page_statistics_title"
                             AppNavPage.SETTINGS -> "page_settings_title"
@@ -338,8 +329,6 @@ fun MainTopBar(
                             appUpdateState is AppUpdateState.Downloading ||
                             appUpdateState is AppUpdateState.ReadyToInstall
                         val compactTopMode = isCompactWidth || hasAvailableUpdate
-                        val logoSize = 50.dp
-                        val logoImgSize = 30.dp
 
                         Row(
                             modifier = Modifier
@@ -360,16 +349,7 @@ fun MainTopBar(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(logoSize)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (effectiveTopDark) Color(0xFF2B2F59) else Color(0xFFEEEFF9)
-                                        )
-                                        .border(
-                                            width = 1.5.dp,
-                                            color = Color.White.copy(alpha = 0.72f),
-                                            shape = CircleShape
-                                        )
+                                        .size(unifiedLogoBoxSize)
                                         .graphicsLayer {
                                             if (isLivingHeader) {
                                                 val s = 1f + 0.036f * headerBreath
@@ -384,10 +364,8 @@ fun MainTopBar(
                                         painter = painterResource(id = R.drawable.app_logo),
                                         contentDescription = AppStrings.get("app_icon_desc", currentLang),
                                         contentScale = ContentScale.Fit,
-                                        colorFilter = ColorFilter.tint(
-                                            if (effectiveTopDark) Color.White else Color(0xFF282B4E)
-                                        ),
-                                        modifier = Modifier.size(logoImgSize)
+                                        colorFilter = ColorFilter.tint(logoTint),
+                                        modifier = Modifier.size(unifiedLogoImgSize)
                                     )
                                 }
 
@@ -399,9 +377,14 @@ fun MainTopBar(
                                         text = AppStrings.get(pageLabelKey, currentLang),
                                         fontSize = if (compactTopMode) 11.sp else 11.5.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color.White.copy(alpha = 0.78f),
+                                        color = contentSecondary,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = if (selectedNavPage == AppNavPage.PERMANENCE) {
+                                            Modifier.testTag("permanence_screen_title")
+                                        } else {
+                                            Modifier
+                                        }
                                     )
                                     Text(
                                         text = AppStrings.get("app_title", currentLang),
@@ -421,7 +404,7 @@ fun MainTopBar(
                                             }
                                         ),
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
+                                        color = contentPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -448,6 +431,7 @@ fun MainTopBar(
                                         updateState = appUpdateState,
                                         isDarkMode = effectiveTopDark,
                                         accentColor = topActiveAccent,
+                                        contentTint = contentPrimary,
                                         backdropLayer = backdropLayer,
                                         backdropOffsetInRoot = backdropOffsetInRoot,
                                         contentDescription = AppStrings.get("update_top_banner_desc", currentLang),
@@ -484,7 +468,7 @@ fun MainTopBar(
                                         Icon(
                                             imageVector = if (isNotifOpen) Icons.Default.NotificationsActive else Icons.Outlined.Notifications,
                                             contentDescription = AppStrings.get("header_notifications_desc", currentLang),
-                                            tint = if (isNotifOpen) RedDanger else Color.White,
+                                            tint = if (isNotifOpen) RedDanger else contentPrimary,
                                             modifier = Modifier.size(21.dp)
                                         )
                                     }
@@ -516,9 +500,9 @@ fun MainTopBar(
                                             else -> AppStrings.get("theme_light", currentLang)
                                         },
                                         tint = when {
-                                            isCustomThemeActive -> Color.White
+                                            isCustomThemeActive -> topPreset.primary
                                             isDarkMode -> AmberWarning
-                                            else -> Color.White
+                                            else -> contentPrimary
                                         },
                                         modifier = Modifier.size(21.dp)
                                     )
@@ -549,6 +533,7 @@ private fun HeaderUpdateDownloadButton(
     updateState: AppUpdateState,
     isDarkMode: Boolean,
     accentColor: Color,
+    contentTint: Color,
     backdropLayer: GraphicsLayer,
     backdropOffsetInRoot: Offset,
     contentDescription: String,
@@ -572,14 +557,14 @@ private fun HeaderUpdateDownloadButton(
                 if (updateState.totalBytes > 0L) {
                     CircularProgressIndicator(
                         progress = { updateState.progress.coerceIn(0f, 1f) },
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.28f),
+                        color = contentTint,
+                        trackColor = contentTint.copy(alpha = 0.28f),
                         strokeWidth = 2.4.dp,
                         modifier = Modifier.size(26.dp)
                     )
                 } else {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = contentTint,
                         strokeWidth = 2.4.dp,
                         modifier = Modifier.size(26.dp)
                     )
@@ -587,7 +572,7 @@ private fun HeaderUpdateDownloadButton(
                 Icon(
                     imageVector = Icons.Default.Download,
                     contentDescription = contentDescription,
-                    tint = Color.White,
+                    tint = contentTint,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -603,7 +588,7 @@ private fun HeaderUpdateDownloadButton(
                 Icon(
                     imageVector = Icons.Default.Download,
                     contentDescription = contentDescription,
-                    tint = Color.White,
+                    tint = contentTint,
                     modifier = Modifier.size(20.dp)
                 )
             }

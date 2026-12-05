@@ -405,27 +405,36 @@ fun HeroLiquidGlassIconButton(
     val buttonConfig = remember(optics, visualRadius) {
         optics.copy(cornerRadiusDp = visualRadius.value)
     }
-    val heroTintBase = if (isDarkMode) Color(0xFF14193A) else Color(0xFF33376B)
+    val heroTintBase = if (isDarkMode) Color(0xFF101C28) else Color.White
+    val hasLiveBlur = backdropLayer != null && supportsHardwareBlur
     val fillColor = when {
         fullGlassActive -> {
-            if (isSelected) activeAccent.copy(alpha = 0.28f)
-            else heroTintBase.copy(alpha = (0.16f + optics.tintScrim * 0.36f).coerceIn(0.16f, 0.52f))
+            if (isSelected) activeAccent.copy(alpha = if (isDarkMode) 0.26f else 0.22f)
+            else heroTintBase.copy(alpha = (0.14f + optics.tintScrim * 0.38f).coerceIn(0.14f, 0.52f))
         }
-        isSelected -> activeAccent.copy(alpha = 0.32f)
-        else -> Color.White.copy(alpha = 0.16f)
+        isSelected -> activeAccent.copy(alpha = if (isDarkMode) 0.28f else 0.18f)
+        isDarkMode -> Color(0xFF151E30).copy(alpha = if (hasLiveBlur) 0.46f else 0.78f)
+        else -> Color.White.copy(alpha = if (hasLiveBlur) 0.46f else 0.78f)
     }
     val borderBrush = if (fullGlassActive) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = (0.38f + optics.specularRim * 0.58f).coerceIn(0.28f, 0.96f)),
-                activeAccent.copy(alpha = (0.28f + optics.accentGlow * 0.52f).coerceIn(0.22f, 0.85f))
+                Color.White.copy(alpha = (0.36f + optics.specularRim * 0.60f).coerceIn(0.28f, 0.96f)),
+                activeAccent.copy(alpha = (0.26f + optics.accentGlow * 0.52f).coerceIn(0.22f, 0.85f))
+            )
+        )
+    } else if (isDarkMode) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isSelected) 0.48f else 0.24f),
+                activeAccent.copy(alpha = if (isSelected) 0.42f else 0.18f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = if (isSelected) 0.55f else 0.38f),
-                activeAccent.copy(alpha = if (isSelected) 0.42f else 0.20f)
+                Color.White.copy(alpha = if (isSelected) 0.88f else 0.82f),
+                activeAccent.copy(alpha = if (isSelected) 0.46f else 0.22f)
             )
         )
     }
@@ -597,17 +606,7 @@ fun PersonnelHeroHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (effectiveDark) Color(0xFF2B2F59) else Color(0xFFEEEFF9)
-                        )
-                        .border(
-                            width = 1.5.dp,
-                            color = Color.White.copy(alpha = 0.72f),
-                            shape = CircleShape
-                        ),
+                    modifier = Modifier.size(50.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -615,9 +614,9 @@ fun PersonnelHeroHeader(
                         contentDescription = AppStrings.get("app_icon_desc", currentLang),
                         contentScale = ContentScale.Fit,
                         colorFilter = ColorFilter.tint(
-                            if (effectiveDark) Color.White else PersonnelHeroTopLight
+                            if (effectiveDark) Color.White else SlateTextPrimary
                         ),
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(42.dp)
                     )
                 }
 
@@ -896,14 +895,6 @@ fun PersonnelGridCard(
 
     val localizedName = remember(personnel, currentLang) { personnel.getLocalizedName(currentLang) }
     val localizedRank = remember(personnel.rank, currentLang) { formatRank(personnel.rank, currentLang) }
-    val initials = remember(localizedName) {
-        val parts = localizedName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        when {
-            parts.size >= 2 -> "${parts[0].first()}${parts[1].first()}"
-            parts.size == 1 -> parts[0].take(2)
-            else -> "•"
-        }
-    }
     val daysBadgeText = remember(effectiveDaysSinceDuty) {
         if (effectiveDaysSinceDuty < 0L) "\u200E$effectiveDaysSinceDuty\u200E" else "$effectiveDaysSinceDuty"
     }
@@ -1277,15 +1268,31 @@ fun PersonnelGridCard(
                                     width = 1.5.dp,
                                     color = visual.color.copy(alpha = 0.45f),
                                     shape = CircleShape
-                                ),
+                                )
+                                .testTag("personnel_days_counter_${personnel.id}"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = initials,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (effectiveDark) Color.White else PersonnelHeroMidLight
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = daysBadgeText,
+                                    fontSize = if (daysBadgeText.length > 3) 17.sp else 20.sp,
+                                    lineHeight = 21.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = visual.color,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = AppStrings.get("days", currentLang),
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textSecondary,
+                                    maxLines = 1
+                                )
+                            }
                         }
 
                         // Small status indicator badge on rim
@@ -1331,14 +1338,13 @@ fun PersonnelGridCard(
                     Spacer(modifier = Modifier.height(3.dp))
 
                     Text(
-                        text = "$localizedRank • $daysBadgeText ${AppStrings.get("days", currentLang)}",
+                        text = localizedRank,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = textSecondary,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("personnel_days_counter_${personnel.id}")
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 

@@ -200,7 +200,7 @@ fun RoomDatabaseScreen(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
     ) {
         Box(modifier = Modifier.fillMaxSize().testTag("room_database_screen")) {
-            Column(modifier = Modifier.fillMaxSize().padding(top = topBarClearance)) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -246,7 +246,7 @@ fun RoomDatabaseScreen(
                         modifier = contentModifier.padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         contentPadding = PaddingValues(
-                            top = 8.dp,
+                            top = topBarClearance + 10.dp,
                             bottom = maxOf(bottomDockClearance + 24.dp, 116.dp)
                         )
                     ) {
