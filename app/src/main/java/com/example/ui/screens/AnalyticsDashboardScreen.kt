@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -262,16 +264,13 @@ fun AnalyticsDashboardScreen(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
+                                if (topBarClearance == 0.dp) {
                                     Box(
                                         modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(11.dp))
                                             .background(primaryAccent.copy(alpha = if (isDarkMode) 0.18f else 0.12f)),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -279,19 +278,20 @@ fun AnalyticsDashboardScreen(
                                             imageVector = Icons.Default.Insights,
                                             contentDescription = null,
                                             tint = primaryAccent,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = AppStrings.get("analytics_title", currentLang),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Black,
-                                            color = textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = AppStrings.get("analytics_title", currentLang),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Black,
+                                        color = textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (topBarClearance == 0.dp) {
                                         Text(
                                             text = AppStrings.get("analytics_subtitle", currentLang),
                                             style = MaterialTheme.typography.labelSmall,
@@ -427,7 +427,7 @@ fun AnalyticsDashboardScreen(
                                             .testTag("analytics_subtab_${tab.name.lowercase()}")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
                                         ) {
@@ -435,16 +435,18 @@ fun AnalyticsDashboardScreen(
                                                 imageVector = tabIcon,
                                                 contentDescription = null,
                                                 tint = if (isTabSelected) Color.White else primaryAccent,
-                                                modifier = Modifier.size(15.dp)
+                                                modifier = Modifier.size(14.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = AppStrings.get(labelKey, currentLang),
-                                                fontSize = 11.5.sp,
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 12.5.sp,
                                                 fontWeight = if (isTabSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                                 color = if (isTabSelected) Color.White else textSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
                                             )
                                         }
                                     }
@@ -464,7 +466,9 @@ fun AnalyticsDashboardScreen(
                             val slateAccent = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
                             if (isTablet) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     AnalyticsKpiCard(
@@ -474,7 +478,9 @@ fun AnalyticsDashboardScreen(
                                         icon = Icons.Default.BarChart,
                                         accent = primaryAccent,
                                         isDarkMode = isDarkMode,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
                                     )
                                     AnalyticsKpiCard(
                                         title = AppStrings.get("analytics_total_days", currentLang),
@@ -483,7 +489,9 @@ fun AnalyticsDashboardScreen(
                                         icon = Icons.Default.CalendarMonth,
                                         accent = EmeraldSuccess,
                                         isDarkMode = isDarkMode,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
                                     )
                                     AnalyticsKpiCard(
                                         title = AppStrings.get("analytics_avg_duration", currentLang),
@@ -492,7 +500,9 @@ fun AnalyticsDashboardScreen(
                                         icon = Icons.Default.Schedule,
                                         accent = slateAccent,
                                         isDarkMode = isDarkMode,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
                                     )
                                     AnalyticsKpiCard(
                                         title = AppStrings.get("analytics_eligible_now", currentLang),
@@ -501,13 +511,17 @@ fun AnalyticsDashboardScreen(
                                         icon = Icons.Default.Star,
                                         accent = AmberWarning,
                                         isDarkMode = isDarkMode,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
                                     )
                                 }
                             } else {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Max),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         AnalyticsKpiCard(
@@ -517,7 +531,9 @@ fun AnalyticsDashboardScreen(
                                             icon = Icons.Default.BarChart,
                                             accent = primaryAccent,
                                             isDarkMode = isDarkMode,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
                                         )
                                         AnalyticsKpiCard(
                                             title = AppStrings.get("analytics_total_days", currentLang),
@@ -526,11 +542,15 @@ fun AnalyticsDashboardScreen(
                                             icon = Icons.Default.CalendarMonth,
                                             accent = EmeraldSuccess,
                                             isDarkMode = isDarkMode,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
                                         )
                                     }
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Max),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         AnalyticsKpiCard(
@@ -540,7 +560,9 @@ fun AnalyticsDashboardScreen(
                                             icon = Icons.Default.Schedule,
                                             accent = slateAccent,
                                             isDarkMode = isDarkMode,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
                                         )
                                         AnalyticsKpiCard(
                                             title = AppStrings.get("analytics_eligible_now", currentLang),
@@ -549,7 +571,9 @@ fun AnalyticsDashboardScreen(
                                             icon = Icons.Default.Star,
                                             accent = AmberWarning,
                                             isDarkMode = isDarkMode,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
                                         )
                                     }
                                 }
@@ -845,9 +869,10 @@ private fun AnalyticsKpiCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelMedium,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = cardTextSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
@@ -911,7 +936,7 @@ private fun MonthlyLeavesChartCard(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -931,12 +956,16 @@ private fun MonthlyLeavesChartCard(
                             text = AppStrings.get("analytics_monthly_chart_title", currentLang),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Black,
-                            color = textPrimary
+                            color = textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = AppStrings.get("analytics_monthly_chart_sub", currentLang),
                             style = MaterialTheme.typography.labelSmall,
-                            color = textSecondary
+                            color = textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -978,13 +1007,14 @@ private fun MonthlyLeavesChartCard(
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                 ) {
                                     Text(
                                         text = AppStrings.get(labelKey, currentLang),
                                         fontSize = 11.sp,
                                         fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Bold,
-                                        color = if (active) Color.White else textSecondary
+                                        color = if (active) Color.White else textSecondary,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -1565,7 +1595,9 @@ private fun DecisionInsightsCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 InsightMiniTile(
@@ -1573,21 +1605,27 @@ private fun DecisionInsightsCard(
                     value = report.peakMonthIndex?.let { "${monthNames[it]} (${report.peakMonthCount})" } ?: "—",
                     accent = VibrantCyan,
                     isDarkMode = isDarkMode,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
                 InsightMiniTile(
                     label = AppStrings.get("analytics_top_rank", currentLang),
                     value = report.topRankRaw?.let { formatRank(it, currentLang) } ?: "—",
                     accent = RoyalBlueAccent,
                     isDarkMode = isDarkMode,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
                 InsightMiniTile(
                     label = AppStrings.get("analytics_top_leave_type", currentLang),
                     value = report.topLeaveTypeRaw?.let { formatLeaveType(it, currentLang) } ?: "—",
                     accent = EmeraldSuccess,
                     isDarkMode = isDarkMode,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
             }
 
@@ -1668,9 +1706,10 @@ private fun InsightMiniTile(
             Text(
                 text = value,
                 fontSize = 11.5.sp,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.Black,
                 color = accent,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -1853,7 +1892,7 @@ private fun PersonnelAnnualStatCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -1888,15 +1927,17 @@ private fun PersonnelAnnualStatCard(
                     }
 
                     Box(
-                        modifier = Modifier.liquidGlassPanel(
-                            shape = RoundedCornerShape(10.dp),
-                            cornerRadius = 10.dp,
-                            isDark = isDarkMode,
-                            accent = if (stat.isEligible) AmberWarning else refColor,
-                            secondaryAccent = refColor,
-                            isSelected = true,
-                            softTintWhenSelected = true
-                        )
+                        modifier = Modifier
+                            .weight(0.46f, fill = false)
+                            .liquidGlassPanel(
+                                shape = RoundedCornerShape(10.dp),
+                                cornerRadius = 10.dp,
+                                isDark = isDarkMode,
+                                accent = if (stat.isEligible) AmberWarning else refColor,
+                                secondaryAccent = refColor,
+                                isSelected = true,
+                                softTintWhenSelected = true
+                            )
                     ) {
                         val formattedRefDays = if (stat.daysSinceReference < 0L) {
                             "\u200E${stat.daysSinceReference}\u200E"
@@ -1907,8 +1948,12 @@ private fun PersonnelAnnualStatCard(
                             text = "${AppStrings.get("analytics_elapsed_since_ref", currentLang)} $formattedRefDays ${AppStrings.get("days", currentLang)}" +
                                 if (stat.isEligible) " • ${AppStrings.get("badge_eligible", currentLang)}" else "",
                             fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (stat.isEligible) AmberWarning else refColor,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }

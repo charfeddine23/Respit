@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -172,13 +173,14 @@ fun MainTopBar(
                     .testTag("top_bar_fade_to_blur")
             )
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = preservedStatusBarTopDp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val isCompactWidth = maxWidth < 380.dp
                 HeroLiquidGlassCapsule(
                     modifier = Modifier
                         .widthIn(max = if (isExpandedListDetail) 1240.dp else 680.dp)
@@ -332,23 +334,33 @@ fun MainTopBar(
                             AppNavPage.NOTIFICATIONS -> "notifications_page_title"
                         }
 
+                        val hasAvailableUpdate = appUpdateState is AppUpdateState.UpdateAvailable ||
+                            appUpdateState is AppUpdateState.Downloading ||
+                            appUpdateState is AppUpdateState.ReadyToInstall
+                        val compactTopMode = isCompactWidth || hasAvailableUpdate
+                        val logoSize = 50.dp
+                        val logoImgSize = 30.dp
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                .padding(
+                                    horizontal = if (compactTopMode) 10.dp else 12.dp,
+                                    vertical = 8.dp
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(if (compactTopMode) 4.dp else 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (compactTopMode) 8.dp else 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("app_title_row")
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(50.dp)
+                                        .size(logoSize)
                                         .clip(CircleShape)
                                         .background(
                                             if (effectiveTopDark) Color(0xFF2B2F59) else Color(0xFFEEEFF9)
@@ -375,7 +387,7 @@ fun MainTopBar(
                                         colorFilter = ColorFilter.tint(
                                             if (effectiveTopDark) Color.White else Color(0xFF282B4E)
                                         ),
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier.size(logoImgSize)
                                     )
                                 }
 
@@ -385,7 +397,7 @@ fun MainTopBar(
                                 ) {
                                     Text(
                                         text = AppStrings.get(pageLabelKey, currentLang),
-                                        fontSize = 11.5.sp,
+                                        fontSize = if (compactTopMode) 11.sp else 11.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = Color.White.copy(alpha = 0.78f),
                                         maxLines = 1,
@@ -395,8 +407,18 @@ fun MainTopBar(
                                         text = AppStrings.get("app_title", currentLang),
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             fontFamily = if (isArabicTitle) KufiArabicBrandFontFamily else FontFamily.Default,
-                                            fontSize = if (isArabicTitle) 19.sp else 18.5.sp,
-                                            lineHeight = if (isArabicTitle) 24.sp else 23.sp
+                                            fontSize = when {
+                                                compactTopMode && isArabicTitle -> 16.5.sp
+                                                compactTopMode -> 15.5.sp
+                                                isArabicTitle -> 19.sp
+                                                else -> 18.5.sp
+                                            },
+                                            lineHeight = when {
+                                                compactTopMode && isArabicTitle -> 21.sp
+                                                compactTopMode -> 20.sp
+                                                isArabicTitle -> 24.sp
+                                                else -> 23.sp
+                                            }
                                         ),
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White,
@@ -408,11 +430,8 @@ fun MainTopBar(
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(if (compactTopMode) 2.dp else 4.dp)
                             ) {
-                                val hasAvailableUpdate = appUpdateState is AppUpdateState.UpdateAvailable ||
-                                    appUpdateState is AppUpdateState.Downloading ||
-                                    appUpdateState is AppUpdateState.ReadyToInstall
 
                                 AnimatedVisibility(
                                     visible = hasAvailableUpdate,

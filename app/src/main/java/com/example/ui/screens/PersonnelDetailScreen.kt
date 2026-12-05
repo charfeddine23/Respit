@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -119,7 +121,8 @@ fun PersonnelDetailScreen(
     onQuickAddLeave: (() -> Unit)? = null,
     topClearance: Dp = 0.dp,
     bottomClearance: Dp = 0.dp,
-    respectStatusBarInset: Boolean = true
+    respectStatusBarInset: Boolean = true,
+    isSplitPane: Boolean = false
 ) {
     BackHandler { onBack() }
 
@@ -237,55 +240,19 @@ fun PersonnelDetailScreen(
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
         ) {
-            // 1. Minimalist Profile Top Bar (Mockup Screen 2: Back / Centered Profile / Edit Pencil)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = resolvedTopPadding,
-                        bottom = 10.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
+            if (isSplitPane) {
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .liquidGlass(
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = 3.dp,
-                            isDark = effectiveDark,
-                            cornerRadius = 16.dp
-                        )
-                        .clickable(onClick = onBack)
-                        .testTag("personnel_detail_back_btn"),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (resolvedTopPadding > 12.dp) resolvedTopPadding - 4.dp else 4.dp,
+                            bottom = 6.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = AppStrings.get("personnel_detail_back_desc", currentLang),
-                        tint = textPrimary,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = AppStrings.get("page_profile_title", currentLang),
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (!isReadOnly) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
@@ -295,19 +262,116 @@ fun PersonnelDetailScreen(
                                 isDark = effectiveDark,
                                 cornerRadius = 16.dp
                             )
-                            .clickable(onClick = onEdit)
-                            .testTag("personnel_detail_top_edit_btn_${personnel.id}"),
+                            .clickable(onClick = onBack)
+                            .testTag("personnel_detail_back_btn"),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = AppStrings.get("edit", currentLang),
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = AppStrings.get("personnel_detail_back_desc", currentLang),
                             tint = textPrimary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(48.dp))
+
+                    if (!isReadOnly) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .liquidGlass(
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = 3.dp,
+                                    isDark = effectiveDark,
+                                    cornerRadius = 16.dp
+                                )
+                                .clickable(onClick = onEdit)
+                                .testTag("personnel_detail_top_edit_btn_${personnel.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = AppStrings.get("edit", currentLang),
+                                tint = textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(48.dp))
+                    }
+                }
+            } else {
+                // 1. Minimalist Profile Top Bar (Mockup Screen 2: Back / Centered Profile / Edit Pencil)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = resolvedTopPadding,
+                            bottom = 10.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .liquidGlass(
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = 3.dp,
+                                isDark = effectiveDark,
+                                cornerRadius = 16.dp
+                            )
+                            .clickable(onClick = onBack)
+                            .testTag("personnel_detail_back_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = AppStrings.get("personnel_detail_back_desc", currentLang),
+                            tint = textPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = AppStrings.get("page_profile_title", currentLang),
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (!isReadOnly) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .liquidGlass(
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = 3.dp,
+                                    isDark = effectiveDark,
+                                    cornerRadius = 16.dp
+                                )
+                                .clickable(onClick = onEdit)
+                                .testTag("personnel_detail_top_edit_btn_${personnel.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = AppStrings.get("edit", currentLang),
+                                tint = textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(48.dp))
+                    }
                 }
             }
 
@@ -543,7 +607,9 @@ fun PersonnelDetailScreen(
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             ProfilePastelStatCard(
@@ -554,7 +620,9 @@ fun PersonnelDetailScreen(
                                 effectiveDark = effectiveDark,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             ProfilePastelStatCard(
                                 icon = Icons.Default.History,
@@ -564,12 +632,16 @@ fun PersonnelDetailScreen(
                                 effectiveDark = effectiveDark,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             ProfilePastelStatCard(
@@ -580,7 +652,9 @@ fun PersonnelDetailScreen(
                                 effectiveDark = effectiveDark,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             ProfilePastelStatCard(
                                 icon = Icons.Default.CalendarMonth,
@@ -590,7 +664,9 @@ fun PersonnelDetailScreen(
                                 effectiveDark = effectiveDark,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                         }
 
@@ -658,7 +734,9 @@ fun PersonnelDetailScreen(
                             }
 
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -666,7 +744,9 @@ fun PersonnelDetailScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     color = innerSurface,
                                     border = BorderStroke(1.dp, innerBorder),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -679,14 +759,24 @@ fun PersonnelDetailScreen(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "${AppStrings.get("benefit_date", currentLang)} ${personnel.formattedStartDate}",
-                                            fontSize = 11.sp,
-                                            color = textSecondary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = AppStrings.get("benefit_date", currentLang),
+                                                fontSize = 10.sp,
+                                                color = textSecondary,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = personnel.formattedStartDate,
+                                                fontSize = 11.5.sp,
+                                                color = textPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
 
@@ -701,17 +791,31 @@ fun PersonnelDetailScreen(
                                         1.dp,
                                         if (personnel.isOverdue) RedDanger.copy(alpha = 0.45f) else innerBorder
                                     ),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
                                 ) {
-                                    Text(
-                                        text = "${AppStrings.get("return_date", currentLang)} ${personnel.formattedReturnDate}",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (personnel.isOverdue) RedDanger else textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
-                                    )
+                                    ) {
+                                        Text(
+                                            text = AppStrings.get("return_date", currentLang),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (personnel.isOverdue) RedDanger.copy(alpha = 0.85f) else textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = personnel.formattedReturnDate,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (personnel.isOverdue) RedDanger else textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -1249,9 +1353,10 @@ private fun ProfilePastelStatCard(
             Text(
                 text = label,
                 fontSize = 11.5.sp,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = textSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )

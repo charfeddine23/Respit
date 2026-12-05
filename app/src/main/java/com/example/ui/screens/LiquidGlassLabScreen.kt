@@ -177,8 +177,8 @@ fun LiquidGlassLabScreen(
             .testTag("liquid_glass_lab_screen")
     ) {
         val availableHeight = maxHeight
-        val previewLensHeight = (availableHeight * 0.22f).coerceIn(124.dp, 172.dp)
-        val controlsSheetMaxHeight = (availableHeight * 0.36f).coerceIn(160.dp, 310.dp)
+        val previewLensHeight = (availableHeight * 0.21f).coerceIn(128.dp, 166.dp)
+        val controlsSheetMaxHeight = (availableHeight * 0.33f).coerceIn(150.dp, 260.dp)
 
         Column(
             modifier = Modifier
@@ -431,6 +431,7 @@ fun LiquidGlassLabScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .heightIn(min = 180.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .border(
                     width = 1.dp,
@@ -541,12 +542,12 @@ fun LiquidGlassLabScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
@@ -559,6 +560,7 @@ fun LiquidGlassLabScreen(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
                                 color = Color.White,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
@@ -571,7 +573,10 @@ fun LiquidGlassLabScreen(
                             ),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = textPrimary
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
 
@@ -580,7 +585,9 @@ fun LiquidGlassLabScreen(
                             text = AppStrings.get("liquid_glass_lab_title", currentLang),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = textPrimary
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -593,7 +600,9 @@ fun LiquidGlassLabScreen(
                             ),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = textSecondary
+                            color = textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

@@ -1344,29 +1344,37 @@ fun PersonnelGridCard(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Surface(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onPrimaryAction()
-                    },
-                    shape = CircleShape,
-                    color = ctaPillColor,
+                Box(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 104.dp, minHeight = 36.dp)
-                        .testTag("personnel_card_cta_${personnel.id}")
+                        .defaultMinSize(minWidth = 104.dp, minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onPrimaryAction()
+                        }
+                        .testTag("personnel_card_cta_${personnel.id}"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        shape = CircleShape,
+                        color = ctaPillColor,
+                        modifier = Modifier.defaultMinSize(minWidth = 104.dp, minHeight = 36.dp)
                     ) {
-                        Text(
-                            text = ctaLabel,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = ctaLabel,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

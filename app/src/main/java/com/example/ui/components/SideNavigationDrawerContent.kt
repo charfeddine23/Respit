@@ -342,13 +342,13 @@ fun SideNavigationDrawerContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 82.dp)
+                            .defaultMinSize(minHeight = if (isFullScreenPage) 60.dp else 82.dp)
                             .liquidGlass(
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = 6.dp,
+                                shape = RoundedCornerShape(if (isFullScreenPage) 20.dp else 24.dp),
+                                elevation = if (isFullScreenPage) 4.dp else 6.dp,
                                 borderAlpha = 0.92f,
                                 isDark = effectiveDark,
-                                cornerRadius = 24.dp
+                                cornerRadius = if (isFullScreenPage) 20.dp else 24.dp
                             )
                             .testTag("drawer_header_language_card")
                     ) {
@@ -356,14 +356,14 @@ fun SideNavigationDrawerContent(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(if (isFullScreenPage) 10.dp else 14.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(if (isFullScreenPage) 42.dp else 56.dp)
                                     .liquidGlassPanel(
-                                        shape = RoundedCornerShape(16.dp),
-                                        cornerRadius = 16.dp,
+                                        shape = RoundedCornerShape(if (isFullScreenPage) 13.dp else 16.dp),
+                                        cornerRadius = if (isFullScreenPage) 13.dp else 16.dp,
                                         isDark = effectiveDark,
                                         accent = headerPrimary,
                                         secondaryAccent = RoyalBlueAccent,
@@ -379,11 +379,14 @@ fun SideNavigationDrawerContent(
                                     colorFilter = ColorFilter.tint(
                                         if (effectiveDark) Color.White else MaterialTheme.colorScheme.primary
                                     ),
-                                    modifier = Modifier.size(width = 44.dp, height = 38.dp)
+                                    modifier = Modifier.size(
+                                        width = if (isFullScreenPage) 30.dp else 44.dp,
+                                        height = if (isFullScreenPage) 28.dp else 38.dp
+                                    )
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(if (isFullScreenPage) 10.dp else 12.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
                                 val isArabicTitle = currentLang == AppLanguage.ARABIC
@@ -391,18 +394,24 @@ fun SideNavigationDrawerContent(
                                     text = AppStrings.get("app_title", currentLang),
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = if (isArabicTitle) KufiArabicBrandFontFamily else FontFamily.Default,
-                                        fontSize = if (isArabicTitle) 21.sp else 17.sp,
-                                        lineHeight = if (isArabicTitle) 26.sp else 22.sp
+                                        fontSize = if (isFullScreenPage) {
+                                            if (isArabicTitle) 17.sp else 15.5.sp
+                                        } else {
+                                            if (isArabicTitle) 21.sp else 17.sp
+                                        },
+                                        lineHeight = if (isFullScreenPage) 21.sp else if (isArabicTitle) 26.sp else 22.sp
                                     ),
                                     fontWeight = FontWeight.Bold,
-                                    color = textPrimary
+                                    color = textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = AppStrings.get("app_subtitle", currentLang),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = headerPrimary,
                                     fontSize = 11.sp,
-                                    maxLines = 2,
+                                    maxLines = if (isFullScreenPage) 1 else 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }

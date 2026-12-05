@@ -13,10 +13,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -266,7 +270,7 @@ fun PermanenceScreen(
                 start = horizPad,
                 end = horizPad,
                 top = topBarClearance + 10.dp,
-                bottom = bottomDockClearance + 22.dp
+                bottom = maxOf(bottomDockClearance + 24.dp, 112.dp)
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -605,13 +609,13 @@ private fun PermanenceHeaderCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconButton(
                     onClick = onBack,
@@ -623,28 +627,6 @@ private fun PermanenceHeaderCard(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = AppStrings.get("back", currentLang),
                         tint = textPrimary
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .liquidGlassPanel(
-                            shape = RoundedCornerShape(14.dp),
-                            cornerRadius = 14.dp,
-                            isDark = effectiveDark,
-                            accent = primaryAccent,
-                            secondaryAccent = secondaryAccent,
-                            isSelected = true,
-                            softTintWhenSelected = true
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Shield,
-                        contentDescription = null,
-                        tint = primaryAccent,
-                        modifier = Modifier.size(22.dp)
                     )
                 }
 
@@ -997,7 +979,9 @@ private fun PermanenceKpiStrip(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             PermanenceKpiCard(
@@ -1013,7 +997,9 @@ private fun PermanenceKpiStrip(
                 effectiveDark = effectiveDark,
                 textPrimary = textPrimary,
                 textSecondary = textSecondary,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
 
             PermanenceKpiCard(
@@ -1025,12 +1011,16 @@ private fun PermanenceKpiStrip(
                 effectiveDark = effectiveDark,
                 textPrimary = textPrimary,
                 textSecondary = textSecondary,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             PermanenceKpiCard(
@@ -1042,7 +1032,9 @@ private fun PermanenceKpiStrip(
                 effectiveDark = effectiveDark,
                 textPrimary = textPrimary,
                 textSecondary = textSecondary,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
 
             PermanenceKpiCard(
@@ -1054,7 +1046,9 @@ private fun PermanenceKpiStrip(
                 effectiveDark = effectiveDark,
                 textPrimary = textPrimary,
                 textSecondary = textSecondary,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
         }
     }
@@ -1126,19 +1120,22 @@ private fun PermanenceKpiCard(
             Text(
                 text = title,
                 fontSize = 11.5.sp,
+                lineHeight = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = textSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = subtitle,
                 fontSize = 10.5.sp,
+                lineHeight = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -1368,7 +1365,7 @@ private fun PermanenceViewModeTabs(
                     .testTag("permanence_tab_${tab.name.lowercase()}")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -1376,16 +1373,18 @@ private fun PermanenceViewModeTabs(
                         imageVector = icon,
                         contentDescription = null,
                         tint = if (selected) primaryAccent else textSecondary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = AppStrings.get(labelKey, currentLang),
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (selected) textPrimary else textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -1393,6 +1392,7 @@ private fun PermanenceViewModeTabs(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PermanenceLegendStrip(
     currentLang: AppLanguage,
@@ -1400,12 +1400,12 @@ private fun PermanenceLegendStrip(
     primaryAccent: Color,
     textSecondary: Color
 ) {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         PermanenceLegendDot(
             color = AmberWarning,
@@ -1571,8 +1571,9 @@ private fun PermanenceWeekBlockCard(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
@@ -1599,9 +1600,7 @@ private fun PermanenceWeekBlockCard(
                                     text = "($dayNumbersLabel)",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = textSecondary
                                 )
                             }
 
@@ -1698,20 +1697,11 @@ private fun PermanenceWeekdayMiniCell(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = shortWeekdayLabel(dayEval.dayOfWeek, currentLang),
-                    fontSize = 9.5.sp,
-                    fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = primaryAccent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
                 Box(
                     modifier = Modifier
                         .size(22.dp)
@@ -1730,6 +1720,15 @@ private fun PermanenceWeekdayMiniCell(
                         maxLines = 1
                     )
                 }
+                Text(
+                    text = shortWeekdayLabel(dayEval.dayOfWeek, currentLang),
+                    fontSize = 9.5.sp,
+                    fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = primaryAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
             }
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -2103,14 +2102,15 @@ private fun PermanenceRosterFairnessCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "${AppStrings.get("permanence_weekday_badge", currentLang)}: ${stat.weekdayCount} • ${AppStrings.get("permanence_weekends_unit", currentLang)}: ${stat.weekendBlocksCount}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
-                    color = textSecondary
+                    color = textSecondary,
+                    modifier = Modifier.weight(1f)
                 )
                 val targetFormatted = String.format(Locale.US, "%.1f", stat.fairTargetDays)
                 val restTxt = stat.minRestGapDays?.let {
@@ -2120,7 +2120,9 @@ private fun PermanenceRosterFairnessCard(
                     text = "${AppStrings.get("permanence_fair_target_label", currentLang)} $targetFormatted$restTxt",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = primaryAccent
+                    color = primaryAccent,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

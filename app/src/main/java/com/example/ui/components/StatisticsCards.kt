@@ -188,7 +188,8 @@ fun StatisticsSection(
                     fontWeight = FontWeight.ExtraBold,
                     color = textPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
 
@@ -276,7 +277,7 @@ private fun SeriesGradientCarouselCard(
     Box(
         modifier = Modifier
             .width(206.dp)
-            .height(132.dp)
+            .defaultMinSize(minHeight = 132.dp)
             .shadow(
                 elevation = if (isSelected) 10.dp else 6.dp,
                 shape = cardShape,
@@ -316,9 +317,8 @@ private fun SeriesGradientCarouselCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

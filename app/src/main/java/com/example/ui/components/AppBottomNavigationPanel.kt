@@ -212,7 +212,7 @@ fun AppBottomNavigationPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             LiquidGlassFloatingCapsule(
@@ -230,7 +230,7 @@ fun AppBottomNavigationPanel(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
                 ) {
                     if (hasMeasuredBounds && lensWidth > 0f) {
                         val lensWidthDp = with(density) { lensWidth.toDp() }
@@ -263,7 +263,7 @@ fun AppBottomNavigationPanel(
 
                     Row(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         visibleTabs.forEach { tab ->
@@ -677,7 +677,7 @@ private fun BottomNavItem(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 3.dp, vertical = 4.dp)
+            .padding(horizontal = 2.dp, vertical = 4.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
@@ -730,11 +730,13 @@ private fun BottomNavItem(
 
             Text(
                 text = label,
-                fontSize = 9.5.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.5.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = itemColor,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                softWrap = true,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

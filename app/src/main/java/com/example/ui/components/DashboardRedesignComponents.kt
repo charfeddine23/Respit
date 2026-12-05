@@ -8,10 +8,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -375,7 +377,9 @@ fun DashboardQuickActionRow(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -388,7 +392,9 @@ fun DashboardQuickActionRow(
                     badgeCount = 0,
                     testTag = "action_btn_add_personnel",
                     onClick = onAddPersonnel,
-                    modifier = Modifier.weight(1.06f)
+                    modifier = Modifier
+                        .weight(1.06f)
+                        .fillMaxHeight()
                 )
             }
 
@@ -400,7 +406,9 @@ fun DashboardQuickActionRow(
                 badgeCount = urgentCount,
                 testTag = "action_btn_urgent_alerts",
                 onClick = onOpenUrgentAlerts,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             )
 
             if (!isReadOnly) {
@@ -412,7 +420,9 @@ fun DashboardQuickActionRow(
                     badgeCount = 0,
                     testTag = "action_btn_room_db",
                     onClick = onOpenDatabase,
-                    modifier = Modifier.weight(0.96f)
+                    modifier = Modifier
+                        .weight(0.96f)
+                        .fillMaxHeight()
                 )
             }
         }
@@ -448,7 +458,7 @@ private fun SessionGradientActionTile(
             .border(1.dp, Color.White.copy(alpha = 0.22f), tileShape)
             .clickable(onClick = onClick)
             .testTag(testTag)
-            .padding(horizontal = 11.dp, vertical = 10.dp)
+            .padding(horizontal = 9.dp, vertical = 9.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -496,8 +506,9 @@ private fun SessionGradientActionTile(
                 text = label,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                maxLines = 1,
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

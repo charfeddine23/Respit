@@ -242,10 +242,11 @@ fun DashboardListPane(
                     ) {
                         Text(
                             text = AppStrings.get("personnel_overview_title", currentLang),
-                            fontSize = 23.sp,
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = dashTextPrimary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f, fill = false)
@@ -469,7 +470,8 @@ fun DashboardListPane(
                         fontWeight = FontWeight.ExtraBold,
                         color = dashTextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Box(
                         modifier = Modifier

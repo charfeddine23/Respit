@@ -1350,7 +1350,8 @@ fun LeaveTrackerMainApp(
                                                                             },
                                                                             topClearance = 0.dp,
                                                                             bottomClearance = 16.dp,
-                                                                            respectStatusBarInset = false
+                                                                            respectStatusBarInset = false,
+                                                                            isSplitPane = true
                                                                         )
                                                                     } else {
                                                                         DashboardDetailPlaceholderCard(

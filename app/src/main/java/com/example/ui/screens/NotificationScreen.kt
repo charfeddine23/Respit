@@ -243,7 +243,8 @@ fun NotificationScreen(
                                     fontWeight = FontWeight.Black,
                                     color = textPrimary,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (notifications.isNotEmpty()) {
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -374,6 +375,7 @@ fun NotificationScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(IntrinsicSize.Max)
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -388,7 +390,9 @@ fun NotificationScreen(
                                 onClick = {
                                     selectedFilter = if (selectedFilter == "URGENT") "ALL" else "URGENT"
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             AlertKpiTile(
                                 label = AppStrings.get("notif_summary_upcoming", currentLang),
@@ -401,7 +405,9 @@ fun NotificationScreen(
                                 onClick = {
                                     selectedFilter = if (selectedFilter == "APPROACHING") "ALL" else "APPROACHING"
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             AlertKpiTile(
                                 label = AppStrings.get("notif_summary_eligible", currentLang),
@@ -414,7 +420,9 @@ fun NotificationScreen(
                                 onClick = {
                                     selectedFilter = if (selectedFilter == "ELIGIBLE") "ALL" else "ELIGIBLE"
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                             AlertKpiTile(
                                 label = AppStrings.get("notif_summary_total", currentLang),
@@ -425,7 +433,9 @@ fun NotificationScreen(
                                 isDark = effectiveDark,
                                 haptic = haptic,
                                 onClick = { selectedFilter = "ALL" },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
                             )
                         }
 
@@ -828,9 +838,10 @@ private fun AlertKpiTile(
             Text(
                 text = label,
                 fontSize = 9.5.sp,
+                lineHeight = 11.5.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                 color = textSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )

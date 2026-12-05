@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -199,116 +201,6 @@ fun RoomDatabaseScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize().testTag("room_database_screen")) {
             Column(modifier = Modifier.fillMaxSize().padding(top = topBarClearance)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 720.dp)
-                            .liquidGlass(
-                                shape = RoundedCornerShape(24.dp),
-                                elevation = 5.dp,
-                                borderAlpha = 0.9f,
-                                isDark = effectiveDark,
-                                cornerRadius = 24.dp
-                            )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .liquidGlassPanel(
-                                            shape = RoundedCornerShape(13.dp),
-                                            cornerRadius = 13.dp,
-                                            isDark = effectiveDark,
-                                            accent = primaryAccent,
-                                            secondaryAccent = secondaryAccent,
-                                            isSelected = true,
-                                            softTintWhenSelected = false
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Storage,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = AppStrings.get("nav_database", currentLang),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Black,
-                                        color = textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = AppStrings.get("room_db_sub", currentLang),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(8.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .liquidGlassPanel(
-                                        shape = RoundedCornerShape(50.dp),
-                                        cornerRadius = 50.dp,
-                                        isDark = effectiveDark,
-                                        accent = EmeraldSuccess,
-                                        secondaryAccent = EmeraldSuccess,
-                                        isSelected = true,
-                                        softTintWhenSelected = true
-                                    )
-                                    .testTag("room_ksp_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(EmeraldSuccess)
-                                    )
-                                    Text(
-                                        text = "${AppStrings.get("room_status_ready", currentLang)} • ${personnelCount + leavesCount}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.5.sp,
-                                        color = EmeraldSuccess,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -436,14 +328,15 @@ fun RoomDatabaseScreen(
                                         ) {
                                             Box(
                                                 contentAlignment = Alignment.Center,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
                                             ) {
                                                 Text(
                                                     text = label,
                                                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                    fontSize = 12.sp,
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 13.sp,
                                                     color = if (selected) Color.White else textSecondary,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                     textAlign = TextAlign.Center
                                                 )
@@ -600,9 +493,80 @@ private fun RoomDatabaseHeaderCard(
             )
             .testTag("room_header_card")
     ) {
+        val headerTextPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+        val headerAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Storage,
+                        contentDescription = null,
+                        tint = headerAccent,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = AppStrings.get("nav_database", currentLang),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Black,
+                        color = headerTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .liquidGlassPanel(
+                            shape = RoundedCornerShape(50.dp),
+                            cornerRadius = 50.dp,
+                            isDark = effectiveDark,
+                            accent = EmeraldSuccess,
+                            secondaryAccent = EmeraldSuccess,
+                            isSelected = true,
+                            softTintWhenSelected = true
+                        )
+                        .testTag("room_ksp_badge")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldSuccess)
+                        )
+                        Text(
+                            text = "${AppStrings.get("room_status_ready", currentLang)} • ${personnelCount + leavesCount}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.5.sp,
+                            color = EmeraldSuccess,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 RoomStatBox(
@@ -611,7 +575,9 @@ private fun RoomDatabaseHeaderCard(
                     icon = Icons.Default.Person,
                     color = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan,
                     isDarkMode = effectiveDark,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
                 RoomStatBox(
                     label = AppStrings.get("room_total_leaves_count", currentLang),
@@ -619,7 +585,9 @@ private fun RoomDatabaseHeaderCard(
                     icon = Icons.Default.FlightTakeoff,
                     color = EmeraldSuccess,
                     isDarkMode = effectiveDark,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                 )
             }
 
@@ -1004,14 +972,19 @@ private fun RoomPersonnelRowCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = personnel.getLocalizedName(currentLang),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = textPrimary
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier.liquidGlassPanel(
                             shape = RoundedCornerShape(8.dp),
@@ -1029,6 +1002,7 @@ private fun RoomPersonnelRowCard(
                             color = statusColor,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -1145,14 +1119,19 @@ private fun RoomLeaveRecordRowCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = Personnel.resolveLocalizedName(leave.personnelName, leave.personnelNameLatin, currentLang),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = textPrimary
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier.liquidGlassPanel(
                             shape = RoundedCornerShape(8.dp),
@@ -1170,6 +1149,7 @@ private fun RoomLeaveRecordRowCard(
                             color = leaveAccent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -1317,11 +1297,23 @@ private fun DiagnosticRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = labelColor)
-        Text(text = value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = valueColor)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = labelColor,
+            modifier = Modifier.weight(0.45f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(0.55f)
+        )
     }
 }
 
