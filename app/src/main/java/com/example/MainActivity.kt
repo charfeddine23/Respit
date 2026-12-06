@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -171,7 +170,6 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LiquidGlassDefaults
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.MyApplicationTheme
-import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.VibrantCyan
@@ -439,10 +437,8 @@ fun LeaveTrackerMainApp(
     val personnelList by viewModel.filteredPersonnel.collectAsState()
     val allPersonnelList by viewModel.allPersonnel.collectAsState()
     val allLeavesList by viewModel.allLeaves.collectAsState()
-    val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsState()
     val dutyReferenceMap by viewModel.dutyReferenceMap.collectAsState()
     val lastShortLeaveMap by viewModel.lastShortLeaveMap.collectAsState()
-    val upcomingScheduledLeavesMap by viewModel.upcomingScheduledLeavesMap.collectAsState()
     val stats by viewModel.stats.collectAsState()
     val uniqueRanks by viewModel.uniqueRanks.collectAsState()
 
@@ -561,7 +557,6 @@ fun LeaveTrackerMainApp(
 
     var showAddEditDialog by remember { mutableStateOf(false) }
     var showAddLeaveDialog by remember { mutableStateOf(false) }
-    var addLeaveInitialFutureMode by remember { mutableStateOf(false) }
     var quickLeavePersonnelId by remember { mutableStateOf<Long?>(null) }
     var personnelToEdit by remember { mutableStateOf<Personnel?>(null) }
     var personnelToDelete by remember { mutableStateOf<Personnel?>(null) }
@@ -881,7 +876,6 @@ fun LeaveTrackerMainApp(
                                     .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                         fabHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         quickLeavePersonnelId = null
-                                        addLeaveInitialFutureMode = false
                                         showAddLeaveDialog = true
                                     }
                                     .testTag("add_personnel_fab"),
@@ -1008,15 +1002,6 @@ fun LeaveTrackerMainApp(
                                     onQuickAddLeave = {
                                         if (!isReadOnlyUser) {
                                             quickLeavePersonnelId = selectedDetailPerson.id
-                                            addLeaveInitialFutureMode = false
-                                            showAddLeaveDialog = true
-                                        }
-                                    },
-                                    upcomingScheduledLeaves = upcomingScheduledLeavesMap[selectedDetailPerson.id].orEmpty(),
-                                    onScheduleFutureLeave = {
-                                        if (!isReadOnlyUser) {
-                                            quickLeavePersonnelId = selectedDetailPerson.id
-                                            addLeaveInitialFutureMode = true
                                             showAddLeaveDialog = true
                                         }
                                     },
@@ -1354,15 +1339,6 @@ fun LeaveTrackerMainApp(
                                                                             onQuickAddLeave = {
                                                                                 if (!isReadOnlyUser) {
                                                                                     quickLeavePersonnelId = panePerson.id
-                                                                                    addLeaveInitialFutureMode = false
-                                                                                    showAddLeaveDialog = true
-                                                                                }
-                                                                            },
-                                                                            upcomingScheduledLeaves = upcomingScheduledLeavesMap[panePerson.id].orEmpty(),
-                                                                            onScheduleFutureLeave = {
-                                                                                if (!isReadOnlyUser) {
-                                                                                    quickLeavePersonnelId = panePerson.id
-                                                                                    addLeaveInitialFutureMode = true
                                                                                     showAddLeaveDialog = true
                                                                                 }
                                                                             },
@@ -1392,7 +1368,6 @@ fun LeaveTrackerMainApp(
                                                                 allLeavesList = allLeavesList,
                                                                 dutyReferenceMap = dutyReferenceMap,
                                                                 lastShortLeaveMap = lastShortLeaveMap,
-                                                                upcomingScheduledLeavesMap = upcomingScheduledLeavesMap,
                                                                 stats = stats,
                                                                 searchQuery = searchQuery,
                                                                 recentSearches = recentSearches,
@@ -1422,7 +1397,6 @@ fun LeaveTrackerMainApp(
                                                                 },
                                                                 onOpenAddLeave = {
                                                                     quickLeavePersonnelId = null
-                                                                    addLeaveInitialFutureMode = false
                                                                     showAddLeaveDialog = true
                                                                 },
                                                                 onOpenFilterDialog = { showFilterSortDialog = true },
@@ -1521,7 +1495,6 @@ fun LeaveTrackerMainApp(
                                                                     item {
                                                                         val secondaryFilters = remember(stats, currentLang) {
                                                                             listOf(
-                                                                                Triple("SCHEDULED_FUTURE", stripLeadingEmojiPrefix(AppStrings.get("filter_scheduled_future", currentLang)) to Icons.Default.Schedule, stats.scheduledUpcoming to PurpleAccent),
                                                                                 Triple("ELIGIBLE", stripLeadingEmojiPrefix(AppStrings.get("status_eligible", currentLang)) to Icons.Default.Star, stats.eligible to AmberWarning),
                                                                                 Triple("RETURNING_TODAY", stripLeadingEmojiPrefix(AppStrings.get("status_returning_today", currentLang)) to Icons.Default.NotificationsActive, stats.returningToday to AmberWarning),
                                                                                 Triple("OVERDUE", stripLeadingEmojiPrefix(AppStrings.get("status_overdue", currentLang)) to Icons.Default.Warning, stats.overdue to RedDanger)
@@ -1877,7 +1850,6 @@ fun LeaveTrackerMainApp(
                                                                                         onPrimaryAction = {
                                                                                             if (!isReadOnlyUser && person.status == LeaveStatus.ON_DUTY) {
                                                                                                 quickLeavePersonnelId = person.id
-                                                                                                addLeaveInitialFutureMode = false
                                                                                                 showAddLeaveDialog = true
                                                                                             } else {
                                                                                                 selectedDetailPersonnelId = person.id
@@ -1936,7 +1908,6 @@ fun LeaveTrackerMainApp(
                                                                         val primaryAction: () -> Unit = {
                                                                             if (!isReadOnlyUser && person.status == LeaveStatus.ON_DUTY) {
                                                                                 quickLeavePersonnelId = person.id
-                                                                                addLeaveInitialFutureMode = false
                                                                                 showAddLeaveDialog = true
                                                                             } else {
                                                                                 selectedDetailPersonnelId = person.id
@@ -1966,7 +1937,6 @@ fun LeaveTrackerMainApp(
                                                                                 currentLang = currentLang,
                                                                                 effectiveDaysSinceDuty = effectiveDays,
                                                                                 lastShortLeaveInfo = shortLeaveInfo,
-                                                                                upcomingScheduledLeaves = upcomingScheduledLeavesMap[person.id].orEmpty(),
                                                                                 onTogglePin = togglePin,
                                                                                 onSwipeDelete = swipeDelete,
                                                                                 isReadOnly = isReadOnlyUser
@@ -2185,7 +2155,6 @@ fun LeaveTrackerMainApp(
         currentLang = currentLang,
         allPersonnelList = allPersonnelList,
         allLeavesList = allLeavesList,
-        allPermanenceAssignments = allPermanenceAssignments,
         trashedPersonnel = trashedPersonnel,
         uniqueRanks = uniqueRanks,
         stats = stats,
@@ -2206,10 +2175,8 @@ fun LeaveTrackerMainApp(
         },
         showAddLeaveDialog = showAddLeaveDialog,
         quickLeavePersonnelId = quickLeavePersonnelId,
-        addLeaveInitialFutureMode = addLeaveInitialFutureMode,
         onDismissAddLeaveDialog = {
             showAddLeaveDialog = false
-            addLeaveInitialFutureMode = false
             quickLeavePersonnelId = null
         },
         onOpenAddPersonnelFromLeave = {
@@ -2218,7 +2185,6 @@ fun LeaveTrackerMainApp(
         },
         onRequestExtendFromLeave = { target ->
             showAddLeaveDialog = false
-            addLeaveInitialFutureMode = false
             quickLeavePersonnelId = null
             personnelToExtend = target
         },

@@ -145,9 +145,7 @@ internal object NotificationCenterBuilder {
                 }
             }
 
-            var emittedPrimaryStartDay: Long? = null
             if (hasValidDates && !p.isReturnedToDuty && daysUntilStart in 0..2 && today <= startDay) {
-                emittedPrimaryStartDay = startDay
                 val notifId = "appr_start_${p.id}"
                 if (notifId !in dismissedIds) {
                     val title = when (lang) {
@@ -173,63 +171,6 @@ internal object NotificationCenterBuilder {
                             isPinned = notifId in pinnedIds,
                             formattedDate = sdf.format(Date(p.startDateMillis)),
                             occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey("APPROACHING_START", p.id, p.startDateMillis)
-                        )
-                    )
-                }
-            }
-
-            // Future scheduled leaves stored in LeaveRecord (all types including short leaves)
-            val scheduledRecordsApproaching = Personnel.findLeavesForPersonnel(p, allLeaves)
-                .filter { rec ->
-                    val statusLower = rec.statusText.trim().lowercase(Locale.getDefault())
-                    val isCompletedStatus = statusLower.contains("مكتملة") ||
-                        statusLower.contains("مستأنف") ||
-                        statusLower.contains("completed") ||
-                        statusLower.contains("returned") ||
-                        statusLower.contains("terminé") ||
-                        statusLower.contains("repris") ||
-                        statusLower.contains("yemmed")
-                    rec.startDateMillis > 0L &&
-                        rec.returnDateMillis >= rec.startDateMillis &&
-                        !isCompletedStatus
-                }
-                .filter { rec ->
-                    val rStart = Personnel.toStartOfDay(rec.startDateMillis)
-                    val delta = Personnel.signedDaysBetween(today, rStart)
-                    delta in 0L..2L && emittedPrimaryStartDay != rStart
-                }
-                .distinctBy { "${Personnel.toStartOfDay(it.startDateMillis)}_${it.leaveType}" }
-
-            scheduledRecordsApproaching.forEach { rec ->
-                val rStart = Personnel.toStartOfDay(rec.startDateMillis)
-                val rReturn = Personnel.toStartOfDay(rec.returnDateMillis)
-                val notifId = "appr_sched_${p.id}_$rStart"
-                if (notifId !in dismissedIds) {
-                    val recDays = Personnel.inclusiveLeaveDays(rStart, rReturn)
-                    val recLeaveType = formatLeaveType(rec.leaveType, lang)
-                    val title = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "Amuras yettwaheyyan qrib"
-                        AppLanguage.FRENCH -> "Congé programmé imminent"
-                        AppLanguage.ENGLISH -> "Scheduled Leave Approaching"
-                        else -> "موعد انطلاق إجازة مجدولة"
-                    }
-                    val msg = when (lang) {
-                        AppLanguage.TAMAZIGHT -> "$localizedRank $displayName ad yebdu $recLeaveType yettwaheyyan ass n ${sdf.format(Date(rStart))}."
-                        AppLanguage.FRENCH -> "$localizedRank $displayName commence un $recLeaveType programmé le ${sdf.format(Date(rStart))}."
-                        AppLanguage.ENGLISH -> "$localizedRank $displayName starts scheduled $recLeaveType on ${sdf.format(Date(rStart))}."
-                        else -> "إجازة مجدولة: $localizedRank $displayName، يبدأ $recLeaveType مدتها ($recDays) يوم بتاريخ (${sdf.format(Date(rStart))})"
-                    }
-                    result.add(
-                        AppNotification(
-                            id = notifId,
-                            title = title,
-                            message = msg,
-                            timestamp = rStart,
-                            personnelId = p.id,
-                            type = "APPROACHING_START",
-                            isPinned = notifId in pinnedIds,
-                            formattedDate = sdf.format(Date(rStart)),
-                            occurrenceKey = LeaveNotificationHelper.buildOccurrenceKey("APPROACHING_START", p.id, rStart)
                         )
                     )
                 }

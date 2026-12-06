@@ -119,7 +119,6 @@ fun PersonnelLeaveHistoryDialog(
     val lastShortLeaveInfo = remember(personnel, allLeaves) {
         personnel.computeLastShortLeaveInfo(allLeaves)
     }
-    val todayStartMillis = remember { Personnel.toStartOfDay(System.currentTimeMillis()) }
 
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
@@ -459,14 +458,8 @@ fun PersonnelLeaveHistoryDialog(
                                             currentLang,
                                             includeCode = false
                                         )
-                                        val isFutureScheduled = Personnel.toStartOfDay(record.startDateMillis) > todayStartMillis
-                                        val daysUntilFuture = ((Personnel.toStartOfDay(record.startDateMillis) - todayStartMillis) / 86_400_000L).coerceAtLeast(0L)
                                         val isShort = isShortLeaveType(record.leaveType)
-                                        val recordAccent = when {
-                                            isFutureScheduled -> PurpleAccent
-                                            isShort -> PurpleAccent
-                                            else -> primaryColor
-                                        }
+                                        val recordAccent = if (isShort) PurpleAccent else primaryColor
                                         val isLastShortRecord = lastShortLeaveInfo != null &&
                                             record.id == lastShortLeaveInfo.record.id &&
                                             record.startDateMillis == lastShortLeaveInfo.record.startDateMillis &&
@@ -481,7 +474,7 @@ fun PersonnelLeaveHistoryDialog(
                                                     isDark = effectiveDark,
                                                     accent = recordAccent,
                                                     secondaryAccent = secondaryColor,
-                                                    isSelected = isLastShortRecord || isFutureScheduled,
+                                                    isSelected = isLastShortRecord,
                                                     softTintWhenSelected = true
                                                 )
                                                 .testTag("leave_history_item_${record.id}")
@@ -532,23 +525,7 @@ fun PersonnelLeaveHistoryDialog(
                                                                 )
                                                             }
 
-                                                            if (isFutureScheduled) {
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .clip(RoundedCornerShape(8.dp))
-                                                                        .background(PurpleAccent.copy(alpha = if (effectiveDark) 0.26f else 0.14f))
-                                                                        .testTag("leave_history_future_badge_${record.id}")
-                                                                ) {
-                                                                    Text(
-                                                                        text = "${AppStrings.get("future_scheduled_badge_prefix", currentLang)} • $daysUntilFuture ${AppStrings.get("days", currentLang)}",
-                                                                        fontSize = 10.sp,
-                                                                        fontWeight = FontWeight.ExtraBold,
-                                                                        color = PurpleAccent,
-                                                                        maxLines = 1,
-                                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                                                    )
-                                                                }
-                                                            } else if (isLastShortRecord) {
+                                                            if (isLastShortRecord) {
                                                                 val badgeCounter = if (lastShortLeaveInfo.daysCounter < 0L) {
                                                                     "\u200E${lastShortLeaveInfo.daysCounter}\u200E"
                                                                 } else {

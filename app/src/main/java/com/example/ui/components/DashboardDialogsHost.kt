@@ -8,7 +8,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.example.data.LeaveRecord
-import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.data.isShortLeaveType
@@ -34,7 +33,6 @@ fun DashboardDialogsHost(
     currentLang: AppLanguage,
     allPersonnelList: List<Personnel>,
     allLeavesList: List<LeaveRecord>,
-    allPermanenceAssignments: List<PermanenceAssignment> = emptyList(),
     trashedPersonnel: List<Personnel>,
     uniqueRanks: List<String>,
     stats: DashboardStats,
@@ -52,7 +50,6 @@ fun DashboardDialogsHost(
     onDismissAddEditDialog: () -> Unit,
     showAddLeaveDialog: Boolean,
     quickLeavePersonnelId: Long?,
-    addLeaveInitialFutureMode: Boolean = false,
     onDismissAddLeaveDialog: () -> Unit,
     onOpenAddPersonnelFromLeave: () -> Unit,
     onRequestExtendFromLeave: (Personnel) -> Unit,
@@ -114,8 +111,6 @@ fun DashboardDialogsHost(
         AddNewLeaveDialog(
             personnelList = allPersonnelList,
             initialPersonnelId = quickLeavePersonnelId,
-            permanenceAssignments = allPermanenceAssignments,
-            initialFutureMode = addLeaveInitialFutureMode,
             onDismiss = onDismissAddLeaveDialog,
             onOpenAddPersonnel = onOpenAddPersonnelFromLeave,
             onExtendCurrentLeave = onRequestExtendFromLeave,
@@ -127,15 +122,13 @@ fun DashboardDialogsHost(
                     returnDateMillis = returnMillis
                 )
                 onDismissAddLeaveDialog()
-                val isFutureLeave = Personnel.toStartOfDay(startMillis) >
-                    Personnel.toStartOfDay(System.currentTimeMillis())
                 Toast.makeText(
                     context,
                     AppStrings.get(
-                        when {
-                            isFutureLeave -> "leave_scheduled_success"
-                            isShortLeaveType(leaveType) -> "short_leave_recorded_success"
-                            else -> "leave_added_success"
+                        if (isShortLeaveType(leaveType)) {
+                            "short_leave_recorded_success"
+                        } else {
+                            "leave_added_success"
                         },
                         currentLang
                     ),

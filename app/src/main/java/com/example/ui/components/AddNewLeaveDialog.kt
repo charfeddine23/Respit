@@ -13,10 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,9 +45,7 @@ import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,18 +81,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
 import com.example.data.algerianLeaveTypes
 import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.isShortLeaveType
-import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.PurpleAccent
-import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SyncDialogLiquidGlassWindow
 import com.example.ui.theme.liquidGlassDialogShell
@@ -114,8 +105,6 @@ import java.util.Locale
 fun AddNewLeaveDialog(
     personnelList: List<Personnel>,
     initialPersonnelId: Long? = null,
-    permanenceAssignments: List<PermanenceAssignment> = emptyList(),
-    initialFutureMode: Boolean = false,
     onDismiss: () -> Unit,
     onOpenAddPersonnel: () -> Unit,
     onExtendCurrentLeave: ((Personnel) -> Unit)? = null,
@@ -163,20 +152,11 @@ fun AddNewLeaveDialog(
     }
 
     val todayStart = remember { Personnel.toStartOfDay(System.currentTimeMillis()) }
-    val tomorrowStart = remember(todayStart) { getOffsetMillis(todayStart, 1) }
-    val initialStart = remember(initialFutureMode, todayStart, tomorrowStart) {
-        if (initialFutureMode) tomorrowStart else todayStart
-    }
-    var startDateMillis by remember(initialFutureMode) { mutableLongStateOf(initialStart) }
+    var startDateMillis by remember { mutableLongStateOf(todayStart) }
     // Default 8 days inclusive: day 0 to day +7
-    var returnDateMillis by remember(initialFutureMode) { mutableLongStateOf(getOffsetMillis(initialStart, 7)) }
-    var daysInputText by remember(initialFutureMode) {
-        mutableStateOf(Personnel.inclusiveLeaveDays(initialStart, getOffsetMillis(initialStart, 7)).toString())
-    }
-    var preferFutureMode by remember(initialFutureMode) { mutableStateOf(initialFutureMode) }
-
-    val currentInclusiveDays = remember(startDateMillis, returnDateMillis) {
-        Personnel.inclusiveLeaveDays(startDateMillis, returnDateMillis)
+    var returnDateMillis by remember { mutableLongStateOf(getOffsetMillis(todayStart, 7)) }
+    var daysInputText by remember {
+        mutableStateOf(Personnel.inclusiveLeaveDays(startDateMillis, returnDateMillis).toString())
     }
 
     fun applyDaysCount(daysCount: Int) {
@@ -185,49 +165,8 @@ fun AddNewLeaveDialog(
         returnDateMillis = getOffsetMillis(startDateMillis, clamped - 1)
     }
 
-    fun shiftStartPreservingDuration(newStartMillis: Long) {
-        val normalized = Personnel.toStartOfDay(newStartMillis)
-        val preservedDays = (daysInputText.toIntOrNull() ?: currentInclusiveDays.toInt()).coerceIn(1, 365)
-        startDateMillis = normalized
-        returnDateMillis = getOffsetMillis(normalized, preservedDays - 1)
-        daysInputText = Personnel.inclusiveLeaveDays(startDateMillis, returnDateMillis).toString()
-        preferFutureMode = normalized > todayStart
-    }
-
-    val isFutureStart = remember(startDateMillis, todayStart) {
-        Personnel.toStartOfDay(startDateMillis) > todayStart
-    }
-    val daysUntilStart = remember(startDateMillis, todayStart) {
-        ((Personnel.toStartOfDay(startDateMillis) - todayStart) / 86_400_000L).coerceAtLeast(0L)
-    }
-    val nextMonthFirstStart = remember(todayStart) {
-        Calendar.getInstance().apply {
-            timeInMillis = todayStart
-            add(Calendar.MONTH, 1)
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-
-    val overlappingPermanenceDays = remember(
-        selectedPersonnel,
-        startDateMillis,
-        returnDateMillis,
-        permanenceAssignments
-    ) {
-        val target = selectedPersonnel ?: return@remember emptyList<PermanenceAssignment>()
-        val sDay = Personnel.toStartOfDay(startDateMillis)
-        val eDay = maxOf(sDay, Personnel.toStartOfDay(returnDateMillis))
-        permanenceAssignments
-            .filter { pa ->
-                if (pa.personnelId != target.id) return@filter false
-                val paDay = Personnel.toStartOfDay(pa.dateMillis)
-                if (sDay == eDay) paDay == sDay else (paDay >= sDay && paDay < eDay)
-            }
-            .sortedBy { it.dateMillis }
+    val currentInclusiveDays = remember(startDateMillis, returnDateMillis) {
+        Personnel.inclusiveLeaveDays(startDateMillis, returnDateMillis)
     }
 
     val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
@@ -862,220 +801,8 @@ fun AddNewLeaveDialog(
                                                 text = AppStrings.get("dialog_sec_schedule", currentLang),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = if (isFutureStart || preferFutureMode) PurpleAccent else primaryColor
+                                                color = primaryColor
                                             )
-
-                                            // Immediate vs Future Scheduled Leave Mode Toggle
-                                            val futureActive = isFutureStart || preferFutureMode
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Surface(
-                                                    onClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        preferFutureMode = false
-                                                        if (startDateMillis > todayStart) {
-                                                            shiftStartPreservingDuration(todayStart)
-                                                        }
-                                                    },
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = Color.Transparent,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .defaultMinSize(minHeight = 48.dp)
-                                                        .liquidGlassPanel(
-                                                            shape = RoundedCornerShape(14.dp),
-                                                            cornerRadius = 14.dp,
-                                                            isDark = effectiveDark,
-                                                            accent = primaryColor,
-                                                            secondaryAccent = secondaryColor,
-                                                            isSelected = !futureActive,
-                                                            softTintWhenSelected = true
-                                                        )
-                                                        .testTag("add_leave_mode_immediate")
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                        horizontalArrangement = Arrangement.Center,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.EventAvailable,
-                                                            contentDescription = null,
-                                                            tint = if (!futureActive) primaryColor else textSecondary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = AppStrings.get("leave_mode_immediate", currentLang),
-                                                            fontSize = 11.5.sp,
-                                                            fontWeight = if (!futureActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                            color = if (!futureActive) primaryColor else textPrimary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-
-                                                Surface(
-                                                    onClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        preferFutureMode = true
-                                                        if (startDateMillis <= todayStart) {
-                                                            shiftStartPreservingDuration(tomorrowStart)
-                                                        }
-                                                    },
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = Color.Transparent,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .defaultMinSize(minHeight = 48.dp)
-                                                        .liquidGlassPanel(
-                                                            shape = RoundedCornerShape(14.dp),
-                                                            cornerRadius = 14.dp,
-                                                            isDark = effectiveDark,
-                                                            accent = PurpleAccent,
-                                                            secondaryAccent = secondaryColor,
-                                                            isSelected = futureActive,
-                                                            softTintWhenSelected = true
-                                                        )
-                                                        .testTag("add_leave_mode_future")
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                        horizontalArrangement = Arrangement.Center,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Schedule,
-                                                            contentDescription = null,
-                                                            tint = if (futureActive) PurpleAccent else textSecondary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = AppStrings.get("leave_mode_future", currentLang),
-                                                            fontSize = 11.5.sp,
-                                                            fontWeight = if (futureActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                            color = if (futureActive) PurpleAccent else textPrimary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            // Quick future date shortcuts & informative pill when in Future mode
-                                            AnimatedVisibility(
-                                                visible = futureActive,
-                                                enter = if (animationsEnabled) fadeIn(tween(150)) else EnterTransition.None,
-                                                exit = if (animationsEnabled) fadeOut(tween(120)) else ExitTransition.None
-                                            ) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .horizontalScroll(rememberScrollState()),
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        val futurePresets = listOf(
-                                                            Triple("future_quick_tomorrow", tomorrowStart, "add_leave_future_preset_tomorrow"),
-                                                            Triple("future_quick_3_days", getOffsetMillis(todayStart, 3), "add_leave_future_preset_3d"),
-                                                            Triple("future_quick_next_week", getOffsetMillis(todayStart, 7), "add_leave_future_preset_7d"),
-                                                            Triple("future_quick_next_month", nextMonthFirstStart, "add_leave_future_preset_next_month")
-                                                        )
-                                                        futurePresets.forEach { (key, targetMillis, tag) ->
-                                                            val matched = Personnel.toStartOfDay(startDateMillis) == Personnel.toStartOfDay(targetMillis)
-                                                            Surface(
-                                                                onClick = {
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                    shiftStartPreservingDuration(targetMillis)
-                                                                },
-                                                                shape = RoundedCornerShape(50.dp),
-                                                                color = Color.Transparent,
-                                                                modifier = Modifier
-                                                                    .defaultMinSize(minHeight = 48.dp)
-                                                                    .liquidGlassPanel(
-                                                                        shape = RoundedCornerShape(50.dp),
-                                                                        cornerRadius = 50.dp,
-                                                                        isDark = effectiveDark,
-                                                                        accent = PurpleAccent,
-                                                                        secondaryAccent = primaryColor,
-                                                                        isSelected = matched,
-                                                                        softTintWhenSelected = false
-                                                                    )
-                                                                    .testTag(tag)
-                                                            ) {
-                                                                Box(
-                                                                    contentAlignment = Alignment.Center,
-                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                                                ) {
-                                                                    Text(
-                                                                        text = AppStrings.get(key, currentLang),
-                                                                        fontSize = 11.sp,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        color = if (matched) Color.White else PurpleAccent,
-                                                                        maxLines = 1
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-
-                                                    Surface(
-                                                        shape = RoundedCornerShape(14.dp),
-                                                        color = Color.Transparent,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .liquidGlassPanel(
-                                                                shape = RoundedCornerShape(14.dp),
-                                                                cornerRadius = 14.dp,
-                                                                isDark = effectiveDark,
-                                                                accent = PurpleAccent,
-                                                                secondaryAccent = primaryColor,
-                                                                isSelected = true,
-                                                                softTintWhenSelected = true
-                                                            )
-                                                            .testTag("add_leave_future_banner")
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Schedule,
-                                                                contentDescription = null,
-                                                                tint = PurpleAccent,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                            Column(modifier = Modifier.weight(1f)) {
-                                                                Text(
-                                                                    text = AppStrings.get("future_leave_banner_title", currentLang),
-                                                                    fontSize = 11.5.sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = textPrimary
-                                                                )
-                                                                if (isFutureStart) {
-                                                                    Text(
-                                                                        text = "${AppStrings.get("future_leave_starts_in_days", currentLang)} $daysUntilStart ${AppStrings.get("days", currentLang)}",
-                                                                        fontSize = 11.sp,
-                                                                        fontWeight = FontWeight.ExtraBold,
-                                                                        color = PurpleAccent
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
 
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -1318,69 +1045,11 @@ fun AddNewLeaveDialog(
                                             }
                                         }
                                     }
-
-                                    // 4. Live Permanence Overlap Conflict Warning (if any assigned shift overlaps)
-                                    AnimatedVisibility(
-                                        visible = overlappingPermanenceDays.isNotEmpty(),
-                                        enter = if (animationsEnabled) fadeIn(tween(160)) else EnterTransition.None,
-                                        exit = if (animationsEnabled) fadeOut(tween(120)) else ExitTransition.None
-                                    ) {
-                                        val overlapDaysText = remember(overlappingPermanenceDays) {
-                                            overlappingPermanenceDays
-                                                .map { "\u200E${sdf.format(Date(it.dateMillis))}\u200E" }
-                                                .distinct()
-                                                .joinToString(" • ")
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = RedDanger.copy(alpha = if (effectiveDark) 0.18f else 0.10f),
-                                            border = BorderStroke(1.5.dp, RedDanger.copy(alpha = 0.78f)),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("add_leave_permanence_conflict_warning")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Warning,
-                                                    contentDescription = null,
-                                                    tint = RedDanger,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
-                                                Column(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    Text(
-                                                        text = AppStrings.get("add_leave_permanence_conflict_warn", currentLang),
-                                                        fontSize = 11.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = textPrimary,
-                                                        lineHeight = 16.sp
-                                                    )
-                                                    Text(
-                                                        text = overlapDaysText,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        color = RedDanger
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
                                 }
 
                                 HorizontalDivider(color = glassDividerColor)
 
                                 // Action Footer (Pinned Liquid Glass Buttons)
-                                val confirmAccent = if (isFutureStart) PurpleAccent else EmeraldSuccess
-                                val confirmSecondary = if (isFutureStart) secondaryColor else Color(0xFF059669)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1437,15 +1106,15 @@ fun AddNewLeaveDialog(
                                             .shadow(
                                                 elevation = 8.dp,
                                                 shape = RoundedCornerShape(16.dp),
-                                                ambientColor = confirmAccent.copy(alpha = 0.35f),
-                                                spotColor = confirmAccent.copy(alpha = 0.35f)
+                                                ambientColor = EmeraldSuccess.copy(alpha = 0.35f),
+                                                spotColor = EmeraldSuccess.copy(alpha = 0.35f)
                                             )
                                             .liquidGlassPanel(
                                                 shape = RoundedCornerShape(16.dp),
                                                 cornerRadius = 16.dp,
                                                 isDark = effectiveDark,
-                                                accent = confirmAccent,
-                                                secondaryAccent = confirmSecondary,
+                                                accent = EmeraldSuccess,
+                                                secondaryAccent = Color(0xFF059669),
                                                 isSelected = true,
                                                 softTintWhenSelected = false
                                             )
@@ -1459,17 +1128,14 @@ fun AddNewLeaveDialog(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
-                                                imageVector = if (isFutureStart) Icons.Default.Schedule else Icons.Default.Check,
+                                                imageVector = Icons.Default.Check,
                                                 contentDescription = null,
                                                 tint = Color.White,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = AppStrings.get(
-                                                    if (isFutureStart) "confirm_schedule_leave_btn" else "confirm",
-                                                    currentLang
-                                                ),
+                                                text = AppStrings.get("confirm", currentLang),
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = Color.White,
                                                 maxLines = 1,

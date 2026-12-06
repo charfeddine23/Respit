@@ -131,20 +131,6 @@ data class Personnel(
             }
         }
 
-        fun findUpcomingScheduledLeaves(
-            person: Personnel,
-            allLeaves: List<LeaveRecord>,
-            todayMillis: Long = System.currentTimeMillis()
-        ): List<LeaveRecord> {
-            val todayStart = toStartOfDay(todayMillis)
-            return findLeavesForPersonnel(person, allLeaves)
-                .filter { it.startDateMillis > 0L && it.returnDateMillis > 0L && toStartOfDay(it.startDateMillis) > todayStart }
-                .sortedWith(
-                    compareBy<LeaveRecord> { toStartOfDay(it.startDateMillis) }
-                        .thenByDescending { it.createdAtMillis }
-                )
-        }
-
         fun resolveLocalizedName(arabicName: String, latinName: String, lang: AppLanguage): String {
             val ar = arabicName.trim()
             val latin = latinName.trim()
@@ -161,23 +147,19 @@ data class Personnel(
     /**
      * يحسب تاريخ بداية احتساب أيام الخدمة والاستحقاق:
      * - أثناء الإجازة/العطلة (قبل استئناف العمل): يحسب العداد بالسالب (-5، -4، ... حتى 0 يوم الدخول) ثم يكمل تصاعدياً (1، 2...).
-     * - عند التواجد بالخدمة: يعتمد على تاريخ الدخول (العودة) من آخر عطلة مسجلة في قاعدة البيانات (غير المجدولة مستقبلاً)،
+     * - عند التواجد بالخدمة: يعتمد على تاريخ الدخول (العودة) من آخر عطلة مسجلة في قاعدة البيانات،
      *   وإذا لم توجد أي عطلة سابقة فيبدأ الحساب من تاريخ إضافة الفرد.
      */
     fun computeDutyReferenceInfo(
         allLeaves: List<LeaveRecord>,
         todayMillis: Long = System.currentTimeMillis()
     ): DutyReferenceInfo {
-        val todayStart = toStartOfDay(todayMillis)
         val personLeaves = findLeavesForPersonnel(this, allLeaves)
-        val pastOrCurrentNonShortLeaves = personLeaves.filter {
-            !isShortLeaveType(it.leaveType) &&
-                it.startDateMillis > 0L &&
-                toStartOfDay(it.startDateMillis) <= todayStart
-        }
-        val lastLeave = pastOrCurrentNonShortLeaves.maxWithOrNull(
+        val nonShortLeaves = personLeaves.filterNot { isShortLeaveType(it.leaveType) }
+        val lastLeave = nonShortLeaves.maxWithOrNull(
             compareBy<LeaveRecord> { it.returnDateMillis }.thenBy { it.createdAtMillis }
         )
+        val todayStart = toStartOfDay(todayMillis)
 
         if (!isReturnedToDuty && returnDateMillis > 0L) {
             val activeReturnStart = toStartOfDay(returnDateMillis)
@@ -201,9 +183,7 @@ data class Personnel(
                 lastLeaveStartMillis = toStartOfDay(lastLeave.startDateMillis),
                 lastLeaveReturnMillis = refStart
             )
-        } else if (returnDateMillis > 0L && !isShortLeaveType(leaveType) &&
-            (startDateMillis <= 0L || toStartOfDay(startDateMillis) <= todayStart)
-        ) {
+        } else if (returnDateMillis > 0L && !isShortLeaveType(leaveType)) {
             val refStart = toStartOfDay(returnDateMillis)
             val days = signedDaysBetween(refStart, todayStart).coerceAtLeast(0L)
             DutyReferenceInfo(
@@ -231,18 +211,14 @@ data class Personnel(
         allLeaves: List<LeaveRecord>,
         todayMillis: Long = System.currentTimeMillis()
     ): LastShortLeaveInfo? {
-        val todayStart = toStartOfDay(todayMillis)
         val lastShort = findLeavesForPersonnel(this, allLeaves)
-            .filter {
-                isShortLeaveType(it.leaveType) &&
-                    it.startDateMillis > 0L &&
-                    toStartOfDay(it.startDateMillis) <= todayStart
-            }
+            .filter { isShortLeaveType(it.leaveType) }
             .maxWithOrNull(
                 compareBy<LeaveRecord> { it.returnDateMillis }
                     .thenBy { it.createdAtMillis }
             ) ?: return null
 
+        val todayStart = toStartOfDay(todayMillis)
         val startDay = toStartOfDay(lastShort.startDateMillis)
         val returnDay = toStartOfDay(lastShort.returnDateMillis)
         val signedDays = signedDaysBetween(returnDay, todayStart)
