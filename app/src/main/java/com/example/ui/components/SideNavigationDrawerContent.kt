@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Fullscreen
@@ -78,6 +80,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -142,6 +145,7 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
@@ -157,6 +161,7 @@ import java.util.Locale
 
 private enum class SettingsRoute {
     HOME,
+    ACCESS_ROLE,
     LANGUAGE,
     APPEARANCE,
     LIQUID_GLASS_LAB,
@@ -418,22 +423,23 @@ fun SideNavigationDrawerContent(
                         }
                     }
 
-                    // Role Status & Switch Role Card
+                    // Role Status & Account Details Navigation Card
+                    val roleBadgeText = AppStrings.get(
+                        if (isReadOnly) "role_user_badge" else "role_admin_badge",
+                        currentLang
+                    )
                     DrawerNavigationItem(
                         icon = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
                         iconTint = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent,
                         title = AppStrings.get("role_switch_title", currentLang),
-                        subtitle = if (isReadOnly && !signedInUserEmail.isNullOrBlank()) {
-                            "${AppStrings.get("role_user_badge", currentLang)} • $signedInUserEmail"
+                        subtitle = if (isReadOnly && selectedUserPersonnel != null) {
+                            "$roleBadgeText • ${selectedUserPersonnel.getLocalizedName(currentLang)}"
                         } else {
-                            AppStrings.get(
-                                if (isReadOnly) "role_user_badge" else "role_admin_badge",
-                                currentLang
-                            )
+                            roleBadgeText
                         },
                         isDarkMode = isDarkMode,
                         haptic = haptic,
-                        onClick = onSwitchRole,
+                        onClick = { currentRoute = SettingsRoute.ACCESS_ROLE },
                         trailingContent = {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -1516,28 +1522,22 @@ fun SideNavigationDrawerContent(
                         HorizontalDivider(color = dividerColor)
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        val effectiveNoScreenshot = isNoScreenshotEnabled || isReadOnly
                         TactileSwitchSettingRow(
                             icon = Icons.Default.VisibilityOff,
                             iconTint = Color(0xFF10B981),
                             title = AppStrings.get("no_screenshot_title", currentLang),
                             subtitle = AppStrings.get(
-                                when {
-                                    isReadOnly -> "no_screenshot_enforced_user_sub"
-                                    effectiveNoScreenshot -> "no_screenshot_active_sub"
-                                    else -> "no_screenshot_inactive_sub"
-                                },
+                                if (isNoScreenshotEnabled) "no_screenshot_active_sub" else "no_screenshot_inactive_sub",
                                 currentLang
                             ),
-                            subtitleColor = if (effectiveNoScreenshot) Color(0xFF10B981) else null,
-                            checked = effectiveNoScreenshot,
-                            enabled = !isReadOnly,
+                            subtitleColor = if (isNoScreenshotEnabled) Color(0xFF10B981) else null,
+                            checked = isNoScreenshotEnabled,
+                            enabled = true,
                             trackColor = Color(0xFF10B981),
                             isDarkMode = isDarkMode,
                             haptic = haptic,
                             switchTag = "drawer_no_screenshot_toggle",
                             onToggle = { isChecked ->
-                                if (isReadOnly) return@TactileSwitchSettingRow
                                 onToggleNoScreenshot(isChecked)
                                 Toast.makeText(
                                     context,
@@ -2253,6 +2253,281 @@ fun SideNavigationDrawerContent(
                 }
             }
 
+            SettingsRoute.ACCESS_ROLE -> {
+                val roleScroll = rememberScrollState()
+                val roleAccent = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent
+                val textPrimary = activeThemePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+                val textSecondary = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+                val adminEmailDisplay = if (!isReadOnly) {
+                    signedInUserEmail?.takeIf { it.isNotBlank() }
+                        ?: cloudSyncState.signedInEmail?.takeIf { it.isNotBlank() }
+                        ?: AppStrings.get("access_role_local_guest_account", currentLang)
+                } else {
+                    null
+                }
+                val accountIdentityDisplay = if (isReadOnly) {
+                    if (selectedUserPersonnel != null) {
+                        "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}"
+                    } else {
+                        AppStrings.get("role_user_title", currentLang)
+                    }
+                } else {
+                    adminEmailDisplay ?: AppStrings.get("access_role_local_guest_account", currentLang)
+                }
+                val accountTypeTitle = AppStrings.get(
+                    if (isReadOnly) "role_user_title" else "role_admin_title",
+                    currentLang
+                )
+                val accountBadge = AppStrings.get(
+                    if (isReadOnly) "role_user_badge" else "role_admin_badge",
+                    currentLang
+                )
+                val accountPermissionsDesc = AppStrings.get(
+                    if (isReadOnly) "role_user_desc" else "role_admin_desc",
+                    currentLang
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .verticalScroll(roleScroll)
+                        .padding(16.dp)
+                        .testTag("settings_access_role_page"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (isFullScreenPage && topBarClearance > 0.dp) {
+                        Spacer(modifier = Modifier.height(topBarClearance))
+                    }
+                    SettingsSubPageHeader(
+                        title = AppStrings.get("role_switch_title", currentLang),
+                        subtitle = accountTypeTitle,
+                        icon = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                        accentColor = roleAccent,
+                        isDarkMode = isDarkMode,
+                        backContentDesc = AppStrings.get("back", currentLang),
+                        haptic = haptic,
+                        onBack = { currentRoute = SettingsRoute.HOME }
+                    )
+
+                    CleanSettingsCard(isDarkMode = isDarkMode) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("access_role_account_card"),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .liquidGlassPanel(
+                                            shape = RoundedCornerShape(16.dp),
+                                            cornerRadius = 16.dp,
+                                            isDark = effectiveDark,
+                                            accent = roleAccent,
+                                            secondaryAccent = accentCyan,
+                                            isSelected = true,
+                                            softTintWhenSelected = true
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                                        contentDescription = null,
+                                        tint = roleAccent,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = AppStrings.get("access_role_account_section", currentLang),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = roleAccent
+                                    )
+                                    Text(
+                                        text = accountIdentityDisplay,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = textPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("access_role_account_email_text")
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier.liquidGlassPanel(
+                                        shape = CircleShape,
+                                        cornerRadius = 50.dp,
+                                        isDark = effectiveDark,
+                                        accent = roleAccent,
+                                        secondaryAccent = accentCyan,
+                                        isSelected = true,
+                                        softTintWhenSelected = true
+                                    )
+                                ) {
+                                    Text(
+                                        text = accountBadge,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = roleAccent,
+                                        modifier = Modifier
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .testTag("access_role_type_badge")
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = dividerColor)
+
+                            // Account Email row (Administrator only; never expose shared service email in USER mode)
+                            if (!isReadOnly && adminEmailDisplay != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Email,
+                                        contentDescription = null,
+                                        tint = accentCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = AppStrings.get("access_role_account_email_label", currentLang),
+                                            fontSize = 11.sp,
+                                            color = textSecondary
+                                        )
+                                        Text(
+                                            text = adminEmailDisplay,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textPrimary
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Account Type row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = roleAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = AppStrings.get("access_role_account_type_label", currentLang),
+                                        fontSize = 11.sp,
+                                        color = textSecondary
+                                    )
+                                    Text(
+                                        text = accountTypeTitle,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = roleAccent,
+                                        modifier = Modifier.testTag("access_role_account_type_text")
+                                    )
+                                }
+                            }
+
+                            if (isReadOnly && selectedUserPersonnel != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = accentCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = AppStrings.get("user_select_persona_change_title", currentLang),
+                                            fontSize = 11.sp,
+                                            color = textSecondary
+                                        )
+                                        Text(
+                                            text = "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textPrimary
+                                        )
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = dividerColor)
+
+                            // Permissions description
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = null,
+                                    tint = roleAccent,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = AppStrings.get("access_role_permissions_label", currentLang),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textSecondary
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = accountPermissionsDesc,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        color = textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Prominent Log Out Button ("تسجيل الخروج")
+                    TactileActionPillButton(
+                        text = AppStrings.get("logout_btn", currentLang),
+                        icon = Icons.AutoMirrored.Filled.Logout,
+                        accentColor = RedDanger,
+                        isFilled = true,
+                        isDarkMode = isDarkMode,
+                        haptic = haptic,
+                        onClick = onSwitchRole,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("access_role_logout_btn")
+                    )
+
+                    if (isFullScreenPage) {
+                        Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))
+                    }
+                }
+            }
+
             SettingsRoute.BACKUP_RESTORE -> {
                 val backupScroll = rememberScrollState()
                 Column(
@@ -2403,7 +2678,11 @@ fun SideNavigationDrawerContent(
                             )
 
                             if (cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
-                                val syncAccountEmail = cloudSyncState.signedInEmail ?: signedInUserEmail
+                                val syncAccountEmail = if (isReadOnly) {
+                                    null
+                                } else {
+                                    cloudSyncState.signedInEmail ?: signedInUserEmail
+                                }
                                 if (!syncAccountEmail.isNullOrBlank()) {
                                     Text(
                                         text = syncAccountEmail,

@@ -106,6 +106,10 @@ sealed class UndoAction(val description: String) {
         val previousPersonnel: Personnel?,
         val previousLeave: LeaveRecord?
     ) : UndoAction("تراجع عن تمديد الإجازة")
+    data class DeletedLeave(
+        val leave: LeaveRecord,
+        val previousPersonnel: Personnel?
+    ) : UndoAction("تراجع عن حذف سجل الإجازة")
     data class Imported(val previousList: List<Personnel>) : UndoAction("تراجع عن استيراد البيانات")
 
     fun getDescription(lang: AppLanguage): String = when (this) {
@@ -114,6 +118,7 @@ sealed class UndoAction(val description: String) {
         is Added -> AppStrings.get("undo_added", lang)
         is ReturnedToDuty -> AppStrings.get("undo_returned", lang)
         is ExtendedLeave -> AppStrings.get("undo_extended", lang)
+        is DeletedLeave -> AppStrings.get("undo_deleted_leave", lang)
         is Imported -> AppStrings.get("undo_imported", lang)
     }
 }
@@ -315,6 +320,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val userNotificationHour = MutableStateFlow(settingsManager.userNotificationHour)
     val userNotificationMinute = MutableStateFlow(settingsManager.userNotificationMinute)
     val liquidGlassOptics = MutableStateFlow(settingsManager.liquidGlassOpticsConfig)
+    val personnelViewMode = MutableStateFlow(settingsManager.personnelViewMode)
+
+    fun setPersonnelViewMode(mode: com.example.data.PersonnelViewMode) {
+        personnelViewMode.value = mode
+        settingsManager.personnelViewMode = mode
+        notifyLocalSettingsModified()
+    }
 
     private val _userAccessLogsFallback = MutableStateFlow<List<UserAccessLogEntry>>(emptyList())
     val userAccessLogs: StateFlow<List<UserAccessLogEntry>>
@@ -359,7 +371,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         currentLanguage.value = AppLanguage.fromCode(store.language)
         isDynamicAnimationsEnabled.value = store.isDynamicAnimationsEnabled
         isLivingLuxuryMode.value = store.isLivingLuxuryMode
-        isNoScreenshotEnabled.value = if (profile == SettingsProfile.USER) true else store.isNoScreenshotEnabled
+        isNoScreenshotEnabled.value = store.isNoScreenshotEnabled
         isFitToScreenEnabled.value = store.isFitToScreenEnabled
         pinnedNotificationIds.value = store.pinnedNotificationIds
         dismissedNotificationIds.value = store.dismissedNotificationIds
@@ -369,6 +381,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         userNotificationHour.value = store.userNotificationHour
         userNotificationMinute.value = store.userNotificationMinute
         liquidGlassOptics.value = store.liquidGlassOpticsConfig
+        personnelViewMode.value = store.personnelViewMode
     }
 
     fun previewAuthSettingsProfile(profile: SettingsProfile) {
@@ -658,13 +671,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    // Maximum Security: Block screenshots & screen recording (Enabled by default; enforced ON in USER mode)
-    val isNoScreenshotEnabled = MutableStateFlow(
-        if (currentAccessRole.value == AppAccessRole.USER) true else settingsManager.isNoScreenshotEnabled
-    )
+    // Maximum Security: Block screenshots & screen recording (Isolated per role profile)
+    val isNoScreenshotEnabled = MutableStateFlow(settingsManager.isNoScreenshotEnabled)
 
     fun setNoScreenshotEnabled(enabled: Boolean) {
-        if (isReadOnlyUser) return
         isNoScreenshotEnabled.value = enabled
         settingsManager.isNoScreenshotEnabled = enabled
         notifyLocalSettingsModified()
@@ -1484,6 +1494,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                         repository.updateLeave(action.previousLeave)
                     }
                 }
+                is UndoAction.DeletedLeave -> {
+                    cloudSyncManager.clearPendingLeaveDeletion(action.leave.id)
+                    repository.insertLeave(action.leave)
+                    if (action.previousPersonnel != null) {
+                        repository.update(action.previousPersonnel)
+                    }
+                }
                 is UndoAction.Imported -> {
                     repository.clearAndReset(action.previousList)
                 }
@@ -1858,6 +1875,60 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val tagText = "$extPrefix: $cleanReason"
         return if (existingNotes.isBlank()) tagText else "$existingNotes • $tagText"
+    }
+
+    fun deleteLeaveRecord(leave: LeaveRecord) {
+        if (isReadOnlyUser) return
+        viewModelScope.launch {
+            val allBefore = repository.getAllPersonnelIncludingDeletedOnce()
+            val linkedPersonnel = allBefore.firstOrNull { p ->
+                (leave.personnelId > 0L && p.id == leave.personnelId) ||
+                    (leave.registrationNumber.isNotBlank() &&
+                        p.registrationNumber.trim().equals(leave.registrationNumber.trim(), ignoreCase = true))
+            }
+
+            repository.deleteLeaveById(leave.id)
+            cloudSyncManager.markLeaveDeletedLocally(leave.id)
+
+            var previousPersonnelSnapshot: Personnel? = null
+            if (linkedPersonnel != null &&
+                !com.example.data.isShortLeaveType(leave.leaveType) &&
+                linkedPersonnel.startDateMillis > 0L &&
+                linkedPersonnel.returnDateMillis > 0L &&
+                Personnel.toStartOfDay(linkedPersonnel.startDateMillis) == Personnel.toStartOfDay(leave.startDateMillis) &&
+                Personnel.toStartOfDay(linkedPersonnel.returnDateMillis) == Personnel.toStartOfDay(leave.returnDateMillis)
+            ) {
+                previousPersonnelSnapshot = linkedPersonnel
+                val remainingLeaves = repository.getAllLeavesOnce()
+                val nextLatest = Personnel.findLeavesForPersonnel(linkedPersonnel, remainingLeaves)
+                    .filterNot { com.example.data.isShortLeaveType(it.leaveType) }
+                    .maxWithOrNull(
+                        compareBy<LeaveRecord> { it.returnDateMillis }.thenBy { it.createdAtMillis }
+                    )
+                val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+                val updatedPersonnel = if (nextLatest != null) {
+                    linkedPersonnel.copy(
+                        leaveType = nextLatest.leaveType,
+                        startDateMillis = nextLatest.startDateMillis,
+                        returnDateMillis = nextLatest.returnDateMillis,
+                        isReturnedToDuty = Personnel.toStartOfDay(nextLatest.returnDateMillis) <= todayStart
+                    )
+                } else {
+                    linkedPersonnel.copy(
+                        startDateMillis = 0L,
+                        returnDateMillis = 0L,
+                        isReturnedToDuty = true
+                    )
+                }
+                repository.update(updatedPersonnel)
+            }
+
+            lastUndoAction.value = UndoAction.DeletedLeave(
+                leave = leave,
+                previousPersonnel = previousPersonnelSnapshot
+            )
+            notifyLocalDataModified()
+        }
     }
 
     fun deletePersonnel(personnel: Personnel) {

@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -41,4 +42,10 @@ interface LeaveRecordDao {
 
     @Update
     suspend fun update(leave: LeaveRecord)
+
+    @Delete
+    suspend fun delete(leave: LeaveRecord)
+
+    @Query("DELETE FROM leave_records WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

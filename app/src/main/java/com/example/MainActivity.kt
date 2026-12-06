@@ -125,6 +125,7 @@ import com.example.data.AppThemeMode
 import com.example.data.LeaveRecord
 import com.example.data.LeaveStatus
 import com.example.data.Personnel
+import com.example.data.PersonnelViewMode
 import com.example.data.formatRank
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
@@ -136,10 +137,16 @@ import com.example.ui.components.AppWindowWidthClass
 import com.example.ui.components.BiometricLockScreen
 import com.example.ui.components.DashboardDialogsHost
 import com.example.ui.components.DashboardPillSearchBar
+import com.example.ui.components.LiquidGlassFloatingCapsule
 import com.example.ui.components.MainTopBar
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.PersonnelCategoryQuickRow
+import com.example.ui.components.PersonnelCompactRowCard
 import com.example.ui.components.PersonnelGridCard
+import com.example.ui.components.PersonnelLuxuryGlassCard
+import com.example.ui.components.PersonnelTimelineReadinessCard
+import com.example.ui.components.PersonnelViewModeHeaderButton
+import com.example.ui.components.PersonnelViewModeSelectorBar
 import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.components.heroAtmosphericGlow
 import com.example.ui.components.rememberPersonnelHeroBrush
@@ -266,8 +273,8 @@ class MainActivity : FragmentActivity() {
             insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insetsController.hide(WindowInsetsCompat.Type.statusBars())
         }
-        // Enforce Maximum Security (No Screenshot) from very first frame when enabled or in User mode
-        WindowSecurityHelper.applySecureFlag(this, viewModel.isNoScreenshotEnabled.value || viewModel.isReadOnlyUser)
+        // Enforce Maximum Security (No Screenshot) from very first frame when enabled
+        WindowSecurityHelper.applySecureFlag(this, viewModel.isNoScreenshotEnabled.value)
         setContent {
             val themeMode by viewModel.currentThemeMode.collectAsState()
             val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsState()
@@ -357,7 +364,7 @@ fun LeaveTrackerMainApp(
     val lastUndo by viewModel.lastUndoAction.collectAsState()
     val currentLang by viewModel.currentLanguage.collectAsState()
     val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
-    val effectiveNoScreenshot = isNoScreenshotEnabled || isReadOnlyUser
+    val effectiveNoScreenshot = isNoScreenshotEnabled
     val isFitToScreenEnabled by viewModel.isFitToScreenEnabled.collectAsState()
     val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
 
@@ -456,6 +463,7 @@ fun LeaveTrackerMainApp(
     val userNotificationHour by viewModel.userNotificationHour.collectAsState()
     val userNotificationMinute by viewModel.userNotificationMinute.collectAsState()
     val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsState()
+    val personnelViewMode by viewModel.personnelViewMode.collectAsState()
     val userAccessLogs by viewModel.userAccessLogs.collectAsState()
     val isUserAccessLogsLoading by viewModel.isUserAccessLogsLoading.collectAsState()
 
@@ -770,12 +778,15 @@ fun LeaveTrackerMainApp(
                 selectedUserPersonnel,
                 signedInUserEmail,
                 firebaseUserEmail,
+                isReadOnlyUser,
                 currentLang
             ) {
                 val personaName = selectedUserPersonnel?.getLocalizedName(currentLang)
-                val emailLocal = (signedInUserEmail ?: firebaseUserEmail)
-                    ?.substringBefore("@")
-                    ?.takeIf { it.isNotBlank() }
+                val emailLocal = if (!isReadOnlyUser) {
+                    (signedInUserEmail ?: firebaseUserEmail)
+                        ?.substringBefore("@")
+                        ?.takeIf { it.isNotBlank() }
+                } else null
                 when {
                     !personaName.isNullOrBlank() -> personaName
                     !emailLocal.isNullOrBlank() -> emailLocal
@@ -856,29 +867,35 @@ fun LeaveTrackerMainApp(
                             val effectiveFabDark = fabPreset?.isDark ?: isDarkMode
                             val fabActiveAccent = fabPreset?.primary ?: if (effectiveFabDark) CyanGlow else EmeraldSuccess
                             val fabHaptic = LocalHapticFeedback.current
-                            val fabIconTint = if (fabActiveAccent.luminance() > 0.45f) Color(0xFF0F172A) else Color.White
+                            val fabIsLiving = isLivingLuxuryMode && isDynamicAnimationsEnabled
 
-                            Surface(
-                                onClick = {
-                                    fabHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    quickLeavePersonnelId = null
-                                    showAddLeaveDialog = true
-                                },
-                                shape = CircleShape,
-                                color = fabActiveAccent,
-                                shadowElevation = 5.dp,
+                            LiquidGlassFloatingCapsule(
                                 modifier = Modifier
                                     .size(56.dp)
-                                    .testTag("add_personnel_fab")
+                                    .clip(CircleShape)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                        fabHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        quickLeavePersonnelId = null
+                                        showAddLeaveDialog = true
+                                    }
+                                    .testTag("add_personnel_fab"),
+                                isDarkMode = effectiveFabDark,
+                                activeAccent = fabActiveAccent,
+                                isLiving = fabIsLiving,
+                                backdropLayer = backdropLayer,
+                                backdropOffsetInRoot = backdropOffsetInRoot,
+                                cornerRadiusOverride = 28.dp
                             ) {
                                 Box(
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(fabActiveAccent.copy(alpha = if (effectiveFabDark) 0.16f else 0.12f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = AppStrings.get("add_leave_dialog_title", currentLang),
-                                        tint = fabIconTint,
+                                        tint = fabActiveAccent,
                                         modifier = Modifier.size(28.dp)
                                     )
                                 }
@@ -1134,11 +1151,9 @@ fun LeaveTrackerMainApp(
                                                                 },
                                                                 isBiometricEnabled = isBiometricEnabled,
                                                                 onToggleBiometric = { enabled -> viewModel.setBiometricLock(enabled) },
-                                                                isNoScreenshotEnabled = effectiveNoScreenshot,
+                                                                isNoScreenshotEnabled = isNoScreenshotEnabled,
                                                                 onToggleNoScreenshot = { enabled ->
-                                                                    if (!isReadOnlyUser) {
-                                                                        viewModel.setNoScreenshotEnabled(enabled)
-                                                                    }
+                                                                    viewModel.setNoScreenshotEnabled(enabled)
                                                                 },
                                                                 onLockNow = { viewModel.lockApp() },
                                                                 isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
@@ -1167,7 +1182,7 @@ fun LeaveTrackerMainApp(
                                                                 availableUpdateVersion = (appUpdateState as? AppUpdateState.UpdateAvailable)?.versionName,
                                                                 isFullScreenPage = true,
                                                                 isReadOnly = isReadOnlyUser,
-                                                                signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
+                                                                signedInUserEmail = if (isReadOnlyUser) null else (firebaseUserEmail ?: signedInUserEmail),
                                                                 selectedUserPersonnel = selectedUserPersonnel,
                                                                 onChangeUserPersona = if (isReadOnlyUser) {
                                                                     {
@@ -1255,6 +1270,10 @@ fun LeaveTrackerMainApp(
                                                                     onOpenAddPersonnel = {
                                                                         personnelToEdit = null
                                                                         showAddEditDialog = true
+                                                                    },
+                                                                    onOpenAddLeave = {
+                                                                        quickLeavePersonnelId = null
+                                                                        showAddLeaveDialog = true
                                                                     },
                                                                     onOpenFilterDialog = { showFilterSortDialog = true },
                                                                     onSelectPersonDetail = { selectedDetailPersonnelId = it },
@@ -1376,6 +1395,10 @@ fun LeaveTrackerMainApp(
                                                                     personnelToEdit = null
                                                                     showAddEditDialog = true
                                                                 },
+                                                                onOpenAddLeave = {
+                                                                    quickLeavePersonnelId = null
+                                                                    showAddLeaveDialog = true
+                                                                },
                                                                 onOpenFilterDialog = { showFilterSortDialog = true },
                                                                 onSelectPersonDetail = { selectedDetailPersonnelId = it },
                                                                 onSwipeDeleted = { deleted ->
@@ -1391,6 +1414,7 @@ fun LeaveTrackerMainApp(
                                                             (if (currentSort != SortOption.RETURN_SOON) 1 else 0)
                                                         val chunkedPersonnel = remember(personnelList) { personnelList.chunked(2) }
                                                         var isRecordsMoreExpanded by rememberSaveable { mutableStateOf(false) }
+                                                        var isViewModeSelectorExpanded by rememberSaveable { mutableStateOf(false) }
                                                         val effectiveRecordsDark = effectiveContainerDark
 
                                                         Box(
@@ -1628,7 +1652,8 @@ fun LeaveTrackerMainApp(
                                                                                 fontWeight = FontWeight.ExtraBold,
                                                                                 color = sectionTextPrimary,
                                                                                 maxLines = 1,
-                                                                                overflow = TextOverflow.Ellipsis
+                                                                                overflow = TextOverflow.Ellipsis,
+                                                                                modifier = Modifier.weight(1f, fill = false)
                                                                             )
                                                                             Box(
                                                                                 modifier = Modifier
@@ -1647,38 +1672,66 @@ fun LeaveTrackerMainApp(
                                                                             }
                                                                         }
 
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .defaultMinSize(minHeight = 48.dp)
-                                                                                .clip(RoundedCornerShape(12.dp))
-                                                                                .clickable {
-                                                                                    if (selectedStatus != "ALL" ||
-                                                                                        selectedRank != "ALL" ||
-                                                                                        searchQuery.isNotBlank() ||
-                                                                                        currentSort != SortOption.RETURN_SOON
-                                                                                    ) {
-                                                                                        viewModel.searchQuery.value = ""
-                                                                                        viewModel.selectedStatus.value = "ALL"
-                                                                                        viewModel.selectedRank.value = "ALL"
-                                                                                        viewModel.sortOption.value = SortOption.RETURN_SOON
-                                                                                        isRecordsMoreExpanded = false
-                                                                                    } else {
-                                                                                        showFilterSortDialog = true
-                                                                                    }
-                                                                                }
-                                                                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                                                                .testTag("records_see_all_button"),
-                                                                            contentAlignment = Alignment.Center
+                                                                        Row(
+                                                                            verticalAlignment = Alignment.CenterVertically,
+                                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                                         ) {
-                                                                            Text(
-                                                                                text = AppStrings.get("see_all_btn", currentLang),
-                                                                                fontSize = 13.5.sp,
-                                                                                fontWeight = FontWeight.SemiBold,
-                                                                                color = lavenderAccent,
-                                                                                maxLines = 1
+                                                                            Box(
+                                                                                modifier = Modifier
+                                                                                    .defaultMinSize(minHeight = 48.dp)
+                                                                                    .clip(RoundedCornerShape(12.dp))
+                                                                                    .clickable {
+                                                                                        if (selectedStatus != "ALL" ||
+                                                                                            selectedRank != "ALL" ||
+                                                                                            searchQuery.isNotBlank() ||
+                                                                                            currentSort != SortOption.RETURN_SOON
+                                                                                        ) {
+                                                                                            viewModel.searchQuery.value = ""
+                                                                                            viewModel.selectedStatus.value = "ALL"
+                                                                                            viewModel.selectedRank.value = "ALL"
+                                                                                            viewModel.sortOption.value = SortOption.RETURN_SOON
+                                                                                            isRecordsMoreExpanded = false
+                                                                                        } else {
+                                                                                            showFilterSortDialog = true
+                                                                                        }
+                                                                                    }
+                                                                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                                                                    .testTag("records_see_all_button"),
+                                                                                contentAlignment = Alignment.Center
+                                                                            ) {
+                                                                                Text(
+                                                                                    text = AppStrings.get("see_all_btn", currentLang),
+                                                                                    fontSize = 13.sp,
+                                                                                    fontWeight = FontWeight.SemiBold,
+                                                                                    color = lavenderAccent,
+                                                                                    maxLines = 1
+                                                                                )
+                                                                            }
+
+                                                                            PersonnelViewModeHeaderButton(
+                                                                                currentMode = personnelViewMode,
+                                                                                isExpanded = isViewModeSelectorExpanded,
+                                                                                isDarkMode = isDarkMode,
+                                                                                currentLang = currentLang,
+                                                                                onClick = {
+                                                                                    isViewModeSelectorExpanded = !isViewModeSelectorExpanded
+                                                                                }
                                                                             )
                                                                         }
                                                                     }
+                                                                }
+
+                                                                item(key = "records_view_mode_selector") {
+                                                                    PersonnelViewModeSelectorBar(
+                                                                        visible = isViewModeSelectorExpanded,
+                                                                        currentMode = personnelViewMode,
+                                                                        isDarkMode = isDarkMode,
+                                                                        animationsEnabled = isDynamicAnimationsEnabled,
+                                                                        currentLang = currentLang,
+                                                                        onSelectMode = { chosenMode ->
+                                                                            viewModel.setPersonnelViewMode(chosenMode)
+                                                                        }
+                                                                    )
                                                                 }
 
                                                                 if (personnelList.isEmpty()) {
@@ -1765,10 +1818,10 @@ fun LeaveTrackerMainApp(
                                                                             }
                                                                         }
                                                                     }
-                                                                } else {
+                                                                } else if (personnelViewMode == PersonnelViewMode.GRID) {
                                                                     items(
                                                                         items = chunkedPersonnel,
-                                                                        key = { pair -> pair.joinToString("-") { it.id.toString() } },
+                                                                        key = { pair -> "grid-${pair.joinToString("-") { it.id.toString() }}" },
                                                                         contentType = { "personnel_grid_row" }
                                                                     ) { rowItems ->
                                                                         Row(
@@ -1829,6 +1882,110 @@ fun LeaveTrackerMainApp(
                                                                             if (rowItems.size == 1) {
                                                                                 Spacer(modifier = Modifier.weight(1f))
                                                                             }
+                                                                        }
+                                                                    }
+                                                                } else {
+                                                                    items(
+                                                                        items = personnelList,
+                                                                        key = { person -> "${personnelViewMode.code}-${person.id}" },
+                                                                        contentType = { personnelViewMode.code }
+                                                                    ) { person ->
+                                                                        val effectiveDays = dutyReferenceMap[person.id]?.daysSinceReference
+                                                                            ?: person.daysSinceDutyReturn
+                                                                        val shortLeaveInfo = lastShortLeaveMap[person.id]
+                                                                        val itemModifier = Modifier.animateItem(
+                                                                            placementSpec = if (isDynamicAnimationsEnabled) {
+                                                                                spring(
+                                                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                                    stiffness = 380f,
+                                                                                    visibilityThreshold = IntOffset.VisibilityThreshold
+                                                                                )
+                                                                            } else null
+                                                                        )
+                                                                        val openDetail: () -> Unit = {
+                                                                            selectedDetailPersonnelId = person.id
+                                                                        }
+                                                                        val primaryAction: () -> Unit = {
+                                                                            if (!isReadOnlyUser && person.status == LeaveStatus.ON_DUTY) {
+                                                                                quickLeavePersonnelId = person.id
+                                                                                showAddLeaveDialog = true
+                                                                            } else {
+                                                                                selectedDetailPersonnelId = person.id
+                                                                            }
+                                                                        }
+                                                                        val togglePin: () -> Unit = {
+                                                                            val willPin = !person.isPinned
+                                                                            viewModel.togglePinPersonnel(person)
+                                                                            if (willPin && recordsListState.firstVisibleItemIndex > 2) {
+                                                                                scope.launch { recordsListState.animateScrollToItem(2) }
+                                                                            }
+                                                                        }
+                                                                        val swipeDelete: () -> Unit = {
+                                                                            viewModel.deletePersonnel(person)
+                                                                            lastSwipeDeletedPerson = person
+                                                                            swipeUndoTicket++
+                                                                        }
+
+                                                                        when (personnelViewMode) {
+                                                                            PersonnelViewMode.DETAILED_CARDS -> PersonnelCard(
+                                                                                personnel = person,
+                                                                                dutyThresholdDays = dutyThreshold,
+                                                                                onOpenDetails = openDetail,
+                                                                                modifier = itemModifier,
+                                                                                isDarkMode = isDarkMode,
+                                                                                animationsEnabled = isDynamicAnimationsEnabled,
+                                                                                currentLang = currentLang,
+                                                                                effectiveDaysSinceDuty = effectiveDays,
+                                                                                lastShortLeaveInfo = shortLeaveInfo,
+                                                                                onTogglePin = togglePin,
+                                                                                onSwipeDelete = swipeDelete,
+                                                                                isReadOnly = isReadOnlyUser
+                                                                            )
+                                                                            PersonnelViewMode.GLASS_EXECUTIVE -> PersonnelLuxuryGlassCard(
+                                                                                personnel = person,
+                                                                                dutyThresholdDays = dutyThreshold,
+                                                                                onOpenDetails = openDetail,
+                                                                                onPrimaryAction = primaryAction,
+                                                                                modifier = itemModifier,
+                                                                                isDarkMode = isDarkMode,
+                                                                                animationsEnabled = isDynamicAnimationsEnabled,
+                                                                                currentLang = currentLang,
+                                                                                effectiveDaysSinceDuty = effectiveDays,
+                                                                                lastShortLeaveInfo = shortLeaveInfo,
+                                                                                onTogglePin = togglePin,
+                                                                                onSwipeDelete = swipeDelete,
+                                                                                isReadOnly = isReadOnlyUser
+                                                                            )
+                                                                            PersonnelViewMode.COMPACT_LIST -> PersonnelCompactRowCard(
+                                                                                personnel = person,
+                                                                                dutyThresholdDays = dutyThreshold,
+                                                                                onOpenDetails = openDetail,
+                                                                                onPrimaryAction = primaryAction,
+                                                                                modifier = itemModifier,
+                                                                                isDarkMode = isDarkMode,
+                                                                                animationsEnabled = isDynamicAnimationsEnabled,
+                                                                                currentLang = currentLang,
+                                                                                effectiveDaysSinceDuty = effectiveDays,
+                                                                                onTogglePin = togglePin,
+                                                                                onSwipeDelete = swipeDelete,
+                                                                                isReadOnly = isReadOnlyUser
+                                                                            )
+                                                                            PersonnelViewMode.TIMELINE_ROSTER -> PersonnelTimelineReadinessCard(
+                                                                                personnel = person,
+                                                                                dutyThresholdDays = dutyThreshold,
+                                                                                onOpenDetails = openDetail,
+                                                                                onPrimaryAction = primaryAction,
+                                                                                modifier = itemModifier,
+                                                                                isDarkMode = isDarkMode,
+                                                                                animationsEnabled = isDynamicAnimationsEnabled,
+                                                                                currentLang = currentLang,
+                                                                                effectiveDaysSinceDuty = effectiveDays,
+                                                                                lastShortLeaveInfo = shortLeaveInfo,
+                                                                                onTogglePin = togglePin,
+                                                                                onSwipeDelete = swipeDelete,
+                                                                                isReadOnly = isReadOnlyUser
+                                                                            )
+                                                                            PersonnelViewMode.GRID -> Unit
                                                                         }
                                                                     }
                                                                 }

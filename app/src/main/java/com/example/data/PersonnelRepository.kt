@@ -115,6 +115,14 @@ class PersonnelRepository(
         leaveRecordDao.update(leave)
     }
 
+    suspend fun deleteLeave(leave: LeaveRecord) {
+        leaveRecordDao.delete(leave)
+    }
+
+    suspend fun deleteLeaveById(id: Long) {
+        leaveRecordDao.deleteById(id)
+    }
+
     // --- Permanence du bureau Operations ---
     suspend fun getPermanenceForMonthOnce(yearMonth: String): List<PermanenceAssignment> {
         return permanenceDao?.getAssignmentsForMonthOnce(yearMonth) ?: emptyList()

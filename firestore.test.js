@@ -283,8 +283,9 @@ test("rejects malformed personnel documents and bad IDs", async () => {
   );
 });
 
-test("owner can create, list, update leave records, but cannot delete them", async () => {
+test("owner can create, list, update, and delete leave records while cross-user delete fails", async () => {
   const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  const userBDb = testEnv.authenticatedContext("uid-b").firestore(DATABASE_ID);
   const col = userADb.collection("users").doc("uid-a").collection("leaves");
   const docRef = col.doc("1");
 
@@ -297,8 +298,12 @@ test("owner can create, list, update leave records, but cannot delete them", asy
       updatedAt: nowServerTs(),
     })
   );
-  // Leaves are permanent history records
-  await assertFails(docRef.delete());
+  // Cross-user delete must fail
+  await assertFails(
+    userBDb.collection("users").doc("uid-a").collection("leaves").doc("1").delete()
+  );
+  // Owner (Administrator) can delete leave records
+  await assertSucceeds(docRef.delete());
 });
 
 test("owner can create, update, list, and delete permanence assignments", async () => {

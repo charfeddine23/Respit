@@ -103,6 +103,8 @@ import com.example.data.formatRank
 import com.example.data.formatWilaya
 import com.example.ui.PersonnelViewModel
 import com.example.ui.components.LiquidGlassActionButton
+import com.example.ui.components.LiquidGlassConfirmDialog
+import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
@@ -155,6 +157,7 @@ fun RoomDatabaseScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
+    var leaveToDelete by remember { mutableStateOf<LeaveRecord?>(null) }
 
     val textPrimary = activePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = activePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
@@ -409,7 +412,13 @@ fun RoomDatabaseScreen(
                                         RoomLeaveRecordRowCard(
                                             leave = leave,
                                             isDarkMode = effectiveDark,
-                                            currentLang = currentLang
+                                            currentLang = currentLang,
+                                            isReadOnly = isReadOnly,
+                                            onDelete = {
+                                                if (!isReadOnly) {
+                                                    leaveToDelete = leave
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -447,6 +456,42 @@ fun RoomDatabaseScreen(
                         ).show()
                     }
                 )
+            }
+
+            if (!isReadOnly) {
+                leaveToDelete?.let { targetLeave ->
+                    val personDisplay = Personnel.resolveLocalizedName(
+                        targetLeave.personnelName,
+                        targetLeave.personnelNameLatin,
+                        currentLang
+                    )
+                    LiquidGlassConfirmDialog(
+                        title = AppStrings.get("confirm_delete_leave_title", currentLang),
+                        message = "${AppStrings.get("confirm_delete_leave_message", currentLang)}\n$personDisplay • ${formatLeaveType(targetLeave.leaveType, currentLang)} (${targetLeave.formattedStartDate} → ${targetLeave.formattedReturnDate})",
+                        confirmText = AppStrings.get("delete", currentLang),
+                        cancelText = AppStrings.get("cancel", currentLang),
+                        icon = Icons.Default.DeleteOutline,
+                        accentColor = RedDanger,
+                        secondaryColor = CoralRedAccent,
+                        isDarkMode = isDarkMode,
+                        currentLang = currentLang,
+                        animationsEnabled = isDynamicAnimationsEnabled,
+                        isNoScreenshotEnabled = isNoScreenshotEnabled,
+                        dialogTestTag = "delete_leave_confirm_dialog",
+                        confirmTestTag = "delete_leave_confirm_button",
+                        cancelTestTag = "delete_leave_cancel_button",
+                        onConfirm = {
+                            viewModel.deleteLeaveRecord(targetLeave)
+                            leaveToDelete = null
+                            Toast.makeText(
+                                context,
+                                AppStrings.get("leave_delete_success", currentLang),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onDismiss = { leaveToDelete = null }
+                    )
+                }
             }
         }
     }
@@ -1070,7 +1115,9 @@ private fun RoomPersonnelRowCard(
 private fun RoomLeaveRecordRowCard(
     leave: LeaveRecord,
     isDarkMode: Boolean,
-    currentLang: AppLanguage
+    currentLang: AppLanguage,
+    isReadOnly: Boolean = false,
+    onDelete: () -> Unit = {}
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
@@ -1192,23 +1239,52 @@ private fun RoomLeaveRecordRowCard(
                 }
             }
 
-            Box(
-                modifier = Modifier.liquidGlassPanel(
-                    shape = RoundedCornerShape(10.dp),
-                    cornerRadius = 10.dp,
-                    isDark = effectiveDark,
-                    accent = EmeraldSuccess,
-                    secondaryAccent = EmeraldSuccess,
-                    isSelected = true,
-                    softTintWhenSelected = true
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = AppStrings.get("room_immutable_badge", currentLang),
-                    tint = EmeraldSuccess,
-                    modifier = Modifier.padding(8.dp).size(16.dp)
-                )
+            if (!isReadOnly) {
+                Surface(
+                    onClick = onDelete,
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .liquidGlassPanel(
+                            shape = CircleShape,
+                            cornerRadius = 24.dp,
+                            isDark = effectiveDark,
+                            accent = RedDanger,
+                            secondaryAccent = RedDanger,
+                            isSelected = true,
+                            softTintWhenSelected = true
+                        )
+                        .testTag("room_delete_leave_btn_${leave.id}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = AppStrings.get("delete", currentLang),
+                            tint = RedDanger,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier.liquidGlassPanel(
+                        shape = RoundedCornerShape(10.dp),
+                        cornerRadius = 10.dp,
+                        isDark = effectiveDark,
+                        accent = EmeraldSuccess,
+                        secondaryAccent = EmeraldSuccess,
+                        isSelected = true,
+                        softTintWhenSelected = true
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = AppStrings.get("room_immutable_badge", currentLang),
+                        tint = EmeraldSuccess,
+                        modifier = Modifier.padding(8.dp).size(16.dp)
+                    )
+                }
             }
         }
     }

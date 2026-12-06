@@ -120,6 +120,7 @@ fun DashboardListPane(
     onNavigatePage: (AppNavPage) -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenAddPersonnel: () -> Unit,
+    onOpenAddLeave: () -> Unit = {},
     onOpenFilterDialog: () -> Unit,
     onSelectPersonDetail: (Long) -> Unit,
     onSwipeDeleted: (Personnel) -> Unit
@@ -384,9 +385,9 @@ fun DashboardListPane(
                     }
                 },
                 onOpenUrgentAlerts = onOpenNotifications,
-                onOpenDatabase = {
+                onAddLeave = {
                     if (!isReadOnlyUser) {
-                        onNavigatePage(AppNavPage.DATABASE)
+                        onOpenAddLeave()
                     }
                 }
             )

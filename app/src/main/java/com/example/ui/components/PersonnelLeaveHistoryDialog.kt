@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
@@ -46,7 +47,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,10 +73,12 @@ import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.formatWilaya
 import com.example.data.isShortLeaveType
+import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.PurpleAccent
+import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SyncDialogLiquidGlassWindow
@@ -93,7 +99,8 @@ fun PersonnelLeaveHistoryDialog(
     animationsEnabled: Boolean = true,
     isNoScreenshotEnabled: Boolean = false,
     isReadOnly: Boolean = false,
-    onExtendRecord: ((LeaveRecord) -> Unit)? = null
+    onExtendRecord: ((LeaveRecord) -> Unit)? = null,
+    onDeleteRecord: ((LeaveRecord) -> Unit)? = null
 ) {
     val personLeaves = remember(personnel, allLeaves) {
         Personnel.findLeavesForPersonnel(personnel, allLeaves)
@@ -123,6 +130,33 @@ fun PersonnelLeaveHistoryDialog(
 
     val entranceState = remember { MutableTransitionState(!animationsEnabled).apply { targetState = true } }
     val dialogLayoutDir = if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    var recordPendingDelete by remember { mutableStateOf<LeaveRecord?>(null) }
+
+    if (!isReadOnly && onDeleteRecord != null) {
+        recordPendingDelete?.let { targetRecord ->
+            LiquidGlassConfirmDialog(
+                title = AppStrings.get("confirm_delete_leave_title", currentLang),
+                message = "${AppStrings.get("confirm_delete_leave_message", currentLang)}\n${formatLeaveType(targetRecord.leaveType, currentLang)} (${targetRecord.formattedStartDate} → ${targetRecord.formattedReturnDate})",
+                confirmText = AppStrings.get("delete", currentLang),
+                cancelText = AppStrings.get("cancel", currentLang),
+                icon = Icons.Default.DeleteOutline,
+                accentColor = RedDanger,
+                secondaryColor = CoralRedAccent,
+                isDarkMode = isDarkMode,
+                currentLang = currentLang,
+                animationsEnabled = animationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled,
+                dialogTestTag = "delete_leave_confirm_dialog",
+                confirmTestTag = "delete_leave_confirm_button",
+                cancelTestTag = "delete_leave_cancel_button",
+                onConfirm = {
+                    onDeleteRecord(targetRecord)
+                    recordPendingDelete = null
+                },
+                onDismiss = { recordPendingDelete = null }
+            )
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -623,45 +657,87 @@ fun PersonnelLeaveHistoryDialog(
                                                         }
                                                     }
 
-                                                    if (onExtendRecord != null) {
+                                                    if (onExtendRecord != null || (!isReadOnly && onDeleteRecord != null)) {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
-                                                            horizontalArrangement = Arrangement.End
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                                            verticalAlignment = Alignment.CenterVertically
                                                         ) {
-                                                            Surface(
-                                                                onClick = { onExtendRecord(record) },
-                                                                shape = RoundedCornerShape(12.dp),
-                                                                color = Color.Transparent,
-                                                                modifier = Modifier
-                                                                    .defaultMinSize(minHeight = 48.dp)
-                                                                    .liquidGlassPanel(
-                                                                        shape = RoundedCornerShape(12.dp),
-                                                                        cornerRadius = 12.dp,
-                                                                        isDark = effectiveDark,
-                                                                        accent = EmeraldSuccess,
-                                                                        secondaryAccent = recordAccent,
-                                                                        isSelected = true,
-                                                                        softTintWhenSelected = true
-                                                                    )
-                                                                    .testTag("extend_history_leave_btn_${record.id}")
-                                                            ) {
-                                                                Row(
-                                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            if (!isReadOnly && onDeleteRecord != null) {
+                                                                Surface(
+                                                                    onClick = { recordPendingDelete = record },
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    color = Color.Transparent,
+                                                                    modifier = Modifier
+                                                                        .defaultMinSize(minHeight = 48.dp)
+                                                                        .liquidGlassPanel(
+                                                                            shape = RoundedCornerShape(12.dp),
+                                                                            cornerRadius = 12.dp,
+                                                                            isDark = effectiveDark,
+                                                                            accent = RedDanger,
+                                                                            secondaryAccent = CoralRedAccent,
+                                                                            isSelected = true,
+                                                                            softTintWhenSelected = true
+                                                                        )
+                                                                        .testTag("delete_history_leave_btn_${record.id}")
                                                                 ) {
-                                                                    Icon(
-                                                                        imageVector = Icons.Default.MoreTime,
-                                                                        contentDescription = AppStrings.get("extend_leave_btn", currentLang),
-                                                                        tint = EmeraldSuccess,
-                                                                        modifier = Modifier.size(16.dp)
-                                                                    )
-                                                                    Text(
-                                                                        text = AppStrings.get("extend_short_chip", currentLang),
-                                                                        fontSize = 12.sp,
-                                                                        fontWeight = FontWeight.ExtraBold,
-                                                                        color = EmeraldSuccess
-                                                                    )
+                                                                    Row(
+                                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = Icons.Default.DeleteOutline,
+                                                                            contentDescription = AppStrings.get("delete", currentLang),
+                                                                            tint = RedDanger,
+                                                                            modifier = Modifier.size(16.dp)
+                                                                        )
+                                                                        Text(
+                                                                            text = AppStrings.get("delete", currentLang),
+                                                                            fontSize = 12.sp,
+                                                                            fontWeight = FontWeight.ExtraBold,
+                                                                            color = RedDanger
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            if (onExtendRecord != null) {
+                                                                Surface(
+                                                                    onClick = { onExtendRecord(record) },
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    color = Color.Transparent,
+                                                                    modifier = Modifier
+                                                                        .defaultMinSize(minHeight = 48.dp)
+                                                                        .liquidGlassPanel(
+                                                                            shape = RoundedCornerShape(12.dp),
+                                                                            cornerRadius = 12.dp,
+                                                                            isDark = effectiveDark,
+                                                                            accent = EmeraldSuccess,
+                                                                            secondaryAccent = recordAccent,
+                                                                            isSelected = true,
+                                                                            softTintWhenSelected = true
+                                                                        )
+                                                                        .testTag("extend_history_leave_btn_${record.id}")
+                                                                ) {
+                                                                    Row(
+                                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = Icons.Default.MoreTime,
+                                                                            contentDescription = AppStrings.get("extend_leave_btn", currentLang),
+                                                                            tint = EmeraldSuccess,
+                                                                            modifier = Modifier.size(16.dp)
+                                                                        )
+                                                                        Text(
+                                                                            text = AppStrings.get("extend_short_chip", currentLang),
+                                                                            fontSize = 12.sp,
+                                                                            fontWeight = FontWeight.ExtraBold,
+                                                                            color = EmeraldSuccess
+                                                                        )
+                                                                    }
                                                                 }
                                                             }
                                                         }

@@ -95,6 +95,7 @@ class FirestoreCloudSyncManager(
         private const val KEY_LAST_SYNC_TIME = "pref_cloud_last_sync_time"
         private const val KEY_DIRTY_LOCAL_EDITS = "pref_cloud_dirty_local_edits"
         private const val KEY_LAST_APPLIED_SETTINGS_TS = "pref_cloud_last_applied_settings_ts"
+        private const val KEY_PENDING_DELETED_LEAVE_IDS = "pref_cloud_pending_deleted_leave_ids"
     }
 
     private var hasDirtyLocalEdits: Boolean
@@ -104,6 +105,47 @@ class FirestoreCloudSyncManager(
     private var initialMergeUid: String
         get() = syncPrefs.getString(KEY_INITIAL_MERGE_UID, "") ?: ""
         set(value) = syncPrefs.edit { putString(KEY_INITIAL_MERGE_UID, value) }
+
+    private fun getPendingDeletedLeaveIds(): Set<Long> =
+        syncPrefs.getStringSet(KEY_PENDING_DELETED_LEAVE_IDS, emptySet())
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.filter { it > 0L }
+            ?.toSet()
+            ?: emptySet()
+
+    private fun addPendingDeletedLeaveId(leaveId: Long) {
+        if (leaveId <= 0L) return
+        val updated = (syncPrefs.getStringSet(KEY_PENDING_DELETED_LEAVE_IDS, emptySet()) ?: emptySet())
+            .toMutableSet()
+        updated.add(leaveId.toString())
+        syncPrefs.edit { putStringSet(KEY_PENDING_DELETED_LEAVE_IDS, updated) }
+    }
+
+    private fun removePendingDeletedLeaveIds(leaveIds: Collection<Long>) {
+        if (leaveIds.isEmpty()) return
+        val current = (syncPrefs.getStringSet(KEY_PENDING_DELETED_LEAVE_IDS, emptySet()) ?: emptySet())
+            .toMutableSet()
+        var changed = false
+        for (id in leaveIds) {
+            if (current.remove(id.toString())) changed = true
+        }
+        if (changed) {
+            syncPrefs.edit { putStringSet(KEY_PENDING_DELETED_LEAVE_IDS, current) }
+        }
+    }
+
+    fun markLeaveDeletedLocally(leaveId: Long) {
+        if (remoteApplyDepth.get() > 0) return
+        if (activeIsReadOnly) return
+        addPendingDeletedLeaveId(leaveId)
+        hasDirtyLocalEdits = true
+        dataDirtyTrigger.tryEmit(Unit)
+    }
+
+    fun clearPendingLeaveDeletion(leaveId: Long) {
+        if (leaveId <= 0L) return
+        removePendingDeletedLeaveIds(listOf(leaveId))
+    }
 
     fun markLocalDataChanged() {
         if (remoteApplyDepth.get() > 0) return
@@ -633,9 +675,13 @@ class FirestoreCloudSyncManager(
                 }
             }
         }
+        val pendingDeletedLeaveIds = getPendingDeletedLeaveIds()
+        val localLeaveIds = localLeaves.map { it.id }.toSet()
+        val effectivePendingDeletedLeaveIds = pendingDeletedLeaveIds.filter { it !in localLeaveIds }.toSet()
+
         val mergedLeaveNaturalKeys = finalLocalLeaves.map { leaveNaturalKey(it) }.toSet()
         for ((rl, _) in remoteLeaves) {
-            if (leaveNaturalKey(rl) !in mergedLeaveNaturalKeys) {
+            if (rl.id !in effectivePendingDeletedLeaveIds && leaveNaturalKey(rl) !in mergedLeaveNaturalKeys) {
                 finalLocalLeaves.add(rl)
             }
         }
@@ -703,6 +749,13 @@ class FirestoreCloudSyncManager(
 
         // Push local deltas to Cloud
         personnelToPush.forEach { pushPersonnelDoc(db, uid, it) }
+        val leavesToDeleteInMerge = effectivePendingDeletedLeaveIds.filter { delId ->
+            remoteLeaves.any { it.first.id == delId } || delId.toString() in knownRemoteLeaveIds
+        }
+        for (delId in leavesToDeleteInMerge) {
+            deleteLeaveDoc(db, uid, delId.toString())
+        }
+        removePendingDeletedLeaveIds(effectivePendingDeletedLeaveIds)
         leavesToPush.forEach { pushLeaveDoc(db, uid, it) }
         permToPush.forEach { pushPermanenceDoc(db, uid, it) }
         if (remoteSettings == null || preferLocalSettings || idRemap.isNotEmpty()) {
@@ -769,8 +822,19 @@ class FirestoreCloudSyncManager(
                     }
                 }
 
-                // 2. Leave record upserts (never deleted)
+                // 2. Leave record upserts & deletions
+                val currentLeaveIds = localLeaves.map { it.id }.toSet()
+                val pendingDelLeaves = getPendingDeletedLeaveIds().filter { it !in currentLeaveIds }
+                val deletedLeaveIds = (syncedLeaveSignatures.keys.filter { it !in currentLeaveIds } + pendingDelLeaves).distinct()
+                for (delId in deletedLeaveIds) {
+                    if (deleteLeaveDoc(db, uid, delId.toString())) {
+                        removePendingDeletedLeaveIds(listOf(delId))
+                    }
+                    syncedLeaveSignatures.remove(delId)
+                    anyPushed = true
+                }
                 for (leave in localLeaves) {
+                    removePendingDeletedLeaveIds(listOf(leave.id))
                     val sig = FirestoreSyncMapper.leaveSignature(leave)
                     if (syncedLeaveSignatures[leave.id] != sig) {
                         pushLeaveDoc(db, uid, leave)
@@ -924,6 +988,20 @@ class FirestoreCloudSyncManager(
             updatePayload = { FirestoreSyncMapper.leaveToMap(leave, now, includeCreatedAt = false) },
             docRef = docRef
         )
+    }
+
+    private suspend fun deleteLeaveDoc(db: FirebaseFirestore, uid: String, docId: String): Boolean {
+        val path = "users/$uid/leaves/$docId"
+        return try {
+            db.collection("users").document(uid).collection("leaves").document(docId).delete().await()
+            knownRemoteLeaveIds.remove(docId)
+            true
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            false
+        }
     }
 
     private suspend fun pushPermanenceDoc(db: FirebaseFirestore, uid: String, pa: PermanenceAssignment) {
@@ -1083,7 +1161,10 @@ class FirestoreCloudSyncManager(
                             knownRemoteLeaveIds.add(doc.id)
                         }
                     }
-                    applyRemoteLeavesOnly(remoteList)
+                    applyRemoteLeavesOnly(
+                        remoteList = remoteList,
+                        allowDeleteMissing = !snapshot.metadata.isFromCache
+                    )
                     markSyncedSuccess(
                         personnelCount = _syncState.value.syncedPersonnelCount,
                         leavesCount = remoteList.size,
@@ -1168,7 +1249,7 @@ class FirestoreCloudSyncManager(
         isReadOnlyMode: Boolean = activeIsReadOnly
     ) {
         applyRemotePersonnelOnly(remotePersonnel, allowDeleteMissing)
-        applyRemoteLeavesOnly(remoteLeaves)
+        applyRemoteLeavesOnly(remoteLeaves, allowDeleteMissing)
         applyRemotePermanenceOnly(remotePermanence, allowDeleteMissing)
         if (remoteSettings != null) {
             if (isReadOnlyMode) {
@@ -1219,16 +1300,27 @@ class FirestoreCloudSyncManager(
         }
     }
 
-    private suspend fun applyRemoteLeavesOnly(remoteList: List<LeaveRecord>) {
+    private suspend fun applyRemoteLeavesOnly(
+        remoteList: List<LeaveRecord>,
+        allowDeleteMissing: Boolean = false
+    ) {
         withRemoteApplySuppressed {
+            val pendingDeletedIds = getPendingDeletedLeaveIds()
+            val effectiveRemote = remoteList.filter { it.id !in pendingDeletedIds }
             val localList = repository.getAllLeavesOnce()
             val localById = localList.associateBy { it.id }
-            val toUpsert = remoteList.filter { rl ->
+            val remoteIds = effectiveRemote.map { it.id }.toSet()
+
+            val toUpsert = effectiveRemote.filter { rl ->
                 val ll = localById[rl.id]
                 ll == null || FirestoreSyncMapper.leaveSignature(ll) != FirestoreSyncMapper.leaveSignature(rl)
             }
             if (toUpsert.isNotEmpty()) {
                 repository.insertAllLeaves(toUpsert)
+            }
+            if (allowDeleteMissing) {
+                val toDelete = localList.filter { it.id !in remoteIds }
+                toDelete.forEach { repository.deleteLeaveById(it.id) }
             }
             syncedLeaveSignatures.clear()
             repository.getAllLeavesOnce().forEach { l ->

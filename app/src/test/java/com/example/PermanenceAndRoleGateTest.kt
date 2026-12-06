@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -31,10 +33,13 @@ import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.PersonnelLeaveHistoryDialog
+import com.example.ui.components.RoleGateScreen
 import com.example.ui.components.UserPersonaSelectionScreen
 import com.example.ui.screens.NotificationScreen
 import com.example.ui.screens.PersonnelDetailScreen
+import com.example.ui.screens.RoomDatabaseScreen
 import com.example.util.AppLanguage
+import com.example.util.AppStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -635,11 +640,15 @@ class PermanenceAndRoleGateTest {
             val savedOrder = SettingsManager(context).permanenceCustomOrderIds
             assertEquals(listOf(2L, 1L), savedOrder)
 
-            // 4b. Logging out from Administrator must return to RoleGate and prompt for "Charfeddine23a" again!
+            // 4b. Clicking Access Role & Permissions opens Account/Role page; clicking Log Out returns to RoleGate and prompts for "Charfeddine23a" again!
             SettingsManager(context).isAdminPasswordVerified = true
             composeRule.onNodeWithTag("bottom_nav_settings").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_account_type_text").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_logout_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("role_admin_saved_badge", useUnmergedTree = true).assertDoesNotExist()
@@ -1226,10 +1235,10 @@ class PermanenceAndRoleGateTest {
         vm.selectUserRole(email = "Charfeddine23aa@gmail.com", saveLogin = false)
         assertEquals(AppAccessRole.USER, vm.currentAccessRole.value)
 
-        // User starts with own isolated language/UI settings, while inheriting Admin's threshold & enforced screenshot lock
+        // User starts with own isolated settings, while inheriting Admin's threshold
         assertEquals(AppLanguage.ARABIC, vm.currentLanguage.value)
         assertEquals(60, vm.dutyThresholdDays.value)
-        assertTrue(vm.isNoScreenshotEnabled.value)
+        assertFalse(vm.isNoScreenshotEnabled.value)
 
         vm.setLanguage(AppLanguage.FRENCH)
         vm.setThemeMode(AppThemeMode.DARK)
@@ -1238,8 +1247,12 @@ class PermanenceAndRoleGateTest {
         vm.setLivingLuxuryMode(false)
         vm.setFitToScreenEnabled(false)
         vm.setBiometricLock(false)
-        // Attempting to change governance policies in USER mode is strictly ignored
+        // User can toggle screenshot protection ON and OFF freely without affecting Admin
+        vm.setNoScreenshotEnabled(true)
+        assertTrue(vm.isNoScreenshotEnabled.value)
         vm.setNoScreenshotEnabled(false)
+        assertFalse(vm.isNoScreenshotEnabled.value)
+        // Attempting to change admin threshold in USER mode is strictly ignored
         vm.setDutyThreshold(25)
         vm.addRecentSearch("user_query")
         vm.togglePinNotification("notif_u1")
@@ -1253,7 +1266,7 @@ class PermanenceAndRoleGateTest {
         assertEquals(false, vm.isLivingLuxuryMode.value)
         assertEquals(false, vm.isFitToScreenEnabled.value)
         assertEquals(false, vm.isBiometricEnabled.value)
-        assertTrue(vm.isNoScreenshotEnabled.value)
+        assertFalse(vm.isNoScreenshotEnabled.value)
         assertEquals(60, vm.dutyThresholdDays.value)
         assertTrue(vm.recentSearches.value.contains("user_query"))
         assertTrue(vm.pinnedNotificationIds.value.contains("notif_u1"))
@@ -1276,15 +1289,16 @@ class PermanenceAndRoleGateTest {
         assertTrue(vm.pinnedNotificationIds.value.isEmpty())
         assertTrue(vm.dismissedNotificationIds.value.isEmpty())
 
-        // 4. Modify Admin language & threshold -> User appearance stays preserved while User sees updated threshold
+        // 4. Modify Admin language, threshold & screenshot protection -> User appearance & screenshot preference stay isolated
         vm.setLanguage(AppLanguage.ENGLISH)
         vm.setDutyThreshold(90)
+        vm.setNoScreenshotEnabled(true)
         vm.logoutAccessRole()
         vm.selectUserRole(email = "Charfeddine23aa@gmail.com", saveLogin = false)
         assertEquals(AppLanguage.FRENCH, vm.currentLanguage.value)
         assertEquals(90, vm.dutyThresholdDays.value)
         assertEquals("emerald_translucent_glass", vm.selectedThemeEngineId.value)
-        assertTrue(vm.isNoScreenshotEnabled.value)
+        assertFalse(vm.isNoScreenshotEnabled.value)
     }
 
     @Test
@@ -1715,11 +1729,12 @@ class PermanenceAndRoleGateTest {
                 composeRule.onAllNodesWithTag("bottom_nav_settings").fetchSemanticsNodes().isNotEmpty()
             }
 
-            // Room DB tab and dashboard shortcut are completely hidden for USER
+            // Room DB tab and admin quick actions are completely hidden for USER
             composeRule.onNodeWithTag("bottom_nav_database").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_room_db").assertDoesNotExist()
+            composeRule.onNodeWithTag("action_btn_add_leave").assertDoesNotExist()
 
-            // Navigate to Settings -> Updates remain visible/enabled; Security screenshot switch is locked ON;
+            // Navigate to Settings -> Updates remain visible/enabled; Security screenshot switch IS enabled & toggleable for USER;
             // Threshold controls are disabled with read-only note; PDF/Excel/RoomDB are absent
             composeRule.onNodeWithTag("bottom_nav_settings").performClick()
             composeRule.waitForIdle()
@@ -1729,8 +1744,13 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("settings_nav_security").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("drawer_no_screenshot_toggle").performScrollTo()
-                .assertIsOn()
-                .assertIsNotEnabled()
+                .assertIsEnabled()
+                .assertIsOff()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("drawer_no_screenshot_toggle").assertIsOn().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("drawer_no_screenshot_toggle").assertIsOff()
             composeRule.onNodeWithTag("settings_subpage_back_button").performScrollTo().performClick()
             composeRule.waitForIdle()
 
@@ -1806,6 +1826,350 @@ class PermanenceAndRoleGateTest {
             assertTrue(composeRule.onAllNodesWithText(secretNote, substring = true).fetchSemanticsNodes().isEmpty())
         }
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `administrator can delete leave records with undo while user read-only mode blocks deletion`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val day = 86_400_000L
+        val base = 1_760_000_000_000L
+        val person = Personnel(
+            id = 201L,
+            fullName = "ياسين بن علي",
+            fullNameLatin = "Yacine Benali",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-201",
+            startDateMillis = base,
+            returnDateMillis = base + 5 * day,
+            isReturnedToDuty = false,
+            leaveType = "عطلة سنوية"
+        )
+        val leave1 = LeaveRecord(
+            id = 301L,
+            personnelId = 201L,
+            personnelName = "ياسين بن علي",
+            personnelNameLatin = "Yacine Benali",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-201",
+            leaveType = "عطلة سنوية",
+            startDateMillis = base,
+            returnDateMillis = base + 5 * day,
+            durationDays = 6L,
+            statusText = "جارية"
+        )
+        val leave2 = LeaveRecord(
+            id = 302L,
+            personnelId = 201L,
+            personnelName = "ياسين بن علي",
+            personnelNameLatin = "Yacine Benali",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-201",
+            leaveType = "إجازة قصيرة",
+            startDateMillis = base - 20 * day,
+            returnDateMillis = base - 18 * day,
+            durationDays = 3L,
+            statusText = "مكتملة"
+        )
+        runBlocking {
+            db.personnelDao().clearAll()
+            db.personnelDao().insert(person)
+            db.leaveRecordDao().insertAll(listOf(leave1, leave2))
+        }
+
+        val vm = PersonnelViewModel(context)
+
+        // 1. USER role cannot delete any LeaveRecord
+        vm.setRobolectricTestRole(AppAccessRole.USER)
+        vm.deleteLeaveRecord(leave1)
+        repeat(15) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val afterUserAttempt = runBlocking { db.leaveRecordDao().getAllLeavesOnce() }
+        assertEquals(2, afterUserAttempt.size)
+
+        // 2. ADMINISTRATOR role can delete LeaveRecord and updates linked personnel
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.deleteLeaveRecord(leave1)
+        repeat(15) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val afterAdminDelete = runBlocking { db.leaveRecordDao().getAllLeavesOnce() }
+        assertEquals(listOf(302L), afterAdminDelete.map { it.id })
+        val updatedPerson = runBlocking { db.personnelDao().getPersonnelById(201L) }!!
+        assertTrue(updatedPerson.isReturnedToDuty)
+        assertEquals(0L, updatedPerson.startDateMillis)
+
+        // 3. Undo restores the deleted LeaveRecord and previous personnel state
+        vm.undo()
+        repeat(15) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val afterUndo = runBlocking { db.leaveRecordDao().getAllLeavesOnce() }
+        assertEquals(setOf(301L, 302L), afterUndo.map { it.id }.toSet())
+
+        // 4. UI verification in RoomDatabaseScreen (Admin shows delete button & confirms; USER hides it)
+        vm.setDynamicAnimationsEnabled(false)
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    RoomDatabaseScreen(
+                        viewModel = vm,
+                        onBack = {},
+                        isReadOnly = false
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("room_tab_leaves").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("room_delete_leave_btn_302").performScrollTo().assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("delete_leave_confirm_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("delete_leave_confirm_button").performClick()
+            composeRule.waitForIdle()
+            repeat(15) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+            val remainingIds = runBlocking { db.leaveRecordDao().getAllLeavesOnce() }.map { it.id }
+            assertFalse(302L in remainingIds)
+
+            // Also verify PersonnelLeaveHistoryDialog hides delete for USER and shows delete for Admin
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    PersonnelLeaveHistoryDialog(
+                        personnel = person,
+                        allLeaves = listOf(leave1),
+                        onDismiss = {},
+                        isReadOnly = true,
+                        onDeleteRecord = null
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("delete_history_leave_btn_301").assertDoesNotExist()
+
+            var deletedFromHistoryId = -1L
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    PersonnelLeaveHistoryDialog(
+                        personnel = person,
+                        allLeaves = listOf(leave1),
+                        onDismiss = {},
+                        isReadOnly = false,
+                        onDeleteRecord = { deletedFromHistoryId = it.id }
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("delete_history_leave_btn_301").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("delete_leave_confirm_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(301L, deletedFromHistoryId)
+        }
+    }
+
+    @Test
+    fun `role gate admin password field uses Access Code label without Administrator prefix`() {
+        assertEquals("Access Code", AppStrings.get("role_admin_password_label", AppLanguage.ENGLISH))
+        assertEquals("كود الولوج", AppStrings.get("role_admin_password_label", AppLanguage.ARABIC))
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    RoleGateScreen(
+                        currentLang = AppLanguage.ENGLISH,
+                        isDarkMode = false,
+                        animationsEnabled = false,
+                        onLanguageChange = {},
+                        onSelectUser = {},
+                        onAttemptAdminUnlock = { true }
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Access Code", useUnmergedTree = true).assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText("Administrator Access Code", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `user mode never exposes administrator gmail in access role button, access role page, or cloud sync card`() {
+        val secretEmail = "charfeddine23aa@gmail.com"
+        val persona = Personnel(
+            id = 601L,
+            fullName = "سامي بن عيسى",
+            fullNameLatin = "Sami Benaissa",
+            rank = "رقيب - Sergent",
+            registrationNumber = "DZ-601",
+            startDateMillis = 0L,
+            returnDateMillis = 0L,
+            isReturnedToDuty = true
+        )
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    com.example.ui.components.SideNavigationDrawerContent(
+                        currentLang = AppLanguage.ENGLISH,
+                        isDarkMode = false,
+                        lastUndo = null,
+                        stats = com.example.ui.DashboardStats(total = 1),
+                        onSelectLanguage = {},
+                        onUndo = {},
+                        onCheckNotifications = {},
+                        onExportPdf = {},
+                        onOpenBackup = {},
+                        onOpenRoomDatabase = {},
+                        onToggleTheme = {},
+                        onOpenDeveloper = {},
+                        onResetSampleData = {},
+                        isReadOnly = true,
+                        signedInUserEmail = secretEmail,
+                        selectedUserPersonnel = persona,
+                        cloudSyncState = com.example.cloud.CloudSyncStatusSnapshot(
+                            phase = com.example.cloud.CloudSyncPhase.SYNCED,
+                            signedInEmail = secretEmail,
+                            isReadOnly = true
+                        )
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Access Role & Permissions button must NEVER show Gmail in USER mode
+            composeRule.onNodeWithTag("settings_nav_switch_role").performScrollTo().assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText(secretEmail, substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            )
+
+            // Open Access Role & Permissions sub-page -> still ZERO Gmail displayed
+            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_account_type_text").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText(secretEmail, substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            )
+            composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+            composeRule.waitForIdle()
+
+            // Open Backup & Cloud Sync sub-page -> still ZERO Gmail displayed
+            composeRule.onNodeWithTag("settings_nav_backup_restore").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("cloud_sync_status_card").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText(secretEmail, substring = true, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty()
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `administrator personnel overview shows Add New Leave quick action tile instead of Room DB`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("action_btn_add_leave").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("action_btn_room_db").assertDoesNotExist()
+            composeRule.onNodeWithTag("action_btn_add_leave").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("add_leave_dialog").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `personnel list view mode switcher displays and toggles across all 4 new luxurious view modes`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val person = Personnel(
+            id = 701L,
+            fullName = "كريم بن ناصر",
+            fullNameLatin = "Karim Bennacer",
+            rank = "نقيب - Capitaine",
+            registrationNumber = "DZ-701",
+            startDateMillis = System.currentTimeMillis() - 86_400_000L * 20,
+            returnDateMillis = System.currentTimeMillis() - 86_400_000L * 10,
+            isReturnedToDuty = true,
+            wilaya = "16 - الجزائر - Alger"
+        )
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(person)
+        }
+
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("bottom_nav_records").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("bottom_nav_records").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("records_view_mode_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("view_mode_selector_bar").assertIsDisplayed()
+
+            com.example.data.PersonnelViewMode.entries.forEach { mode ->
+                composeRule.onNodeWithTag("view_mode_option_${mode.name}").performScrollTo().assertIsDisplayed()
+            }
+
+            // 1. Detailed / Editorial Cards
+            composeRule.onNodeWithTag("view_mode_option_DETAILED_CARDS").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("personnel_item_701").assertIsDisplayed()
+
+            // 2. Luxury Glass Executive
+            composeRule.onNodeWithTag("view_mode_option_GLASS_EXECUTIVE").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("personnel_glass_card_701").assertIsDisplayed()
+
+            // 3. Compact List
+            composeRule.onNodeWithTag("view_mode_option_COMPACT_LIST").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("personnel_compact_row_701").assertIsDisplayed()
+
+            // 4. Readiness Timeline
+            composeRule.onNodeWithTag("view_mode_option_TIMELINE_ROSTER").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("personnel_timeline_card_701").assertIsDisplayed()
+            assertEquals(
+                com.example.data.PersonnelViewMode.TIMELINE_ROSTER,
+                SettingsManager(context).personnelViewMode
+            )
+
+            // Switch back to Grid
+            composeRule.onNodeWithTag("view_mode_option_GRID").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("personnel_item_701").assertIsDisplayed()
+        }
+    }
 }
-
-

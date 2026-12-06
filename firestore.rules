@@ -225,7 +225,7 @@ service cloud.firestore {
           && isValidLeaveId(leaveId)
           && isValidLeaveRecord(incoming())
           && hasValidUpdateTimestamps(incoming(), existing());
-        allow delete: if false; // Leave history records are permanent audit records
+        allow delete: if isOwner(userId);
       }
 
       match /permanence/{assignmentId} {

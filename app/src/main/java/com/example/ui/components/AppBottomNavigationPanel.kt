@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -323,11 +324,13 @@ fun LiquidGlassFloatingCapsule(
     showBorder: Boolean = true,
     backdropLayer: GraphicsLayer? = null,
     backdropOffsetInRoot: Offset = Offset.Zero,
+    cornerRadiusOverride: Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val optics = LocalLiquidGlassOptics.current.clamped()
     val fullGlassActive = optics.isFullAppGlassEnabled
-    val capsuleRadiusDp = if (fullGlassActive) optics.cornerRadiusDp.coerceIn(14f, 34f).dp else 24.dp
+    val capsuleRadiusDp = cornerRadiusOverride
+        ?: if (fullGlassActive) optics.cornerRadiusDp.coerceIn(14f, 34f).dp else 24.dp
     val capsuleShape = RoundedCornerShape(capsuleRadiusDp)
     var capsulePositionInRoot by remember { mutableStateOf(Offset.Zero) }
 

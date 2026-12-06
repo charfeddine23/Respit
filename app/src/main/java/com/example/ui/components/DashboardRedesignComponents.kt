@@ -26,11 +26,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -333,7 +333,8 @@ fun DashboardQuickActionRow(
     isReadOnly: Boolean = false,
     onAddPersonnel: () -> Unit,
     onOpenUrgentAlerts: () -> Unit,
-    onOpenDatabase: () -> Unit,
+    onAddLeave: () -> Unit = {},
+    onOpenDatabase: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val preset = LocalThemePreset.current
@@ -413,13 +414,13 @@ fun DashboardQuickActionRow(
 
             if (!isReadOnly) {
                 SessionGradientActionTile(
-                    label = AppStrings.get("nav_database", currentLang),
-                    subBadge = "Room",
-                    icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                    label = AppStrings.get("add_leave_dialog_title", currentLang),
+                    subBadge = "+ ${AppStrings.get("stat_on_leave", currentLang)}",
+                    icon = Icons.Default.EventAvailable,
                     gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd),
                     badgeCount = 0,
-                    testTag = "action_btn_room_db",
-                    onClick = onOpenDatabase,
+                    testTag = "action_btn_add_leave",
+                    onClick = onAddLeave,
                     modifier = Modifier
                         .weight(0.96f)
                         .fillMaxHeight()

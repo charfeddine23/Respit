@@ -49,7 +49,7 @@
     },
     "LeaveRecord": {
       "title": "LeaveRecord",
-      "description": "Permanent leave history entry for a personnel member.",
+      "description": "Archived leave history entry for a personnel member.",
       "type": "object",
       "properties": {
         "roomId": { "type": "integer", "description": "Stable Room primary key ID (> 0)" },

@@ -21,6 +21,20 @@ enum class SettingsProfile {
     USER
 }
 
+enum class PersonnelViewMode(val code: String) {
+    GRID("grid"),
+    DETAILED_CARDS("detailed"),
+    GLASS_EXECUTIVE("glass_executive"),
+    COMPACT_LIST("compact"),
+    TIMELINE_ROSTER("timeline");
+
+    companion object {
+        fun fromCode(code: String?): PersonnelViewMode {
+            return entries.find { it.code == code } ?: GRID
+        }
+    }
+}
+
 data class LiquidGlassOpticsConfig(
     val isFullAppGlassEnabled: Boolean = false,
     val cornerRadiusDp: Float = 31f,
@@ -150,6 +164,10 @@ class SettingsManager(context: Context) {
         var isFitToScreenEnabled: Boolean
             get() = getBoolean(KEY_FIT_TO_SCREEN, false)
             set(value) = storePrefs.edit { putBoolean(KEY_FIT_TO_SCREEN, value) }
+
+        var personnelViewMode: PersonnelViewMode
+            get() = PersonnelViewMode.fromCode(getString(KEY_PERSONNEL_VIEW_MODE, PersonnelViewMode.GRID.code))
+            set(value) = storePrefs.edit { putString(KEY_PERSONNEL_VIEW_MODE, value.code) }
 
         var recentSearches: List<String>
             get() {
@@ -378,6 +396,7 @@ class SettingsManager(context: Context) {
         private const val KEY_DISPATCHED_NOTIF_KEYS = "pref_dispatched_notif_keys"
         private const val KEY_VIEWED_NOTIF_KEYS = "pref_viewed_notif_keys"
         private const val KEY_LIQUID_GLASS_OPTICS = "pref_liquid_glass_optics"
+        private const val KEY_PERSONNEL_VIEW_MODE = "pref_personnel_view_mode"
         private const val MAX_TRACKED_NOTIF_KEYS = 400
         const val DEFAULT_DUTY_THRESHOLD = 45
         const val DEFAULT_USER_NOTIF_HOUR = 20
@@ -582,5 +601,9 @@ class SettingsManager(context: Context) {
     var liquidGlassOpticsConfig: LiquidGlassOpticsConfig
         get() = activeStore.liquidGlassOpticsConfig
         set(value) { activeStore.liquidGlassOpticsConfig = value }
+
+    var personnelViewMode: PersonnelViewMode
+        get() = activeStore.personnelViewMode
+        set(value) { activeStore.personnelViewMode = value }
 }
 

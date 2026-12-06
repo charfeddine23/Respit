@@ -159,6 +159,18 @@ fun DashboardDialogsHost(
                 { record ->
                     onOpenExtendRecordFromHistory(liveTargetPerson to record)
                 }
+            },
+            onDeleteRecord = if (isReadOnlyUser) {
+                null
+            } else {
+                { record ->
+                    viewModel.deleteLeaveRecord(record)
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("leave_delete_success", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         )
     }

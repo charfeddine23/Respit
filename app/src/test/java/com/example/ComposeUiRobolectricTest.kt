@@ -1332,6 +1332,7 @@ class ComposeUiRobolectricTest {
   fun `DashboardPillSearchBar and DashboardQuickActionRow render and respond in English`() {
     var filterOpened = false
     var addPersonnelClicked = false
+    var addLeaveClicked = false
     var latestSearch = ""
 
     composeTestRule.setContent {
@@ -1356,7 +1357,7 @@ class ComposeUiRobolectricTest {
             isDarkMode = false,
             onAddPersonnel = { addPersonnelClicked = true },
             onOpenUrgentAlerts = {},
-            onOpenDatabase = {}
+            onAddLeave = { addLeaveClicked = true }
           )
         }
       }
@@ -1372,6 +1373,9 @@ class ComposeUiRobolectricTest {
 
     composeTestRule.onNodeWithTag("action_btn_add_personnel").assertIsDisplayed().performClick()
     assertTrue(addPersonnelClicked)
+
+    composeTestRule.onNodeWithTag("action_btn_add_leave").assertIsDisplayed().performClick()
+    assertTrue(addLeaveClicked)
   }
 
   @Test
