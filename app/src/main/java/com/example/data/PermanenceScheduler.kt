@@ -39,7 +39,8 @@ data class PermanenceScheduleConflict(
     val dayOfMonth: Int,
     val dateMillis: Long,
     val personnel: Personnel,
-    val isWeekendDay: Boolean
+    val isWeekendDay: Boolean,
+    val conflictingLeave: LeaveRecord? = null
 )
 
 data class PermanenceDayEvaluation(
@@ -51,7 +52,8 @@ data class PermanenceDayEvaluation(
     val assignment: PermanenceAssignment?,
     val assignedPersonnel: Personnel?,
     val restGapFromPreviousShiftDays: Int?,
-    val hasLeaveConflict: Boolean
+    val hasLeaveConflict: Boolean,
+    val conflictingLeave: LeaveRecord? = null
 )
 
 data class PermanenceMonthSummary(
@@ -264,9 +266,43 @@ object PermanenceScheduler {
     }
 
     /**
-     * Checks whether [person] is strictly ON LEAVE on [dayStartMillis].
-     * Keep rule: programmed leave excludes ONLY [startDay, returnDay); the person is NEVER deleted
-     * from permanence and resumes automatically from [returnDay] onward ("حتا يدخل").
+     * Checks whether [person] has an overlapping LeaveRecord (active, short leave, or future scheduled)
+     * on [dayStartMillis].
+     */
+    fun findConflictingLeaveForDay(
+        person: Personnel,
+        dayStartMillis: Long,
+        allLeaves: List<LeaveRecord>,
+        todayStartMillis: Long = Personnel.toStartOfDay(System.currentTimeMillis())
+    ): LeaveRecord? {
+        val day = Personnel.toStartOfDay(dayStartMillis)
+        val matchingLeaves = Personnel.findLeavesForPersonnel(person, allLeaves)
+        for (leave in matchingLeaves) {
+            if (leave.startDateMillis <= 0L || leave.returnDateMillis <= 0L) continue
+            val lStart = Personnel.toStartOfDay(leave.startDateMillis)
+            val lReturn = maxOf(lStart, Personnel.toStartOfDay(leave.returnDateMillis))
+            val isFutureScheduled = lStart > todayStartMillis
+            val isShort = isShortLeaveType(leave.leaveType)
+            // Early-return skips only non-short leaves that already started on/before today
+            if (!isShort && !isFutureScheduled && person.isReturnedToDuty && day >= todayStartMillis && lReturn > todayStartMillis) {
+                continue
+            }
+            val overlaps = if (lStart == lReturn) {
+                day == lStart
+            } else {
+                day >= lStart && day < lReturn
+            }
+            if (overlaps) {
+                return leave
+            }
+        }
+        return null
+    }
+
+    /**
+     * Checks whether [person] is strictly ON LEAVE or has a scheduled leave on [dayStartMillis].
+     * Keep rule: programmed leave excludes ONLY [startDay, returnDay) (or startDay when 1-day);
+     * the person is NEVER deleted from permanence and resumes automatically from [returnDay] onward ("حتا يدخل").
      */
     fun isOnLeaveOnDay(
         person: Personnel,
@@ -278,8 +314,13 @@ object PermanenceScheduler {
 
         if (!person.isReturnedToDuty && person.startDateMillis > 0L && person.returnDateMillis > 0L) {
             val startDay = Personnel.toStartOfDay(person.startDateMillis)
-            val returnDay = Personnel.toStartOfDay(person.returnDateMillis)
-            if (day >= startDay && day < returnDay) {
+            val returnDay = maxOf(startDay, Personnel.toStartOfDay(person.returnDateMillis))
+            val overlapsActive = if (startDay == returnDay) {
+                day == startDay
+            } else {
+                day >= startDay && day < returnDay
+            }
+            if (overlapsActive) {
                 return true
             }
             // If overdue and still hasn't checked back in as of today, unavailable through today
@@ -288,20 +329,7 @@ object PermanenceScheduler {
             }
         }
 
-        val matchingLeaves = Personnel.findLeavesForPersonnel(person, allLeaves)
-        for (leave in matchingLeaves) {
-            if (leave.startDateMillis <= 0L || leave.returnDateMillis <= 0L) continue
-            val lStart = Personnel.toStartOfDay(leave.startDateMillis)
-            val lReturn = Personnel.toStartOfDay(leave.returnDateMillis)
-            // If the person already confirmed early return today, do not block future days from today onward
-            if (person.isReturnedToDuty && day >= todayStartMillis && lReturn > todayStartMillis) {
-                continue
-            }
-            if (day >= lStart && day < lReturn) {
-                return true
-            }
-        }
-        return false
+        return findConflictingLeaveForDay(person, day, allLeaves, todayStartMillis) != null
     }
 
     fun isExactReturnDay(
@@ -332,14 +360,16 @@ object PermanenceScheduler {
         Personnel.findLeavesForPersonnel(person, allLeaves).forEach { lr ->
             if (lr.startDateMillis > 0L && lr.returnDateMillis > 0L) {
                 val ls = Personnel.toStartOfDay(lr.startDateMillis)
-                val lrEnd = Personnel.toStartOfDay(lr.returnDateMillis)
-                if (!(person.isReturnedToDuty && lrEnd > todayStartMillis)) {
+                val lrEnd = maxOf(ls, Personnel.toStartOfDay(lr.returnDateMillis))
+                val isFutureScheduled = ls > todayStartMillis
+                val isShort = isShortLeaveType(lr.leaveType)
+                if (isFutureScheduled || isShort || !(person.isReturnedToDuty && lrEnd > todayStartMillis)) {
                     windows += ls to lrEnd
                 }
             }
         }
         return windows.firstOrNull { (s, e) ->
-            e > monthStartMillis && s <= monthEndMillis
+            (e > monthStartMillis || (s == e && s >= monthStartMillis)) && s <= monthEndMillis
         }
     }
 
@@ -1277,8 +1307,27 @@ object PermanenceScheduler {
             val assignment = assignmentByDay[d]
             val person = assignment?.let { eligibleById[it.personnelId] }
 
+            val conflictingLeave = if (person != null) {
+                findConflictingLeaveForDay(person, dMillis, allLeaves, todayStart)
+                    ?: if (!person.isReturnedToDuty && person.startDateMillis > 0L && person.returnDateMillis > 0L &&
+                        isOnLeaveOnDay(person, dMillis, allLeaves, todayStart)
+                    ) {
+                        LeaveRecord(
+                            personnelId = person.id,
+                            personnelName = person.fullName,
+                            personnelNameLatin = person.fullNameLatin,
+                            rank = person.rank,
+                            registrationNumber = person.registrationNumber,
+                            leaveType = person.leaveType,
+                            startDateMillis = person.startDateMillis,
+                            returnDateMillis = person.returnDateMillis,
+                            durationDays = person.totalLeaveDays
+                        )
+                    } else null
+            } else null
+
             val hasConflict = if (person != null) {
-                isOnLeaveOnDay(person, dMillis, allLeaves, todayStart)
+                conflictingLeave != null || isOnLeaveOnDay(person, dMillis, allLeaves, todayStart)
             } else {
                 assignment != null // assigned person was deleted or promoted out of eligible ranks
             }
@@ -1288,7 +1337,8 @@ object PermanenceScheduler {
                     dayOfMonth = d,
                     dateMillis = dMillis,
                     personnel = person,
-                    isWeekendDay = isWeekend
+                    isWeekendDay = isWeekend,
+                    conflictingLeave = conflictingLeave
                 )
             }
 
@@ -1328,7 +1378,8 @@ object PermanenceScheduler {
                 assignment = assignment,
                 assignedPersonnel = person,
                 restGapFromPreviousShiftDays = gapFromPrev,
-                hasLeaveConflict = hasConflict
+                hasLeaveConflict = hasConflict,
+                conflictingLeave = conflictingLeave
             )
         }
 

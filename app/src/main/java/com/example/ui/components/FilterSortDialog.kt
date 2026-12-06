@@ -86,6 +86,7 @@ import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
@@ -361,6 +362,13 @@ fun FilterSortDialog(
                                         count = stats.eligible,
                                         icon = Icons.Default.Star,
                                         accent = EmeraldSuccess
+                                    ),
+                                    StatusFilterItem(
+                                        code = "SCHEDULED_FUTURE",
+                                        label = cleanFilterLabel(AppStrings.get("filter_scheduled_future", currentLang)),
+                                        count = stats.scheduledUpcoming,
+                                        icon = Icons.Default.Schedule,
+                                        accent = PurpleAccent
                                     )
                                 )
                             }

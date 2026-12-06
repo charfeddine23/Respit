@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LastShortLeaveInfo
+import com.example.data.LeaveRecord
 import com.example.data.LeaveStatus
 import com.example.data.Personnel
 import com.example.data.formatLeaveType
@@ -87,6 +88,7 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LiquidGlassDefaults
 import com.example.ui.theme.LocalAnimationsEnabled
 import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SkyLeaveBlue
 import com.example.ui.theme.SlateTextPrimary
@@ -119,6 +121,8 @@ fun PersonnelDetailScreen(
     onViewHistory: () -> Unit,
     onExtendLeave: (() -> Unit)? = null,
     onQuickAddLeave: (() -> Unit)? = null,
+    upcomingScheduledLeaves: List<LeaveRecord> = emptyList(),
+    onScheduleFutureLeave: (() -> Unit)? = null,
     topClearance: Dp = 0.dp,
     bottomClearance: Dp = 0.dp,
     respectStatusBarInset: Boolean = true,
@@ -928,6 +932,102 @@ fun PersonnelDetailScreen(
                             }
                         }
 
+                        if (upcomingScheduledLeaves.isNotEmpty()) {
+                            val todayStartMs = remember { Personnel.toStartOfDay(System.currentTimeMillis()) }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = PurpleAccent.copy(alpha = if (effectiveDark) 0.14f else 0.08f),
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    PurpleAccent.copy(alpha = if (effectiveDark) 0.45f else 0.30f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("personnel_detail_upcoming_leaves_card_${personnel.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Schedule,
+                                                contentDescription = null,
+                                                tint = PurpleAccent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = AppStrings.get("upcoming_scheduled_leaves_title", currentLang),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = PurpleAccent
+                                            )
+                                        }
+                                        Text(
+                                            text = "${upcomingScheduledLeaves.size}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = PurpleAccent
+                                        )
+                                    }
+                                    upcomingScheduledLeaves.forEach { record ->
+                                        val daysUntil = ((Personnel.toStartOfDay(record.startDateMillis) - todayStartMs) / 86_400_000L)
+                                            .coerceAtLeast(0L)
+                                        val durDays = Personnel.inclusiveLeaveDays(record.startDateMillis, record.returnDateMillis)
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = innerSurface,
+                                            border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.25f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("personnel_detail_upcoming_item_${record.id}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = formatLeaveType(record.leaveType, currentLang),
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = textPrimary
+                                                    )
+                                                    Text(
+                                                        text = "\u200E${record.formattedStartDate} → ${record.formattedReturnDate}\u200E ($durDays ${AppStrings.get("days", currentLang)})",
+                                                        fontSize = 10.5.sp,
+                                                        color = textSecondary
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "${AppStrings.get("future_leave_starts_in_days", currentLang)} $daysUntil ${AppStrings.get("days", currentLang)}",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = PurpleAccent
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (!isReadOnly && personnel.notes.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -1062,6 +1162,43 @@ fun PersonnelDetailScreen(
                                         .fillMaxWidth()
                                         .testTag("personnel_quick_action_${personnel.id}")
                                 )
+                            }
+
+                            if (onScheduleFutureLeave != null) {
+                                Surface(
+                                    onClick = onScheduleFutureLeave,
+                                    shape = RoundedCornerShape(13.dp),
+                                    color = PurpleAccent.copy(alpha = if (effectiveDark) 0.16f else 0.09f),
+                                    border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.42f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("personnel_schedule_future_btn_${personnel.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = AppStrings.get("schedule_future_leave_btn", currentLang),
+                                            tint = PurpleAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = AppStrings.get("schedule_future_leave_btn", currentLang),
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PurpleAccent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
 
