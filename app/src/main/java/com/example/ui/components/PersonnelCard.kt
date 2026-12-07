@@ -90,8 +90,10 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.example.data.LastShortLeaveInfo
+import com.example.data.LeaveRecord
 import com.example.data.LeaveStatus
 import com.example.data.Personnel
+import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.formatWilaya
 import com.example.ui.theme.AmberWarning
@@ -100,6 +102,7 @@ import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SkyLeaveBlue
 import com.example.ui.theme.SlateTextPrimary
@@ -180,6 +183,7 @@ fun PersonnelCard(
     currentLang: AppLanguage = AppLanguage.ARABIC,
     effectiveDaysSinceDuty: Long = personnel.daysSinceDutyReturn,
     lastShortLeaveInfo: LastShortLeaveInfo? = null,
+    upcomingScheduledLeaves: List<LeaveRecord> = emptyList(),
     onTogglePin: () -> Unit = {},
     onSwipeDelete: () -> Unit = {},
     isReadOnly: Boolean = false
@@ -946,6 +950,42 @@ fun PersonnelCard(
                                     fontSize = 11.5.sp,
                                     color = shortAccent,
                                     fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (upcomingScheduledLeaves.isNotEmpty()) {
+                        val nextUpcoming = upcomingScheduledLeaves.first()
+                        val upcomingTint = if (effectiveDark) Color(0xFFC084FC) else PurpleAccent
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = PurpleAccent.copy(alpha = if (effectiveDark) 0.20f else 0.11f),
+                            border = BorderStroke(
+                                1.dp,
+                                PurpleAccent.copy(alpha = if (effectiveDark) 0.42f else 0.26f)
+                            ),
+                            modifier = Modifier.testTag("personnel_upcoming_badge_${personnel.id}")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Schedule,
+                                    contentDescription = AppStrings.get("upcoming_scheduled_leaves_title", currentLang),
+                                    tint = upcomingTint,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "${AppStrings.get("future_scheduled_badge_prefix", currentLang)}: ${nextUpcoming.formattedStartDate}" +
+                                        if (upcomingScheduledLeaves.size > 1) " (${upcomingScheduledLeaves.size})" else "",
+                                    fontSize = 11.sp,
+                                    color = upcomingTint,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )

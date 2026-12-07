@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.example.data.LeaveRecord
+import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.data.isShortLeaveType
@@ -73,7 +74,9 @@ fun DashboardDialogsHost(
     showTrashBinDialog: Boolean,
     onDismissTrashBinDialog: () -> Unit,
     showUserPersonaPickerDialog: Boolean,
-    onDismissUserPersonaPickerDialog: () -> Unit
+    onDismissUserPersonaPickerDialog: () -> Unit,
+    allPermanenceAssignments: List<PermanenceAssignment> = emptyList(),
+    addLeaveInitialFutureMode: Boolean = false
 ) {
     if (!isReadOnlyUser && showAddEditDialog) {
         AddEditPersonnelDialog(
@@ -115,6 +118,7 @@ fun DashboardDialogsHost(
             onOpenAddPersonnel = onOpenAddPersonnelFromLeave,
             onExtendCurrentLeave = onRequestExtendFromLeave,
             onConfirm = { personnelId, leaveType, startMillis, returnMillis ->
+                val isFuture = Personnel.toStartOfDay(startMillis) > Personnel.toStartOfDay(System.currentTimeMillis())
                 viewModel.grantNewLeaveWithType(
                     personnelId = personnelId,
                     leaveType = leaveType,
@@ -125,10 +129,10 @@ fun DashboardDialogsHost(
                 Toast.makeText(
                     context,
                     AppStrings.get(
-                        if (isShortLeaveType(leaveType)) {
-                            "short_leave_recorded_success"
-                        } else {
-                            "leave_added_success"
+                        when {
+                            isFuture -> "leave_scheduled_success"
+                            isShortLeaveType(leaveType) -> "short_leave_recorded_success"
+                            else -> "leave_added_success"
                         },
                         currentLang
                     ),
@@ -138,7 +142,9 @@ fun DashboardDialogsHost(
             isDarkMode = isDarkMode,
             currentLang = currentLang,
             animationsEnabled = isDynamicAnimationsEnabled,
-            isNoScreenshotEnabled = isNoScreenshotEnabled
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            permanenceAssignments = allPermanenceAssignments,
+            initialFutureMode = addLeaveInitialFutureMode
         )
     }
 

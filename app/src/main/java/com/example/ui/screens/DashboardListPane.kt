@@ -101,6 +101,7 @@ fun DashboardListPane(
     allLeavesList: List<LeaveRecord>,
     dutyReferenceMap: Map<Long, DutyReferenceInfo>,
     lastShortLeaveMap: Map<Long, LastShortLeaveInfo>,
+    upcomingScheduledLeavesMap: Map<Long, List<LeaveRecord>> = emptyMap(),
     stats: DashboardStats,
     searchQuery: String,
     recentSearches: List<String>,
@@ -595,6 +596,7 @@ fun DashboardListPane(
                     currentLang = currentLang,
                     effectiveDaysSinceDuty = dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn,
                     lastShortLeaveInfo = lastShortLeaveMap[person.id],
+                    upcomingScheduledLeaves = upcomingScheduledLeavesMap[person.id].orEmpty(),
                     onTogglePin = {
                         viewModel.togglePinPersonnel(person)
                     },

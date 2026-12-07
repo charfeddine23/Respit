@@ -94,7 +94,8 @@ data class DashboardStats(
     val overdue: Int = 0,
     val onDuty: Int = 0,
     val upcoming: Int = 0,
-    val eligible: Int = 0
+    val eligible: Int = 0,
+    val scheduledUpcoming: Int = 0
 )
 
 sealed class UndoAction(val description: String) {
@@ -943,6 +944,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         viewModelScope.launch(Dispatchers.IO) {
+            activateDueScheduledLeavesIfNeeded(dayRefreshTrigger.value)
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
             combine(
                 repository.allPersonnel,
                 repository.allLeaves,
@@ -970,6 +975,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (dayChanged) {
             dayRefreshTrigger.value = todayStart
         }
+        viewModelScope.launch(Dispatchers.IO) {
+            activateDueScheduledLeavesIfNeeded(todayStart)
+        }
         sealCompletedPastPermanenceMonths(todayStart)
     }
 
@@ -994,6 +1002,22 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             personnelList.forEach { p ->
                 p.computeLastShortLeaveInfo(leavesList, now)?.let { info ->
                     put(p.id, info)
+                }
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val upcomingScheduledLeavesMap: StateFlow<Map<Long, List<LeaveRecord>>> = combine(
+        allPersonnel,
+        allLeaves,
+        dayRefreshTrigger
+    ) { personnelList, leavesList, _ ->
+        val now = System.currentTimeMillis()
+        buildMap {
+            personnelList.forEach { p ->
+                val upcoming = Personnel.findUpcomingScheduledLeaves(p, leavesList, now)
+                if (upcoming.isNotEmpty()) {
+                    put(p.id, upcoming)
                 }
             }
         }
@@ -1072,6 +1096,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (params.status != "ALL") {
             if (params.status == "ELIGIBLE") {
                 list = list.filter { it.isEligibleForLeave(params.threshold, leavesList) }
+            } else if (params.status == "SCHEDULED_FUTURE") {
+                val now = System.currentTimeMillis()
+                list = list.filter { p ->
+                    p.status == LeaveStatus.UPCOMING ||
+                        Personnel.findUpcomingScheduledLeaves(p, leavesList, now).isNotEmpty()
+                }
             } else {
                 list = list.filter { it.status.name == params.status }
             }
@@ -1094,8 +1124,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         var onDuty = 0
         var upcoming = 0
         var eligible = 0
+        var scheduledUpcoming = 0
+        val now = System.currentTimeMillis()
 
         list.forEach { p ->
+            if (p.status == LeaveStatus.UPCOMING ||
+                Personnel.findUpcomingScheduledLeaves(p, leavesList, now).isNotEmpty()
+            ) {
+                scheduledUpcoming++
+            }
             when (p.status) {
                 LeaveStatus.AT_HOME -> atHome++
                 LeaveStatus.RETURNING_TODAY -> returningToday++
@@ -1117,7 +1154,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             overdue = overdue,
             onDuty = onDuty,
             upcoming = upcoming,
-            eligible = eligible
+            eligible = eligible,
+            scheduledUpcoming = scheduledUpcoming
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardStats())
 
@@ -1607,10 +1645,11 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             val previous = repository.getPersonnelById(personnelId) ?: return@launch
             val normalizedStart = Personnel.toStartOfDay(startDateMillis)
             val normalizedReturn = maxOf(normalizedStart, Personnel.toStartOfDay(returnDateMillis))
+            val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+            val isFutureScheduled = normalizedStart > todayStart
             val lang = currentLanguage.value
 
             if (com.example.data.isShortLeaveType(leaveType)) {
-                val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
                 val isCompleted = normalizedReturn < todayStart
                 val preview = previous.copy(
                     leaveType = leaveType,
@@ -1624,10 +1663,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     AppLanguage.ENGLISH -> "Completed (Returned to duty)"
                     AppLanguage.ARABIC -> "مكتملة (مستأنف للعمل)"
                 }
-                val statusLabel = if (isCompleted) {
-                    completedLabel
-                } else {
-                    preview.status.getCompactBadgeLabel(lang)
+                val statusLabel = when {
+                    isCompleted -> completedLabel
+                    isFutureScheduled -> AppStrings.get("badge_upcoming", lang)
+                    else -> preview.status.getCompactBadgeLabel(lang)
                 }
                 val record = LeaveRecord(
                     personnelId = previous.id,
@@ -1644,6 +1683,28 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     notes = previous.notes
                 )
                 repository.insertLeave(record)
+                notifyLocalDataModified()
+                return@launch
+            }
+
+            if (isFutureScheduled) {
+                // Future scheduled leave: store LeaveRecord cleanly while preserving the member's
+                // active duty / ongoing leave state until the scheduled departure date arrives.
+                val scheduledRecord = LeaveRecord(
+                    personnelId = previous.id,
+                    personnelName = previous.fullName.ifBlank { previous.fullNameLatin },
+                    personnelNameLatin = previous.fullNameLatin,
+                    rank = previous.rank,
+                    registrationNumber = previous.registrationNumber,
+                    leaveType = leaveType,
+                    startDateMillis = normalizedStart,
+                    returnDateMillis = normalizedReturn,
+                    durationDays = Personnel.inclusiveLeaveDays(normalizedStart, normalizedReturn),
+                    statusText = AppStrings.get("badge_upcoming", lang),
+                    destinationWilaya = previous.wilaya,
+                    notes = previous.notes
+                )
+                repository.insertLeave(scheduledRecord)
                 notifyLocalDataModified()
                 return@launch
             }
@@ -1679,6 +1740,72 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 updated,
                 lang.code
             )
+        }
+    }
+
+    private fun isCompletedLeaveStatusText(statusText: String): Boolean {
+        val lower = statusText.trim().lowercase(Locale.getDefault())
+        return lower.contains("مكتملة") ||
+            lower.contains("مستأنف") ||
+            lower.contains("completed") ||
+            lower.contains("returned") ||
+            lower.contains("terminé") ||
+            lower.contains("repris") ||
+            lower.contains("yemmed") ||
+            lower.contains("yuɣal")
+    }
+
+    private suspend fun activateDueScheduledLeavesIfNeeded(todayMillisSnapshot: Long) {
+        if (isReadOnlyUser || currentAccessRole.value == AppAccessRole.USER) return
+        val todayStart = Personnel.toStartOfDay(todayMillisSnapshot)
+        val personnelSnapshot = repository.getAllPersonnelIncludingDeletedOnce().filter { !it.isDeleted }
+        if (personnelSnapshot.isEmpty()) return
+        val leavesSnapshot = repository.getAllLeavesOnce()
+        if (leavesSnapshot.isEmpty()) return
+        val lang = currentLanguage.value
+        var anyActivated = false
+
+        for (person in personnelSnapshot) {
+            if (!person.isReturnedToDuty &&
+                person.status in setOf(LeaveStatus.AT_HOME, LeaveStatus.RETURNING_TODAY, LeaveStatus.OVERDUE)
+            ) {
+                continue
+            }
+            val dueRecord = Personnel.findLeavesForPersonnel(person, leavesSnapshot)
+                .filter { rec ->
+                    !com.example.data.isShortLeaveType(rec.leaveType) &&
+                        rec.startDateMillis > 0L &&
+                        rec.returnDateMillis >= rec.startDateMillis &&
+                        !isCompletedLeaveStatusText(rec.statusText)
+                }
+                .firstOrNull { rec ->
+                    val rStart = Personnel.toStartOfDay(rec.startDateMillis)
+                    val rReturn = Personnel.toStartOfDay(rec.returnDateMillis)
+                    todayStart in rStart..rReturn
+                } ?: continue
+
+            val rStart = Personnel.toStartOfDay(dueRecord.startDateMillis)
+            val rReturn = Personnel.toStartOfDay(dueRecord.returnDateMillis)
+            val alreadyMatches = !person.isReturnedToDuty &&
+                Personnel.toStartOfDay(person.startDateMillis) == rStart &&
+                Personnel.toStartOfDay(person.returnDateMillis) == rReturn &&
+                person.leaveType == dueRecord.leaveType
+            if (alreadyMatches) continue
+
+            val activatedPerson = person.copy(
+                leaveType = dueRecord.leaveType,
+                startDateMillis = rStart,
+                returnDateMillis = rReturn,
+                isReturnedToDuty = false
+            )
+            repository.update(activatedPerson)
+            repository.updateLeave(
+                dueRecord.copy(statusText = activatedPerson.status.getCompactBadgeLabel(lang))
+            )
+            anyActivated = true
+        }
+        if (anyActivated) {
+            notifyLocalDataModified()
         }
     }
 
@@ -1899,13 +2026,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 Personnel.toStartOfDay(linkedPersonnel.returnDateMillis) == Personnel.toStartOfDay(leave.returnDateMillis)
             ) {
                 previousPersonnelSnapshot = linkedPersonnel
+                val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
                 val remainingLeaves = repository.getAllLeavesOnce()
                 val nextLatest = Personnel.findLeavesForPersonnel(linkedPersonnel, remainingLeaves)
                     .filterNot { com.example.data.isShortLeaveType(it.leaveType) }
+                    .filter { Personnel.toStartOfDay(it.startDateMillis) <= todayStart }
                     .maxWithOrNull(
                         compareBy<LeaveRecord> { it.returnDateMillis }.thenBy { it.createdAtMillis }
                     )
-                val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
                 val updatedPersonnel = if (nextLatest != null) {
                     linkedPersonnel.copy(
                         leaveType = nextLatest.leaveType,
@@ -2757,16 +2885,11 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             .filter { PermanenceScheduler.isEligibleForPermanence(it) }
             .sortedBy { it.id }
             .joinToString(";") {
-                "${it.id}:${it.rank}:${it.startDateMillis}:${it.returnDateMillis}:${it.isReturnedToDuty}:${it.isDeleted}"
-            }
-        val leavesPart = leavesSnapshot
-            .sortedBy { it.id }
-            .joinToString(";") {
-                "${it.id}:${it.personnelId}:${it.registrationNumber}:${it.startDateMillis}:${it.returnDateMillis}"
+                "${it.id}:${it.rank}:${it.isDeleted}"
             }
         val orderPart = orderSnapshot.joinToString(",")
         val activeMonthPart = PermanenceScheduler.currentYearMonth(todayStart)
-        return "$eligiblePart|$leavesPart|$orderPart|$activeMonthPart"
+        return "$eligiblePart|$orderPart|$activeMonthPart"
     }
 
     private fun triggerAutoPermanenceSync(forceRegenerate: Boolean = false) {
@@ -2807,7 +2930,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             val eligiblePersonnel = personnelSnapshot.filter { PermanenceScheduler.isEligibleForPermanence(it) }
             val eligibleById = eligiblePersonnel.associateBy { it.id }
             val signature = buildPermanenceInputSignature(personnelSnapshot, leavesSnapshot, orderSnapshot, todayStart)
-            val inputChanged = forceRegenerateUnarchived ||
+            val structuralInputChanged = forceRegenerateUnarchived ||
                 (lastSyncedPermanenceInputSignature != null && lastSyncedPermanenceInputSignature != signature)
 
             val activeStartYm = PermanenceScheduler.defaultActiveYearMonth(todayStart)
@@ -2857,9 +2980,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
             for (ym in targetMonths) {
                 val existingForYm = allHistory.filter { it.yearMonth == ym }
-                val hasIneligibleOrConflict = existingForYm.any { row ->
-                    val person = eligibleById[row.personnelId]
-                    person == null || PermanenceScheduler.isOnLeaveOnDay(person, row.dateMillis, leavesSnapshot, todayStart)
+                // Only auto-rebalance when personnel are removed/promoted out of eligible ranks,
+                // structural roster/order changes occur, or the month isn't populated yet.
+                // Saved assignments that collide with newly added/scheduled leaves are intentionally
+                // preserved so the UI displays the dynamic red conflict border until rebalanced!
+                val hasIneligibleAssigned = existingForYm.any { row ->
+                    eligibleById[row.personnelId] == null
                 }
                 val expectedDays = PermanenceScheduler.parseYearMonth(ym).let { (y, m) ->
                     Calendar.getInstance().apply {
@@ -2870,8 +2996,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 val isMissingOrIncomplete = existingForYm.size < expectedDays
 
-                if (inputChanged || isMissingOrIncomplete || hasIneligibleOrConflict) {
-                    // Keep valid manual locks (unless person is now on leave or no longer eligible)
+                if (structuralInputChanged || isMissingOrIncomplete || hasIneligibleAssigned) {
                     val validLockedRows = existingForYm.filter { row ->
                         if (!row.isLocked) return@filter false
                         val person = eligibleById[row.personnelId] ?: return@filter false

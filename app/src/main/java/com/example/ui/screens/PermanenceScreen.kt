@@ -3,7 +3,12 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -74,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -97,6 +103,7 @@ import com.example.data.PermanenceRosterAvailability
 import com.example.data.PermanenceRosterMemberStat
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
+import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.ui.PersonnelViewModel
 import com.example.ui.theme.AmberWarning
@@ -134,6 +141,40 @@ private data class PermanenceWeekRow(
     val weekdaysByDow: Map<Int, PermanenceDayEvaluation>, // SUNDAY..WEDNESDAY
     val weekendDays: List<PermanenceDayEvaluation>       // THURSDAY..SATURDAY
 )
+
+private data class PermanenceConflictPulse(
+    val borderAlpha: Float,
+    val borderWidthDp: Float,
+    val glowElevationDp: Float
+)
+
+@Composable
+private fun rememberPermanenceConflictPulse(
+    active: Boolean,
+    animationsEnabled: Boolean
+): PermanenceConflictPulse {
+    if (!active) {
+        return PermanenceConflictPulse(borderAlpha = 0f, borderWidthDp = 0f, glowElevationDp = 0f)
+    }
+    if (!animationsEnabled) {
+        return PermanenceConflictPulse(borderAlpha = 0.95f, borderWidthDp = 2.5f, glowElevationDp = 6f)
+    }
+    val transition = rememberInfiniteTransition(label = "permanenceConflictPulse")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "permanenceConflictPhase"
+    )
+    return PermanenceConflictPulse(
+        borderAlpha = 0.58f + (0.42f * phase),
+        borderWidthDp = 1.9f + (1.2f * phase),
+        glowElevationDp = 4f + (7f * phase)
+    )
+}
 
 @Composable
 fun PermanenceScreen(
@@ -324,6 +365,7 @@ fun PermanenceScreen(
                             effectiveDark = effectiveDark,
                             textPrimary = textPrimary,
                             isReadOnly = isEditingLocked,
+                            animationsEnabled = animationsEnabled,
                             onFix = {
                                 if (!isEditingLocked) {
                                     viewModel.regeneratePermanenceMonth(preserveLocked = false) { ok ->
@@ -390,6 +432,7 @@ fun PermanenceScreen(
                                 secondaryAccent = secondaryAccent,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
+                                animationsEnabled = animationsEnabled,
                                 onDayClick = { dayEval -> if (!isEditingLocked) selectedDayForEdit = dayEval }
                             )
                         }
@@ -409,6 +452,7 @@ fun PermanenceScreen(
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
                                 isReadOnly = isEditingLocked,
+                                animationsEnabled = animationsEnabled,
                                 onClick = { if (!isEditingLocked) selectedDayForEdit = dayEval },
                                 onToggleLock = { if (!isEditingLocked) viewModel.togglePermanenceLock(dayEval.dayOfMonth) }
                             )
@@ -427,7 +471,8 @@ fun PermanenceScreen(
                                 primaryAccent = primaryAccent,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                animationsEnabled = animationsEnabled
+                                animationsEnabled = animationsEnabled,
+                                conflictCount = summary.conflicts.count { it.personnel.id == stat.personnel.id }
                             )
                         }
                     }
@@ -800,14 +845,23 @@ private fun PermanenceConflictBanner(
     effectiveDark: Boolean,
     textPrimary: Color,
     isReadOnly: Boolean = false,
+    animationsEnabled: Boolean = true,
     onFix: () -> Unit
 ) {
+    val pulse = rememberPermanenceConflictPulse(active = true, animationsEnabled = animationsEnabled)
+    val bannerShape = RoundedCornerShape(18.dp)
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = RedDanger.copy(alpha = if (effectiveDark) 0.18f else 0.10f),
-        border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.45f)),
+        shape = bannerShape,
+        color = RedDanger.copy(alpha = if (effectiveDark) 0.18f else 0.11f),
+        border = BorderStroke(pulse.borderWidthDp.dp, RedDanger.copy(alpha = pulse.borderAlpha)),
         modifier = Modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = pulse.glowElevationDp.dp,
+                shape = bannerShape,
+                ambientColor = RedDanger.copy(alpha = 0.55f),
+                spotColor = RedDanger.copy(alpha = 0.55f)
+            )
             .testTag("permanence_conflict_banner")
     ) {
         Row(
@@ -819,7 +873,7 @@ private fun PermanenceConflictBanner(
         ) {
             Icon(
                 imageVector = Icons.Default.Warning,
-                contentDescription = null,
+                contentDescription = AppStrings.get("permanence_conflict_day_badge", currentLang),
                 tint = RedDanger,
                 modifier = Modifier.size(20.dp)
             )
@@ -1137,6 +1191,7 @@ private fun PermanenceWeekBlockCard(
     secondaryAccent: Color,
     textPrimary: Color,
     textSecondary: Color,
+    animationsEnabled: Boolean = true,
     onDayClick: (PermanenceDayEvaluation) -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -1179,6 +1234,7 @@ private fun PermanenceWeekBlockCard(
                             primaryAccent = primaryAccent,
                             textPrimary = textPrimary,
                             textSecondary = textSecondary,
+                            animationsEnabled = animationsEnabled,
                             onClick = { onDayClick(cell) },
                             modifier = Modifier.weight(1f)
                         )
@@ -1202,23 +1258,40 @@ private fun PermanenceWeekBlockCard(
                 val isWeekendToday = week.weekendDays.any { it.dayOfMonth == todayDayOfMonth }
                 val person = rep.assignedPersonnel
                 val anyConflict = week.weekendDays.any { it.hasLeaveConflict }
+                val conflictingLeave = week.weekendDays.firstNotNullOfOrNull { it.conflictingLeave }
                 val anyLocked = week.weekendDays.any { it.assignment?.isLocked == true }
                 val weekendAccent = if (anyConflict) RedDanger else AmberWarning
+                val weekendPulse = rememberPermanenceConflictPulse(
+                    active = anyConflict,
+                    animationsEnabled = animationsEnabled
+                )
+                val weekendShape = RoundedCornerShape(16.dp)
                 val dayNumbersLabel = week.weekendDays.joinToString(" • ") {
                     "${shortWeekdayLabel(it.dayOfWeek, currentLang)} ${it.dayOfMonth}"
                 }
 
                 Surface(
                     onClick = { onDayClick(rep) },
-                    shape = RoundedCornerShape(16.dp),
-                    color = weekendAccent.copy(alpha = if (effectiveDark) 0.15f else 0.09f),
+                    shape = weekendShape,
+                    color = weekendAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
                     border = BorderStroke(
-                        1.2.dp,
-                        weekendAccent.copy(alpha = if (anyConflict) 0.7f else 0.42f)
+                        if (anyConflict) weekendPulse.borderWidthDp.dp else 1.2.dp,
+                        if (anyConflict) RedDanger.copy(alpha = weekendPulse.borderAlpha)
+                        else weekendAccent.copy(alpha = 0.42f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 64.dp)
+                        .then(
+                            if (anyConflict) {
+                                Modifier.shadow(
+                                    elevation = weekendPulse.glowElevationDp.dp,
+                                    shape = weekendShape,
+                                    ambientColor = RedDanger.copy(alpha = 0.55f),
+                                    spotColor = RedDanger.copy(alpha = 0.55f)
+                                )
+                            } else Modifier
+                        )
                         .testTag("permanence_weekend_card_${rep.dayOfMonth}")
                 ) {
                     Row(
@@ -1237,7 +1310,9 @@ private fun PermanenceWeekBlockCard(
                         ) {
                             Icon(
                                 imageVector = if (anyConflict) Icons.Default.Warning else Icons.Default.Shield,
-                                contentDescription = null,
+                                contentDescription = if (anyConflict) {
+                                    AppStrings.get("permanence_conflict_day_badge", currentLang)
+                                } else null,
                                 tint = weekendAccent,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -1272,6 +1347,21 @@ private fun PermanenceWeekBlockCard(
                                         )
                                     }
                                 }
+                                if (anyConflict) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = RedDanger,
+                                        modifier = Modifier.testTag("permanence_conflict_weekend_badge_${rep.dayOfMonth}")
+                                    ) {
+                                        Text(
+                                            text = AppStrings.get("permanence_conflict_day_badge", currentLang),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "($dayNumbersLabel)",
                                     fontSize = 10.5.sp,
@@ -1285,7 +1375,7 @@ private fun PermanenceWeekBlockCard(
                                     ?: AppStrings.get("permanence_unassigned", currentLang),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (person != null) textPrimary else RedDanger,
+                                color = if (anyConflict || person == null) RedDanger else textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1297,6 +1387,17 @@ private fun PermanenceWeekBlockCard(
                                     fontWeight = FontWeight.Medium,
                                     color = secondaryAccent,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (anyConflict && conflictingLeave != null) {
+                                Text(
+                                    text = "${formatLeaveType(conflictingLeave.leaveType, currentLang)} • ${AppStrings.get("permanence_conflict_leave_detail", currentLang)} (${conflictingLeave.formattedStartDate} → ${conflictingLeave.formattedReturnDate})",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = RedDanger,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -1339,31 +1440,52 @@ private fun PermanenceWeekdayMiniCell(
     primaryAccent: Color,
     textPrimary: Color,
     textSecondary: Color,
+    animationsEnabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val person = dayEval.assignedPersonnel
     val hasConflict = dayEval.hasLeaveConflict
     val isLocked = dayEval.assignment?.isLocked == true
+    val conflictPulse = rememberPermanenceConflictPulse(
+        active = hasConflict,
+        animationsEnabled = animationsEnabled
+    )
+    val cellShape = RoundedCornerShape(14.dp)
     val borderColor = when {
-        hasConflict -> RedDanger.copy(alpha = 0.78f)
+        hasConflict -> RedDanger.copy(alpha = conflictPulse.borderAlpha)
         isToday -> primaryAccent
         isLocked -> primaryAccent.copy(alpha = 0.6f)
         else -> if (effectiveDark) Color(0xFF283B4D) else Color(0xFFD5E4E3)
     }
+    val borderWidth = when {
+        hasConflict -> conflictPulse.borderWidthDp.dp
+        isToday -> 1.5.dp
+        else -> 1.dp
+    }
     val cellBg = when {
-        hasConflict -> RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.08f)
+        hasConflict -> RedDanger.copy(alpha = if (effectiveDark) 0.17f else 0.09f)
         isToday -> primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f)
         else -> if (effectiveDark) Color(0x8813202B) else Color(0xDDF8FCFC)
     }
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = cellShape,
         color = cellBg,
-        border = BorderStroke(if (isToday) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(borderWidth, borderColor),
         modifier = modifier
             .defaultMinSize(minHeight = 90.dp)
+            .then(
+                if (hasConflict) {
+                    Modifier.shadow(
+                        elevation = conflictPulse.glowElevationDp.dp,
+                        shape = cellShape,
+                        ambientColor = RedDanger.copy(alpha = 0.55f),
+                        spotColor = RedDanger.copy(alpha = 0.55f)
+                    )
+                } else Modifier
+            )
             .testTag("permanence_day_cell_${dayEval.dayOfMonth}")
     ) {
         Column(
@@ -1383,8 +1505,11 @@ private fun PermanenceWeekdayMiniCell(
                         .size(22.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isToday) primaryAccent
-                            else primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)
+                            when {
+                                hasConflict -> RedDanger
+                                isToday -> primaryAccent
+                                else -> primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1392,15 +1517,15 @@ private fun PermanenceWeekdayMiniCell(
                         text = "${dayEval.dayOfMonth}",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (isToday) Color.White else primaryAccent,
+                        color = if (hasConflict || isToday) Color.White else primaryAccent,
                         maxLines = 1
                     )
                 }
                 Text(
                     text = shortWeekdayLabel(dayEval.dayOfWeek, currentLang),
                     fontSize = 9.5.sp,
-                    fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = primaryAccent,
+                    fontWeight = if (isToday || hasConflict) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (hasConflict) RedDanger else primaryAccent,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
@@ -1430,17 +1555,39 @@ private fun PermanenceWeekdayMiniCell(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = primaryAccent,
+                        tint = if (hasConflict) RedDanger else primaryAccent,
                         modifier = Modifier.size(10.dp)
                     )
                 }
                 if (hasConflict) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = RedDanger,
-                        modifier = Modifier.size(11.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = RedDanger,
+                        modifier = Modifier.testTag("permanence_conflict_badge_day_${dayEval.dayOfMonth}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = AppStrings.get("permanence_conflict_day_badge", currentLang),
+                                tint = Color.White,
+                                modifier = Modifier.size(9.dp)
+                            )
+                            Text(
+                                text = dayEval.conflictingLeave?.let {
+                                    formatLeaveType(it.leaveType, currentLang)
+                                } ?: AppStrings.get("permanence_conflict_day_badge", currentLang),
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 } else {
                     Text(
                         text = person?.let { compactRankBadge(it.rank, currentLang) } ?: "",
@@ -1466,6 +1613,7 @@ private fun PermanenceDailyRowCard(
     textPrimary: Color,
     textSecondary: Color,
     isReadOnly: Boolean = false,
+    animationsEnabled: Boolean = true,
     onClick: () -> Unit,
     onToggleLock: () -> Unit
 ) {
@@ -1476,6 +1624,10 @@ private fun PermanenceDailyRowCard(
         dayEval.isWeekendDay -> AmberWarning
         else -> primaryAccent
     }
+    val conflictPulse = rememberPermanenceConflictPulse(
+        active = dayEval.hasLeaveConflict,
+        animationsEnabled = animationsEnabled
+    )
     val dayFmt = remember(currentLang) {
         val locale = when (currentLang) {
             AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
@@ -1489,17 +1641,33 @@ private fun PermanenceDailyRowCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (dayEval.hasLeaveConflict) {
+                    Modifier.shadow(
+                        elevation = conflictPulse.glowElevationDp.dp,
+                        shape = shape,
+                        ambientColor = RedDanger.copy(alpha = 0.55f),
+                        spotColor = RedDanger.copy(alpha = 0.55f)
+                    )
+                } else Modifier
+            )
             .liquidGlass(
                 shape = shape,
-                elevation = if (isToday) 5.dp else 2.dp,
-                borderAlpha = if (isToday) 1f else 0.85f,
+                elevation = if (dayEval.hasLeaveConflict || isToday) 5.dp else 2.dp,
+                borderAlpha = if (dayEval.hasLeaveConflict || isToday) 1f else 0.85f,
                 isDark = effectiveDark,
                 cornerRadius = 18.dp
             )
             .then(
-                if (isToday) {
-                    Modifier.border(1.4.dp, primaryAccent.copy(alpha = 0.72f), shape)
-                } else Modifier
+                when {
+                    dayEval.hasLeaveConflict -> Modifier.border(
+                        conflictPulse.borderWidthDp.dp,
+                        RedDanger.copy(alpha = conflictPulse.borderAlpha),
+                        shape
+                    )
+                    isToday -> Modifier.border(1.4.dp, primaryAccent.copy(alpha = 0.72f), shape)
+                    else -> Modifier
+                }
             )
             .then(if (!isReadOnly) Modifier.clickable(onClick = onClick) else Modifier)
             .testTag("permanence_list_row_${dayEval.dayOfMonth}")
@@ -1516,8 +1684,11 @@ private fun PermanenceDailyRowCard(
                     .size(44.dp)
                     .clip(RoundedCornerShape(13.dp))
                     .background(
-                        if (isToday) primaryAccent
-                        else accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)
+                        when {
+                            dayEval.hasLeaveConflict -> RedDanger
+                            isToday -> primaryAccent
+                            else -> accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -1525,7 +1696,7 @@ private fun PermanenceDailyRowCard(
                     text = "${dayEval.dayOfMonth}",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (isToday) Color.White else accent
+                    color = if (dayEval.hasLeaveConflict || isToday) Color.White else accent
                 )
             }
 
@@ -1605,13 +1776,40 @@ private fun PermanenceDailyRowCard(
                             color = if (gap <= 1) RedDanger else EmeraldSuccess
                         )
                     }
-                    if (dayEval.hasLeaveConflict) {
-                        Text(
-                            text = "• ${AppStrings.get("permanence_conflict_day_badge", currentLang)}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = RedDanger
-                        )
+                }
+
+                if (dayEval.hasLeaveConflict) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = RedDanger.copy(alpha = if (effectiveDark) 0.24f else 0.14f),
+                        border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .padding(top = 3.dp)
+                            .testTag("permanence_conflict_row_badge_${dayEval.dayOfMonth}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = AppStrings.get("permanence_conflict_day_badge", currentLang),
+                                tint = RedDanger,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            val leaveSuffix = dayEval.conflictingLeave?.let {
+                                " • ${formatLeaveType(it.leaveType, currentLang)} (${it.formattedStartDate} → ${it.formattedReturnDate})"
+                            } ?: ""
+                            Text(
+                                text = "${AppStrings.get("permanence_conflict_day_badge", currentLang)}$leaveSuffix",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = RedDanger,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1644,8 +1842,14 @@ private fun PermanenceRosterFairnessCard(
     primaryAccent: Color,
     textPrimary: Color,
     textSecondary: Color,
-    animationsEnabled: Boolean
+    animationsEnabled: Boolean,
+    conflictCount: Int = 0
 ) {
+    val hasConflict = conflictCount > 0
+    val conflictPulse = rememberPermanenceConflictPulse(
+        active = hasConflict,
+        animationsEnabled = animationsEnabled
+    )
     val statusColor = when (stat.availability) {
         PermanenceRosterAvailability.AVAILABLE_ALL_MONTH -> EmeraldSuccess
         PermanenceRosterAvailability.PARTIAL_LEAVE -> AmberWarning
@@ -1684,11 +1888,30 @@ private fun PermanenceRosterFairnessCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (hasConflict) {
+                    Modifier.shadow(
+                        elevation = conflictPulse.glowElevationDp.dp,
+                        shape = shape,
+                        ambientColor = RedDanger.copy(alpha = 0.55f),
+                        spotColor = RedDanger.copy(alpha = 0.55f)
+                    )
+                } else Modifier
+            )
             .liquidGlass(
                 shape = shape,
-                elevation = 3.dp,
+                elevation = if (hasConflict) 5.dp else 3.dp,
                 isDark = effectiveDark,
                 cornerRadius = 20.dp
+            )
+            .then(
+                if (hasConflict) {
+                    Modifier.border(
+                        conflictPulse.borderWidthDp.dp,
+                        RedDanger.copy(alpha = conflictPulse.borderAlpha),
+                        shape
+                    )
+                } else Modifier
             )
             .testTag("permanence_roster_card_${stat.personnel.id}")
     ) {
@@ -1708,7 +1931,7 @@ private fun PermanenceRosterFairnessCard(
                         text = stat.personnel.getLocalizedName(currentLang),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = textPrimary,
+                        color = if (hasConflict) RedDanger else textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1722,15 +1945,45 @@ private fun PermanenceRosterFairnessCard(
 
                 Surface(
                     shape = CircleShape,
-                    color = primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f)
+                    color = (if (hasConflict) RedDanger else primaryAccent).copy(alpha = if (effectiveDark) 0.22f else 0.12f)
                 ) {
                     Text(
                         text = "${stat.totalDaysCount} ${AppStrings.get("permanence_days_unit", currentLang)}",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = primaryAccent,
+                        color = if (hasConflict) RedDanger else primaryAccent,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
+                }
+            }
+
+            if (hasConflict) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = RedDanger.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
+                    border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.65f)),
+                    modifier = Modifier.testTag("permanence_roster_conflict_badge_${stat.personnel.id}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = AppStrings.get("permanence_conflict_day_badge", currentLang),
+                            tint = RedDanger,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${AppStrings.get("permanence_conflict_day_badge", currentLang)} ($conflictCount)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = RedDanger
+                        )
+                    }
                 }
             }
 
@@ -1945,6 +2198,46 @@ private fun PermanenceDayEditDialog(
                                 contentDescription = AppStrings.get("close", currentLang),
                                 tint = textSecondary
                             )
+                        }
+                    }
+
+                    if (dayEval.hasLeaveConflict) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = RedDanger.copy(alpha = if (effectiveDark) 0.22f else 0.11f),
+                            border = BorderStroke(1.5.dp, RedDanger.copy(alpha = 0.78f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("permanence_day_edit_conflict_alert")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = AppStrings.get("permanence_conflict_day_badge", currentLang),
+                                    tint = RedDanger,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "${dayEval.assignedPersonnel?.getLocalizedName(currentLang) ?: ""} • ${AppStrings.get("permanence_conflict_day_badge", currentLang)}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = RedDanger
+                                    )
+                                    dayEval.conflictingLeave?.let { leave ->
+                                        Text(
+                                            text = "${formatLeaveType(leave.leaveType, currentLang)} • ${leave.formattedStartDate} → ${leave.formattedReturnDate}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = textPrimary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 

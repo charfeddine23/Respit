@@ -10,14 +10,17 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -26,16 +29,19 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppDatabase
 import com.example.data.AppThemeMode
 import com.example.data.LeaveRecord
+import com.example.data.PermanenceAssignment
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
 import com.example.data.SettingsManager
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
+import com.example.ui.components.AddNewLeaveDialog
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.PersonnelLeaveHistoryDialog
 import com.example.ui.components.RoleGateScreen
 import com.example.ui.components.UserPersonaSelectionScreen
 import com.example.ui.screens.NotificationScreen
+import com.example.ui.screens.PermanenceScreen
 import com.example.ui.screens.PersonnelDetailScreen
 import com.example.ui.screens.RoomDatabaseScreen
 import com.example.util.AppLanguage
@@ -49,6 +55,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -1017,7 +1024,7 @@ class PermanenceAndRoleGateTest {
     }
 
     @Test
-    fun `smart fair schedule automatically regenerates whenever personnel or leave changes occur`() {
+    fun `overlapping leave preserves saved permanence schedule for dynamic conflict warning until regenerated`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = AppDatabase.getDatabase(context)
         runBlocking(Dispatchers.IO) {
@@ -1039,7 +1046,7 @@ class PermanenceAndRoleGateTest {
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
 
         // Wait for automatic initial schedule generation WITHOUT pressing any button
-        var initialRows = emptyList<com.example.data.PermanenceAssignment>()
+        var initialRows = emptyList<PermanenceAssignment>()
         repeat(60) {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             initialRows = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
@@ -1049,7 +1056,7 @@ class PermanenceAndRoleGateTest {
         assertEquals(31, initialRows.size)
         assertTrue(initialRows.any { it.personnelId == 1L && it.dayOfMonth in 10..15 })
 
-        // Now put person 1L on leave Dec 10..Dec 16 -> schedule MUST automatically recalculate with 0 leave conflicts!
+        // Now put person 1L on leave Dec 10..Dec 16 -> saved schedule must be preserved and surface conflicts!
         val leaveStart = dateMillis(2026, Calendar.DECEMBER, 10)
         val leaveReturn = dateMillis(2026, Calendar.DECEMBER, 16)
         runBlocking(Dispatchers.IO) {
@@ -1080,17 +1087,46 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        var recalculated = emptyList<com.example.data.PermanenceAssignment>()
+        var conflictSummary: com.example.data.PermanenceMonthSummary? = null
+        repeat(60) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val candidate = runBlocking(Dispatchers.IO) {
+                PermanenceScheduler.evaluateMonth(
+                    yearMonth = "2026-12",
+                    monthAssignments = db.permanenceDao().getAssignmentsForMonthOnce("2026-12"),
+                    allPersonnel = db.personnelDao().getAllPersonnel().first(),
+                    allLeaves = db.leaveRecordDao().getAllLeavesOnce(),
+                    historicalAssignments = db.permanenceDao().getAllAssignmentsOnce()
+                )
+            }
+            if (candidate.conflicts.any { it.personnel.id == 1L && it.dayOfMonth in 10..15 }) {
+                conflictSummary = candidate
+                return@repeat
+            }
+            Thread.sleep(40)
+        }
+        assertNotNull(conflictSummary)
+        assertTrue(
+            "Saved assignments overlapping leave must trigger PermanenceScheduleConflict instead of silent overwrite",
+            conflictSummary!!.conflicts.any { it.personnel.id == 1L && it.dayOfMonth in 10..15 }
+        )
+
+        // Explicit Fix/Regenerate resolves all leave conflicts
+        var regenSuccess = false
+        vm.regeneratePermanenceMonth(preserveLocked = false) { ok -> regenSuccess = ok }
+        var recalculated = emptyList<PermanenceAssignment>()
         repeat(60) {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             recalculated = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
-            val hasConflict = recalculated.any { it.personnelId == 1L && it.dayOfMonth in 10..15 }
-            if (recalculated.size == 31 && !hasConflict) return@repeat
+            if (regenSuccess && recalculated.size == 31 && recalculated.none { it.personnelId == 1L && it.dayOfMonth in 10..15 }) {
+                return@repeat
+            }
             Thread.sleep(40)
         }
+        assertTrue(regenSuccess)
         assertEquals(31, recalculated.size)
         assertTrue(
-            "Person 1L must be excluded automatically from Dec 10..15 upon leave update",
+            "Explicit regeneration must reassign Dec 10..15 away from person 1L",
             recalculated.none { it.personnelId == 1L && it.dayOfMonth in 10..15 }
         )
     }
@@ -2170,6 +2206,380 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("view_mode_option_GRID").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("personnel_item_701").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `scheduling a future leave preserves active duty exposes upcoming filter and auto activates on departure date`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+        val twoDaysFromNow = todayStart + 86_400_000L * 2
+        val fiveDaysFromNow = todayStart + 86_400_000L * 5
+        val pastLeaveStart = todayStart - 86_400_000L * 30
+        val pastLeaveReturn = todayStart - 86_400_000L * 20
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(
+                Personnel(
+                    id = 801L,
+                    fullName = "أنس بوزيدي",
+                    rank = "عريف - Caporal",
+                    registrationNumber = "FUT-801",
+                    leaveType = "عطلة",
+                    startDateMillis = pastLeaveStart,
+                    returnDateMillis = pastLeaveReturn,
+                    isReturnedToDuty = true
+                )
+            )
+        }
+
+        val vm = PersonnelViewModel(context)
+        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        val collectorJob = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            launch { vm.upcomingScheduledLeavesMap.collect {} }
+            launch { vm.filteredPersonnel.collect {} }
+            launch { vm.notifications.collect {} }
+            launch { vm.stats.collect {} }
+        }
+        try {
+            // Schedule a future leave starting in 2 days (within 0..2 day approaching alert window)
+            vm.grantNewLeaveWithType(
+                personnelId = 801L,
+                leaveType = "عطلة التخرج",
+                startDateMillis = twoDaysFromNow,
+                returnDateMillis = fiveDaysFromNow
+            )
+
+            var leavesFor801 = emptyList<LeaveRecord>()
+            repeat(50) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                leavesFor801 = runBlocking(Dispatchers.IO) { db.leaveRecordDao().getAllLeavesOnce() }
+                if (leavesFor801.isNotEmpty()) return@repeat
+                Thread.sleep(30)
+            }
+            assertEquals(1, leavesFor801.size)
+
+            // Personnel must remain ON_DUTY right now with unchanged historical start/return dates
+            val personBeforeStart = runBlocking(Dispatchers.IO) { db.personnelDao().getPersonnelById(801L) }!!
+            assertTrue(personBeforeStart.isReturnedToDuty)
+            assertEquals(pastLeaveStart, personBeforeStart.startDateMillis)
+            assertEquals(pastLeaveReturn, personBeforeStart.returnDateMillis)
+
+            // upcomingScheduledLeavesMap, stats.scheduledUpcoming, SCHEDULED_FUTURE filter, and APPROACHING_START alert
+            vm.selectedStatus.value = "SCHEDULED_FUTURE"
+            var upcomingReady = false
+            repeat(60) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val upcomingMap = vm.upcomingScheduledLeavesMap.value
+                val filtered = vm.filteredPersonnel.value
+                val notifs = vm.notifications.value
+                val scheduledStat = vm.stats.value.scheduledUpcoming
+                if (upcomingMap[801L]?.isNotEmpty() == true &&
+                    filtered.any { it.id == 801L } &&
+                    scheduledStat == 1 &&
+                    notifs.any { it.type == "APPROACHING_START" && it.personnelId == 801L }
+                ) {
+                    upcomingReady = true
+                    return@repeat
+                }
+                Thread.sleep(35)
+            }
+            assertTrue("Future scheduled leave must populate map, stats, filter, and approaching alert", upcomingReady)
+
+            // Simulate time reaching the departure date -> scheduled non-short leave must auto-activate!
+            vm.refreshDateSensitiveState(twoDaysFromNow)
+            var activatedPerson: Personnel? = null
+            repeat(60) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val candidate = runBlocking(Dispatchers.IO) { db.personnelDao().getPersonnelById(801L) }
+                if (candidate != null && !candidate.isReturnedToDuty && candidate.leaveType == "عطلة التخرج") {
+                    activatedPerson = candidate
+                    return@repeat
+                }
+                Thread.sleep(35)
+            }
+            assertNotNull("Scheduled future leave must auto-activate on start date", activatedPerson)
+            assertEquals(twoDaysFromNow, activatedPerson!!.startDateMillis)
+            assertEquals(fiveDaysFromNow, activatedPerson!!.returnDateMillis)
+        } finally {
+            collectorJob.cancel()
+        }
+    }
+
+    @Test
+    fun `permanence scheduler flags future leave short leave and graduation leave conflicts on weekdays and weekends`() {
+        val roster = sampleRosterWithMixedRanks()
+        val yearMonth = "2026-12"
+        val dayTue = dateMillis(2026, Calendar.DECEMBER, 8)   // Tuesday (weekday)
+        val dayThu = dateMillis(2026, Calendar.DECEMBER, 10)  // Thursday (weekend block start)
+        val dayFri = dateMillis(2026, Calendar.DECEMBER, 11)  // Friday (weekend block)
+        val daySat = dateMillis(2026, Calendar.DECEMBER, 12)  // Saturday (weekend block end)
+        val daySun = dateMillis(2026, Calendar.DECEMBER, 13)  // Sunday (weekday)
+
+        val assignments = listOf(
+            PermanenceAssignment(yearMonth = yearMonth, dayOfMonth = 8, dateMillis = dayTue, dayOfWeek = Calendar.TUESDAY, isWeekendDay = false, personnelId = 1L),
+            PermanenceAssignment(yearMonth = yearMonth, dayOfMonth = 10, dateMillis = dayThu, dayOfWeek = Calendar.THURSDAY, isWeekendDay = true, weekendGroupId = "2026-12-10", personnelId = 2L),
+            PermanenceAssignment(yearMonth = yearMonth, dayOfMonth = 11, dateMillis = dayFri, dayOfWeek = Calendar.FRIDAY, isWeekendDay = true, weekendGroupId = "2026-12-10", personnelId = 2L),
+            PermanenceAssignment(yearMonth = yearMonth, dayOfMonth = 12, dateMillis = daySat, dayOfWeek = Calendar.SATURDAY, isWeekendDay = true, weekendGroupId = "2026-12-10", personnelId = 2L),
+            PermanenceAssignment(yearMonth = yearMonth, dayOfMonth = 13, dateMillis = daySun, dayOfWeek = Calendar.SUNDAY, isWeekendDay = false, personnelId = 3L)
+        )
+
+        val leaves = listOf(
+            // Person 1L has future short leave on Tue Dec 8 (inclusive 1 day)
+            LeaveRecord(
+                id = 901L, personnelId = 1L, personnelName = roster[0].fullName, rank = roster[0].rank,
+                registrationNumber = roster[0].registrationNumber, leaveType = "إجازة قصيرة",
+                startDateMillis = dayTue, returnDateMillis = dayTue, durationDays = 1L, statusText = "مجدولة"
+            ),
+            // Person 2L has graduation leave across Fri & Sat (returns Sun Dec 13)
+            LeaveRecord(
+                id = 902L, personnelId = 2L, personnelName = roster[1].fullName, rank = roster[1].rank,
+                registrationNumber = roster[1].registrationNumber, leaveType = "عطلة التخرج",
+                startDateMillis = dayFri, returnDateMillis = daySun, durationDays = 2L, statusText = "مجدولة"
+            ),
+            // Person 3L has regular إجازة on Sun Dec 13
+            LeaveRecord(
+                id = 903L, personnelId = 3L, personnelName = roster[2].fullName, rank = roster[2].rank,
+                registrationNumber = roster[2].registrationNumber, leaveType = "إجازة",
+                startDateMillis = daySun, returnDateMillis = daySun, durationDays = 1L, statusText = "مجدولة"
+            )
+        )
+
+        val summary = PermanenceScheduler.evaluateMonth(
+            yearMonth = yearMonth,
+            monthAssignments = assignments,
+            allPersonnel = roster,
+            allLeaves = leaves,
+            historicalAssignments = emptyList()
+        )
+
+        val eval8 = summary.dayEvaluations.first { it.dayOfMonth == 8 }
+        val eval10 = summary.dayEvaluations.first { it.dayOfMonth == 10 }
+        val eval11 = summary.dayEvaluations.first { it.dayOfMonth == 11 }
+        val eval12 = summary.dayEvaluations.first { it.dayOfMonth == 12 }
+        val eval13 = summary.dayEvaluations.first { it.dayOfMonth == 13 }
+
+        assertTrue(eval8.hasLeaveConflict)
+        assertEquals("إجازة قصيرة", eval8.conflictingLeave?.leaveType)
+        assertFalse(eval10.hasLeaveConflict)
+        assertTrue(eval11.hasLeaveConflict)
+        assertEquals("عطلة التخرج", eval11.conflictingLeave?.leaveType)
+        assertTrue(eval12.hasLeaveConflict)
+        assertEquals("عطلة التخرج", eval12.conflictingLeave?.leaveType)
+        assertTrue(eval13.hasLeaveConflict)
+        assertEquals("إجازة", eval13.conflictingLeave?.leaveType)
+        assertEquals(4, summary.conflicts.size)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `add new leave dialog future mode shows banner quick presets and live permanence conflict warning`() {
+        val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+        val tomorrowStart = todayStart + 86_400_000L
+        val person = Personnel(
+            id = 950L,
+            fullName = "فريد مخلوفي",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DLG-950",
+            startDateMillis = todayStart - 86_400_000L * 20,
+            returnDateMillis = todayStart - 86_400_000L * 10,
+            isReturnedToDuty = true
+        )
+        val tomorrowCal = Calendar.getInstance().apply { timeInMillis = tomorrowStart }
+        val ym = String.format(
+            java.util.Locale.US,
+            "%04d-%02d",
+            tomorrowCal.get(Calendar.YEAR),
+            tomorrowCal.get(Calendar.MONTH) + 1
+        )
+        val assignmentOnTomorrow = PermanenceAssignment(
+            yearMonth = ym,
+            dayOfMonth = tomorrowCal.get(Calendar.DAY_OF_MONTH),
+            dateMillis = tomorrowStart,
+            dayOfWeek = tomorrowCal.get(Calendar.DAY_OF_WEEK),
+            isWeekendDay = false,
+            personnelId = 950L
+        )
+
+        var confirmedStart = 0L
+        var confirmedPid = 0L
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    AddNewLeaveDialog(
+                        personnelList = listOf(person),
+                        initialPersonnelId = 950L,
+                        onDismiss = {},
+                        onOpenAddPersonnel = {},
+                        onConfirm = { pid, _, startMs, _ ->
+                            confirmedPid = pid
+                            confirmedStart = startMs
+                        },
+                        currentLang = AppLanguage.ARABIC,
+                        animationsEnabled = false,
+                        permanenceAssignments = listOf(assignmentOnTomorrow),
+                        initialFutureMode = false
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("add_leave_mode_future").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("add_leave_future_banner").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("add_leave_quick_start_tomorrow").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("add_leave_quick_start_3d").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("add_leave_quick_start_7d").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("add_leave_quick_start_30d").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("add_leave_permanence_conflict_warn").performScrollTo().assertIsDisplayed()
+
+            composeRule.onNodeWithTag("confirm_add_leave_button").performClick()
+            composeRule.waitForIdle()
+            assertEquals(950L, confirmedPid)
+            assertEquals(tomorrowStart, Personnel.toStartOfDay(confirmedStart))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `permanence screen highlights conflicting duties with dynamic red badges across views and edit dialog`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val day8Millis = dateMillis(2026, Calendar.DECEMBER, 8)   // Tue
+        val day10Millis = dateMillis(2026, Calendar.DECEMBER, 10) // Thu (weekend)
+        val day11Millis = dateMillis(2026, Calendar.DECEMBER, 11) // Fri (weekend)
+        val day12Millis = dateMillis(2026, Calendar.DECEMBER, 12) // Sat (weekend)
+        val day13Millis = dateMillis(2026, Calendar.DECEMBER, 13) // Sun
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(
+                Personnel(id = 1L, fullName = "عادل جندي", rank = "جندي - Djoundi / Soldat", registrationNumber = "P-1", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+            db.personnelDao().insert(
+                Personnel(id = 2L, fullName = "رضا عريف", rank = "عريف - Caporal", registrationNumber = "P-2", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+            val decAssignments = (1..31).map { day ->
+                val cal = Calendar.getInstance().apply {
+                    timeInMillis = dateMillis(2026, Calendar.DECEMBER, day)
+                }
+                val dow = cal.get(Calendar.DAY_OF_WEEK)
+                val isWeekend = dow == Calendar.THURSDAY || dow == Calendar.FRIDAY || dow == Calendar.SATURDAY
+                val weekendGroupId = when (dow) {
+                    Calendar.THURSDAY -> String.format(java.util.Locale.US, "2026-12-%02d", day)
+                    Calendar.FRIDAY -> String.format(java.util.Locale.US, "2026-12-%02d", (day - 1).coerceAtLeast(1))
+                    Calendar.SATURDAY -> String.format(java.util.Locale.US, "2026-12-%02d", (day - 2).coerceAtLeast(1))
+                    else -> ""
+                }
+                val assignedPid = when (day) {
+                    8 -> 1L
+                    10, 11, 12 -> 2L
+                    else -> if (day % 2 == 0) 2L else 1L
+                }
+                PermanenceAssignment(
+                    yearMonth = "2026-12",
+                    dayOfMonth = day,
+                    dateMillis = cal.timeInMillis,
+                    dayOfWeek = dow,
+                    isWeekendDay = isWeekend,
+                    weekendGroupId = weekendGroupId,
+                    personnelId = assignedPid
+                )
+            }
+            db.permanenceDao().replaceMonthAssignments("2026-12", decAssignments)
+            db.leaveRecordDao().insert(
+                LeaveRecord(
+                    id = 601L,
+                    personnelId = 1L,
+                    personnelName = "عادل جندي",
+                    rank = "جندي - Djoundi / Soldat",
+                    registrationNumber = "P-1",
+                    leaveType = "إجازة قصيرة",
+                    startDateMillis = day8Millis,
+                    returnDateMillis = day8Millis,
+                    durationDays = 1L,
+                    statusText = "مجدولة"
+                )
+            )
+            db.leaveRecordDao().insert(
+                LeaveRecord(
+                    id = 602L,
+                    personnelId = 2L,
+                    personnelName = "رضا عريف",
+                    rank = "عريف - Caporal",
+                    registrationNumber = "P-2",
+                    leaveType = "عطلة التخرج",
+                    startDateMillis = day11Millis,
+                    returnDateMillis = day13Millis,
+                    durationDays = 2L,
+                    statusText = "مجدولة"
+                )
+            )
+        }
+
+        val vm = PersonnelViewModel(context)
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.setDynamicAnimationsEnabled(false)
+        vm.selectPermanenceMonth("2026-12")
+        val summaryCollector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            vm.permanenceMonthSummary.collect {}
+        }
+        repeat(60) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (vm.permanenceMonthSummary.value.conflicts.isNotEmpty()) return@repeat
+            Thread.sleep(35)
+        }
+        assertTrue(vm.permanenceMonthSummary.value.conflicts.isNotEmpty())
+
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        try {
+            ActivityScenario.launch<MainActivity>(adminIntent).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.example.ui.theme.LocalAnimationsEnabled provides false
+                        ) {
+                            PermanenceScreen(
+                                viewModel = vm,
+                                onBack = {},
+                                isReadOnly = false
+                            )
+                        }
+                    }
+                }
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_conflict_banner").assertIsDisplayed()
+                composeRule.onNodeWithTag("permanence_conflict_badge_day_8", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag("permanence_conflict_weekend_badge_10", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+
+                // Clicking conflicting weekday cell opens edit dialog with red conflict alert banner
+                composeRule.onNodeWithTag("permanence_day_cell_8").performScrollTo().performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_day_edit_conflict_alert").assertIsDisplayed()
+                composeRule.onNodeWithContentDescription(AppStrings.get("close", AppLanguage.ARABIC)).performClick()
+                composeRule.waitForIdle()
+
+                // Switch to List tab -> scroll LazyColumn to day 8 and verify conflict row badge
+                composeRule.onNodeWithTag("permanence_tab_list").performScrollTo().performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_list_row_8"))
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_conflict_row_badge_8", useUnmergedTree = true).assertIsDisplayed()
+
+                // Switch to Roster tab -> roster member conflict badge is displayed
+                composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_tab_roster"))
+                composeRule.onNodeWithTag("permanence_tab_roster").performScrollTo().performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_roster_card_1"))
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_roster_conflict_badge_1", useUnmergedTree = true).assertIsDisplayed()
+            }
+        } finally {
+            summaryCollector.cancel()
         }
     }
 }
