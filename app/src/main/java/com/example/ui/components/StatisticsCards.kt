@@ -1,11 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,37 +16,40 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -52,29 +57,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.DashboardStats
-import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.SeriesAmberStart
-import com.example.ui.theme.SeriesBlueStart
-import com.example.ui.theme.SeriesCyanEnd
-import com.example.ui.theme.SeriesMagentaEnd
-import com.example.ui.theme.SeriesOrangeEnd
-import com.example.ui.theme.SeriesPurpleStart
-import com.example.ui.theme.SeriesSkyEnd
-import com.example.ui.theme.SeriesTealStart
-import com.example.ui.theme.SlateTextPrimary
-import com.example.ui.theme.VibrantCyan
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
+
+private val MockupIndigoPrimary = Color(0xFF5B3DF5)
+private val MockupIndigoDeep = Color(0xFF472AE0)
+private val MockupLavenderSoft = Color(0xFF9784FA)
+private val MockupLavenderDeep = Color(0xFF7B64F2)
 
 private data class DutySeriesCardSpec(
     val statusKey: String,
-    val title: String,
-    val count: Int,
+    val badgeLabel: String,
+    val heroTitle: String,
+    val footerText: String,
     val progress: Float,
-    val progressText: String,
-    val badgeText: String,
     val icon: ImageVector,
     val gradientColors: List<Color>
 )
@@ -86,14 +87,20 @@ fun StatisticsSection(
     selectedStatus: String = "ALL",
     onSelectStatus: (String) -> Unit = {},
     onOpenAnalytics: () -> Unit = {},
+    onOpenFilterDialog: () -> Unit = {},
+    onOpenPermanence: () -> Unit = {},
     isDarkMode: Boolean = false,
     animationsEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
-    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val pillActiveBg = if (effectiveDark) Color(0xFF1C2740) else Color.White
+    val pillInactiveBg = if (effectiveDark) Color(0xFF141D30) else Color(0xFFEEEFF7)
+    val pillActiveText = if (effectiveDark) Color.White else Color(0xFF1E293B)
+    val pillInactiveText = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF8C92A4)
+    val dotActiveColor = preset?.primary ?: MockupIndigoPrimary
+    val dotInactiveColor = if (effectiveDark) Color(0xFF334155) else Color(0xFFD7DBE8)
 
     val total = if (stats.total > 0) stats.total.toFloat() else 1f
     val onDutyFraction = (stats.onDuty / total).coerceIn(0f, 1f)
@@ -103,146 +110,166 @@ fun StatisticsSection(
     val eligibleFraction = (stats.eligible / total).coerceIn(0f, 1f)
 
     val unitCount = AppStrings.get("unit_personnel_count", currentLang)
-    val progressLabel = AppStrings.get("progress_label", currentLang)
+    val dateLabel = remember(currentLang) {
+        val locale = when (currentLang) {
+            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+            AppLanguage.FRENCH -> Locale.FRENCH
+            AppLanguage.TAMAZIGHT -> Locale.FRENCH
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+        }
+        SimpleDateFormat("MMMM yyyy", locale).format(Date())
+    }
 
     val seriesCards = listOf(
         DutySeriesCardSpec(
             statusKey = "ON_DUTY",
-            title = AppStrings.get("on_duty_present", currentLang),
-            count = stats.onDuty,
+            badgeLabel = "${stats.onDuty} $unitCount",
+            heroTitle = "${AppStrings.get("on_duty_present", currentLang)}\n${(onDutyFraction * 100f).roundToInt()}%",
+            footerText = "$dateLabel • ${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
             progress = onDutyFraction,
-            progressText = "$progressLabel ${(onDutyFraction * 100f).roundToInt()}%",
-            badgeText = "${stats.onDuty} $unitCount",
-            icon = Icons.Default.Shield,
-            gradientColors = listOf(SeriesPurpleStart, SeriesMagentaEnd)
+            icon = Icons.Default.Person,
+            gradientColors = listOf(MockupIndigoPrimary, MockupIndigoDeep)
         ),
         DutySeriesCardSpec(
             statusKey = "AT_HOME",
-            title = AppStrings.get("on_leave_short", currentLang),
-            count = stats.atHome,
+            badgeLabel = "${stats.atHome} $unitCount",
+            heroTitle = "${AppStrings.get("on_leave_short", currentLang)}\n${(atHomeFraction * 100f).roundToInt()}%",
+            footerText = dateLabel,
             progress = atHomeFraction,
-            progressText = "$progressLabel ${(atHomeFraction * 100f).roundToInt()}%",
-            badgeText = "${stats.atHome} $unitCount",
             icon = Icons.Default.Home,
-            gradientColors = listOf(SeriesTealStart, SeriesSkyEnd)
+            gradientColors = listOf(MockupLavenderSoft, MockupLavenderDeep)
         ),
         DutySeriesCardSpec(
             statusKey = if (stats.overdue > 0) "OVERDUE" else "RETURNING_TODAY",
-            title = AppStrings.get("delayed_overdue", currentLang),
-            count = urgentCount,
+            badgeLabel = "$urgentCount $unitCount",
+            heroTitle = "${AppStrings.get("delayed_overdue", currentLang)}\n$urgentCount $unitCount",
+            footerText = dateLabel,
             progress = urgentFraction,
-            progressText = "$progressLabel ${(urgentFraction * 100f).roundToInt()}%",
-            badgeText = "$urgentCount $unitCount",
             icon = if (stats.overdue > 0) Icons.Default.Warning else Icons.Default.Notifications,
-            gradientColors = listOf(SeriesAmberStart, SeriesOrangeEnd)
+            gradientColors = if (urgentCount > 0) {
+                listOf(Color(0xFF7B52F4), Color(0xFFD946EF))
+            } else {
+                listOf(Color(0xFF6B50F6), Color(0xFF5134E4))
+            }
         ),
         DutySeriesCardSpec(
             statusKey = "ALL",
-            title = AppStrings.get("total_personnel", currentLang),
-            count = stats.total,
+            badgeLabel = "${stats.total} $unitCount",
+            heroTitle = "${AppStrings.get("total_personnel", currentLang)}\n${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
+            footerText = dateLabel,
             progress = eligibleFraction,
-            progressText = "${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
-            badgeText = "${stats.total} $unitCount",
             icon = Icons.Default.Group,
-            gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd)
+            gradientColors = listOf(Color(0xFF816CFA), Color(0xFF5E43F2))
         )
     )
+
+    val carouselState = rememberLazyListState()
+    val activeCardIndex by remember {
+        derivedStateOf {
+            val first = carouselState.firstVisibleItemIndex
+            val offset = carouselState.firstVisibleItemScrollOffset
+            if (offset > 120 && first + 1 < seriesCards.size) first + 1 else first
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("statistics_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Editorial Section Header: [Icon + Title] ........ [Analytics >]
+        // 3 Pill Filter/Tab Chips matching mockup: [Overview ▾]  [Analytics]  [Duty]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f, fill = false)
+            Surface(
+                onClick = onOpenFilterDialog,
+                shape = CircleShape,
+                color = pillActiveBg,
+                shadowElevation = if (effectiveDark) 2.dp else 5.dp,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .testTag("home_tab_overview_pill")
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(primaryAccent.copy(alpha = if (effectiveDark) 0.18f else 0.11f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Text(
+                        text = AppStrings.get("home_tab_overview", currentLang),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = pillActiveText,
+                        maxLines = 1
+                    )
                     Icon(
-                        imageVector = Icons.Default.GraphicEq,
+                        imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = primaryAccent,
-                        modifier = Modifier.size(17.dp)
+                        tint = pillActiveText,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Text(
-                    text = AppStrings.get("section_duty_series", currentLang),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
+            Surface(
+                onClick = onOpenAnalytics,
+                shape = CircleShape,
+                color = pillInactiveBg,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onOpenAnalytics)
-                    .testTag("dashboard_analytics_button"),
-                contentAlignment = Alignment.Center
+                    .defaultMinSize(minHeight = 40.dp)
+                    .testTag("dashboard_analytics_button")
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = primaryAccent.copy(alpha = if (effectiveDark) 0.18f else 0.10f),
-                    border = BorderStroke(1.dp, primaryAccent.copy(alpha = if (effectiveDark) 0.30f else 0.18f))
+                Box(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.BarChart,
-                            contentDescription = AppStrings.get("dashboard_analytics_label", currentLang),
-                            tint = primaryAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = AppStrings.get("dashboard_analytics_label", currentLang),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = primaryAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+                    Text(
+                        text = AppStrings.get("dashboard_analytics_label", currentLang),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = pillInactiveText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenPermanence,
+                shape = CircleShape,
+                color = pillInactiveBg,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .testTag("home_tab_duty_pill")
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = AppStrings.get("home_tab_duty", currentLang),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = pillInactiveText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
 
-        // Signature Vibrant Gradient Series Carousel
+        // Mockup Hero Portrait Carousel Cards
         LazyRow(
+            state = carouselState,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             items(seriesCards, key = { it.statusKey }) { card ->
                 val isSelected = selectedStatus == card.statusKey && card.statusKey != "ALL"
@@ -253,6 +280,30 @@ fun StatisticsSection(
                     onClick = {
                         onSelectStatus(if (isSelected) "ALL" else card.statusKey)
                     }
+                )
+            }
+        }
+
+        // Centered Pagination Dots directly below the Hero Cards
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            seriesCards.indices.forEach { index ->
+                val isCurrent = index == activeCardIndex
+                val dotWidth by animateDpAsState(
+                    targetValue = if (isCurrent) 20.dp else 5.dp,
+                    animationSpec = tween(durationMillis = if (animationsEnabled) 220 else 0),
+                    label = "carouselDotWidth"
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 3.dp)
+                        .width(dotWidth)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(if (isCurrent) dotActiveColor else dotInactiveColor)
                 )
             }
         }
@@ -267,22 +318,22 @@ private fun SeriesGradientCarouselCard(
     onClick: () -> Unit
 ) {
     val animatedProgress by animateFloatAsState(
-        targetValue = spec.progress.coerceIn(0.04f, 1f),
+        targetValue = spec.progress.coerceIn(0.05f, 1f),
         animationSpec = tween(durationMillis = if (animationsEnabled) 500 else 0),
         label = "seriesProgress"
     )
-    val cardShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(26.dp)
     val leadColor = spec.gradientColors.first()
 
     Box(
         modifier = Modifier
             .width(206.dp)
-            .defaultMinSize(minHeight = 132.dp)
+            .height(210.dp)
             .shadow(
-                elevation = if (isSelected) 10.dp else 6.dp,
+                elevation = if (isSelected) 12.dp else 8.dp,
                 shape = cardShape,
                 clip = false,
-                ambientColor = leadColor.copy(alpha = 0.24f),
+                ambientColor = leadColor.copy(alpha = 0.25f),
                 spotColor = leadColor.copy(alpha = 0.34f)
             )
             .clip(cardShape)
@@ -291,110 +342,102 @@ private fun SeriesGradientCarouselCard(
                 if (isSelected) {
                     Modifier.border(2.dp, Color.White, cardShape)
                 } else {
-                    Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), cardShape)
+                    Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
                 }
             )
             .clickable(onClick = onClick)
     ) {
-        // Subtle editorial decorative shapes inside the gradient canvas
-        Box(
-            modifier = Modifier
-                .size(106.dp)
-                .align(Alignment.BottomEnd)
-                .offset(x = 24.dp, y = 26.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.13f))
-        )
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .align(Alignment.TopEnd)
-                .offset(x = 18.dp, y = (-16).dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-        )
+        // Overlapping subtle translucent rings matching the mockup's purple cards
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val ringColor = Color.White.copy(alpha = 0.08f)
+            drawCircle(
+                color = ringColor,
+                radius = size.minDimension * 0.42f,
+                center = Offset(size.width * 0.86f, size.height * 0.24f),
+                style = Stroke(width = 22.dp.toPx())
+            )
+            drawCircle(
+                color = ringColor,
+                radius = size.minDimension * 0.38f,
+                center = Offset(size.width * 0.24f, size.height * 0.84f),
+                style = Stroke(width = 20.dp.toPx())
+            )
+        }
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // Top Row: Translucent Icon Box + Label
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        text = spec.title,
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.24f)
-                    ) {
-                        Text(
-                            text = spec.badgeText,
-                            color = Color.White,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = spec.icon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+                Text(
+                    text = spec.badgeLabel,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // Middle: Bold 2-line Hero Text
+            Text(
+                text = spec.heroTitle,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp,
+                lineHeight = 25.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Bottom: Date / Eligibility Footer + subtle progress track
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(
-                    text = spec.progressText,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = spec.footerText,
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
+                        .height(3.5.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.28f))
+                        .background(Color.White.copy(alpha = 0.24f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(Color.White)
+                            .background(Color.White.copy(alpha = 0.90f))
                     )
                 }
             }
         }
     }
 }
-

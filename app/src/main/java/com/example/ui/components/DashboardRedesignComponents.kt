@@ -383,82 +383,72 @@ fun DashboardQuickActionRow(
             )
         }
 
-        // Exact ordered Quick Actions:
-        // Admin (full freedom): 1. Add person | 2. Add New Leave \n 3. Scheduled Leaves | 4. Urgent alerts
-        // User (view-only):     1. Scheduled Leaves | 2. Urgent alerts
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        // Exact ordered Quick Actions in a single horizontally swipeable row:
+        // Admin (full freedom): 1. Add person -> 2. Add New Leave -> 3. Scheduled Leaves -> 4. Urgent alerts
+        // User (view-only):     1. Scheduled Leaves -> 2. Urgent alerts
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .height(IntrinsicSize.Max)
+                .padding(horizontal = 2.dp, vertical = 4.dp)
+                .testTag("quick_actions_scroll_row"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             if (!isReadOnly) {
-                Row(
+                SessionGradientActionTile(
+                    label = AppStrings.get("add_person_btn", currentLang),
+                    subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
+                    icon = Icons.Default.Add,
+                    gradientColors = listOf(SeriesPurpleStart, RoyalBlueAccent),
+                    badgeCount = 0,
+                    testTag = "action_btn_add_personnel",
+                    onClick = onAddPersonnel,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SessionGradientActionTile(
-                        label = AppStrings.get("add_person_btn", currentLang),
-                        subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
-                        icon = Icons.Default.Add,
-                        gradientColors = listOf(SeriesPurpleStart, RoyalBlueAccent),
-                        badgeCount = 0,
-                        testTag = "action_btn_add_personnel",
-                        onClick = onAddPersonnel,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
+                        .width(114.dp)
+                        .fillMaxHeight()
+                )
 
-                    SessionGradientActionTile(
-                        label = AppStrings.get("add_leave_dialog_title", currentLang),
-                        subBadge = "+ ${AppStrings.get("stat_on_leave", currentLang)}",
-                        icon = Icons.Default.EventAvailable,
-                        gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd),
-                        badgeCount = 0,
-                        testTag = "action_btn_add_leave",
-                        onClick = onAddLeave,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                }
+                SessionGradientActionTile(
+                    label = AppStrings.get("add_leave_dialog_title", currentLang),
+                    subBadge = "+ ${AppStrings.get("stat_on_leave", currentLang)}",
+                    icon = Icons.Default.EventAvailable,
+                    gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd),
+                    badgeCount = 0,
+                    testTag = "action_btn_add_leave",
+                    onClick = onAddLeave,
+                    modifier = Modifier
+                        .width(114.dp)
+                        .fillMaxHeight()
+                )
             }
 
-            Row(
+            SessionGradientActionTile(
+                label = AppStrings.get("filter_scheduled_future", currentLang),
+                subBadge = "$scheduledLeavesCount",
+                icon = Icons.Default.Schedule,
+                gradientColors = listOf(SeriesTealStart, SeriesEmeraldEnd),
+                badgeCount = scheduledLeavesCount,
+                testTag = "action_btn_scheduled_leaves",
+                onClick = onOpenScheduledLeaves,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SessionGradientActionTile(
-                    label = AppStrings.get("filter_scheduled_future", currentLang),
-                    subBadge = "$scheduledLeavesCount",
-                    icon = Icons.Default.Schedule,
-                    gradientColors = listOf(SeriesTealStart, SeriesEmeraldEnd),
-                    badgeCount = scheduledLeavesCount,
-                    testTag = "action_btn_scheduled_leaves",
-                    onClick = onOpenScheduledLeaves,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
+                    .width(114.dp)
+                    .fillMaxHeight()
+            )
 
-                SessionGradientActionTile(
-                    label = AppStrings.get("urgent_alerts_short", currentLang),
-                    subBadge = if (urgentCount > 0) "$urgentCount" else "0",
-                    icon = Icons.Outlined.Notifications,
-                    gradientColors = listOf(SeriesAmberStart, SeriesOrangeEnd),
-                    badgeCount = urgentCount,
-                    testTag = "action_btn_urgent_alerts",
-                    onClick = onOpenUrgentAlerts,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-            }
+            SessionGradientActionTile(
+                label = AppStrings.get("urgent_alerts_short", currentLang),
+                subBadge = if (urgentCount > 0) "$urgentCount" else "0",
+                icon = Icons.Outlined.Notifications,
+                gradientColors = listOf(SeriesAmberStart, SeriesOrangeEnd),
+                badgeCount = urgentCount,
+                testTag = "action_btn_urgent_alerts",
+                onClick = onOpenUrgentAlerts,
+                modifier = Modifier
+                    .width(114.dp)
+                    .fillMaxHeight()
+            )
         }
     }
 }
@@ -474,12 +464,12 @@ private fun SessionGradientActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = RoundedCornerShape(18.dp)
+    val tileShape = RoundedCornerShape(16.dp)
     val leadColor = gradientColors.first()
 
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 76.dp)
+            .defaultMinSize(minHeight = 72.dp)
             .shadow(
                 elevation = 5.dp,
                 shape = tileShape,
@@ -492,11 +482,11 @@ private fun SessionGradientActionTile(
             .border(1.dp, Color.White.copy(alpha = 0.22f), tileShape)
             .clickable(onClick = onClick)
             .testTag(testTag)
-            .padding(horizontal = 9.dp, vertical = 9.dp)
+            .padding(horizontal = 9.dp, vertical = 8.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -505,7 +495,7 @@ private fun SessionGradientActionTile(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.24f)),
                     contentAlignment = Alignment.Center
@@ -514,7 +504,7 @@ private fun SessionGradientActionTile(
                         imageVector = icon,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
@@ -524,12 +514,12 @@ private fun SessionGradientActionTile(
                         .background(
                             if (badgeCount > 0) Color.White else Color.White.copy(alpha = 0.22f)
                         )
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = subBadge,
                         color = if (badgeCount > 0) leadColor else Color.White,
-                        fontSize = 9.5.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
@@ -540,8 +530,8 @@ private fun SessionGradientActionTile(
                 text = label,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.5.sp,
-                lineHeight = 14.sp,
+                fontSize = 11.sp,
+                lineHeight = 13.5.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

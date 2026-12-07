@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,17 +22,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -87,6 +94,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+private val HomeIndigoAccent = Color(0xFF5B3DF5)
 
 @Composable
 fun DashboardListPane(
@@ -144,211 +153,193 @@ fun DashboardListPane(
     }
     val totalEligibleCount = stats.eligible
 
+    val effectiveDashDark = activeThemePreset?.isDark ?: isDarkMode
+    val dashTextPrimary = activeThemePreset?.textPrimary
+        ?: if (effectiveDashDark) Color.White else Color(0xFF15192B)
+    val dashTextSecondary = activeThemePreset?.textSecondary
+        ?: if (effectiveDashDark) Color(0xFF94A3B8) else Color(0xFF9CA3AF)
+    val dashAccent = activeThemePreset?.primary
+        ?: if (effectiveDashDark) CyanGlow else HomeIndigoAccent
+
+    val greetingKey = remember(todayMillis, resumeRefreshCount) {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        when {
+            hour < 12 -> "greeting_morning"
+            hour < 17 -> "greeting_afternoon"
+            else -> "greeting_evening"
+        }
+    }
+    val formattedDatePill = remember(currentLang, todayMillis, resumeRefreshCount) {
+        val locale = when (currentLang) {
+            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+            AppLanguage.FRENCH -> Locale.FRENCH
+            AppLanguage.TAMAZIGHT -> Locale.FRENCH
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+        }
+        SimpleDateFormat("EEE, MMM d", locale)
+            .format(Date())
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("dashboard_lazy_column"),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Greeting + Personnel Overview + Date Glass Pill
+        // 1. Minimal Mockup Top Row: 2-line Menu Icon + Sync/Role Pill + Solid Purple Person Avatar
         item {
-            val effectiveDashDark = activeThemePreset?.isDark ?: isDarkMode
-            val dashTextPrimary = activeThemePreset?.textPrimary
-                ?: if (effectiveDashDark) Color.White else SlateTextPrimary
-            val dashTextSecondary = activeThemePreset?.textSecondary
-                ?: if (effectiveDashDark) Color(0xFF94A3B8) else SlateTextSecondary
-            val greetingKey = remember(todayMillis, resumeRefreshCount) {
-                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                when {
-                    hour < 12 -> "greeting_morning"
-                    hour < 17 -> "greeting_afternoon"
-                    else -> "greeting_evening"
-                }
-            }
-            val formattedDatePill = remember(currentLang, todayMillis, resumeRefreshCount) {
-                val locale = when (currentLang) {
-                    AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
-                    AppLanguage.FRENCH -> Locale.FRENCH
-                    AppLanguage.TAMAZIGHT -> Locale.FRENCH
-                    AppLanguage.ENGLISH -> Locale.ENGLISH
-                }
-                SimpleDateFormat("EEE, MMM d", locale)
-                    .format(Date())
-                    .uppercase(locale)
-            }
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                    .padding(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable { onNavigatePage(AppNavPage.SETTINGS) }
+                        .testTag("home_menu_shortcut_btn"),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    val greetingPrefix = AppStrings.get(greetingKey, currentLang)
-                    val cleanGreetingUser = greetingUserName.trim()
-                    val dashAccent = activeThemePreset?.primary
-                        ?: if (effectiveDashDark) CyanGlow else VibrantCyan
-                    val greetingAnnotatedText = remember(
-                        greetingPrefix,
-                        cleanGreetingUser,
-                        formattedDatePill,
-                        dashTextSecondary,
-                        dashAccent
-                    ) {
-                        buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    color = dashTextSecondary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            ) {
-                                append(greetingPrefix)
-                            }
-                            if (cleanGreetingUser.isNotEmpty()) {
-                                append(" ")
-                                withStyle(
-                                    SpanStyle(
-                                        color = dashAccent,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                ) {
-                                    append(cleanGreetingUser)
-                                }
-                            }
-                            withStyle(
-                                SpanStyle(
-                                    color = dashTextSecondary.copy(alpha = 0.72f),
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 11.5.sp
-                                )
-                            ) {
-                                append("  •  $formattedDatePill")
-                            }
-                        }
-                    }
-                    Text(
-                        text = greetingAnnotatedText,
-                        fontSize = 13.5.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("dashboard_greeting_text")
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = AppStrings.get("personnel_overview_title", currentLang),
-                            fontSize = 20.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = dashTextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .testTag("dashboard_personnel_overview_title")
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val strokeW = 2.4.dp.toPx()
+                        val strokeColor = dashTextPrimary.copy(alpha = 0.78f)
+                        drawLine(
+                            color = strokeColor,
+                            start = Offset(0f, size.height * 0.34f),
+                            end = Offset(size.width * 0.92f, size.height * 0.34f),
+                            strokeWidth = strokeW,
+                            cap = StrokeCap.Round
                         )
-                        if (cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
-                            val syncBadgeTint = when (cloudSyncState.phase) {
-                                CloudSyncPhase.SYNCED -> EmeraldSuccess
-                                CloudSyncPhase.SYNCING -> if (effectiveDashDark) CyanGlow else VibrantCyan
-                                CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
-                                CloudSyncPhase.ERROR -> RedDanger
-                                CloudSyncPhase.IDLE,
-                                CloudSyncPhase.LOCAL_ONLY_GUEST -> dashTextSecondary
-                            }
-                            val syncBadgeIcon = when (cloudSyncState.phase) {
-                                CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
-                                CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
-                                CloudSyncPhase.OFFLINE_PENDING,
-                                CloudSyncPhase.ERROR,
-                                CloudSyncPhase.IDLE,
-                                CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
-                            }
-                            val syncStatusDesc = when (cloudSyncState.phase) {
-                                CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_synced", currentLang)
-                                CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_syncing", currentLang)
-                                CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_offline", currentLang)
-                                CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_error", currentLang)
-                                CloudSyncPhase.IDLE,
-                                CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_title", currentLang)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        viewModel.triggerManualCloudSync()
-                                        Toast.makeText(
-                                            context,
-                                            AppStrings.get("cloud_sync_syncing", currentLang),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                    .testTag("dashboard_cloud_sync_pill"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = syncBadgeIcon,
-                                    contentDescription = syncStatusDesc,
-                                    tint = syncBadgeTint,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
+                        drawLine(
+                            color = strokeColor,
+                            start = Offset(0f, size.height * 0.68f),
+                            end = Offset(size.width * 0.58f, size.height * 0.68f),
+                            strokeWidth = strokeW,
+                            cap = StrokeCap.Round
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                val roleTint = if (isReadOnlyUser) EmeraldSuccess else RoyalBlueAccent
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clickable { onSwitchRole() }
-                        .testTag("dashboard_role_pill"),
-                    contentAlignment = Alignment.CenterEnd
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 34.dp)
-                            .liquidGlassPanel(
-                                shape = CircleShape,
-                                cornerRadius = 50.dp,
-                                isDark = effectiveDashDark,
-                                accent = roleTint,
-                                isSelected = true,
-                                softTintWhenSelected = true
-                            )
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    if (cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
+                        val syncBadgeTint = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> EmeraldSuccess
+                            CloudSyncPhase.SYNCING -> dashAccent
+                            CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
+                            CloudSyncPhase.ERROR -> RedDanger
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> dashTextSecondary
+                        }
+                        val syncBadgeIcon = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
+                            CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
+                            CloudSyncPhase.OFFLINE_PENDING,
+                            CloudSyncPhase.ERROR,
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
+                        }
+                        val syncStatusDesc = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_synced", currentLang)
+                            CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_syncing", currentLang)
+                            CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_offline", currentLang)
+                            CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_error", currentLang)
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_title", currentLang)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    viewModel.triggerManualCloudSync()
+                                    Toast.makeText(
+                                        context,
+                                        AppStrings.get("cloud_sync_syncing", currentLang),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                .testTag("dashboard_cloud_sync_pill"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
-                                contentDescription = null,
-                                tint = roleTint,
-                                modifier = Modifier.size(14.dp)
+                                imageVector = syncBadgeIcon,
+                                contentDescription = syncStatusDesc,
+                                tint = syncBadgeTint,
+                                modifier = Modifier.size(20.dp)
                             )
-                            Text(
-                                text = AppStrings.get(
+                        }
+                    }
+
+                    val roleTint = if (isReadOnlyUser) EmeraldSuccess else HomeIndigoAccent
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .clickable { onSwitchRole() }
+                            .testTag("dashboard_role_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 32.dp)
+                                .liquidGlassPanel(
+                                    shape = CircleShape,
+                                    cornerRadius = 50.dp,
+                                    isDark = effectiveDashDark,
+                                    accent = roleTint,
+                                    isSelected = true,
+                                    softTintWhenSelected = true
+                                )
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isReadOnlyUser) Icons.Default.Person else Icons.Default.AdminPanelSettings,
+                                    contentDescription = null,
+                                    tint = roleTint,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = AppStrings.get(
+                                        if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
+                                        currentLang
+                                    ),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = roleTint,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(HomeIndigoAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = AppStrings.get(
                                     if (isReadOnlyUser) "role_user_badge" else "role_admin_badge",
                                     currentLang
                                 ),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = roleTint,
-                                maxLines = 1
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
@@ -356,7 +347,64 @@ fun DashboardListPane(
             }
         }
 
-        // 2. Overview Frosted Glass Card
+        // 2. Hero Mockup Greeting: "Hello, **Name!**" + muted subtitle directly underneath
+        item {
+            val greetingPrefix = AppStrings.get(greetingKey, currentLang)
+            val cleanGreetingUser = greetingUserName.trim()
+            val greetingAnnotatedText = remember(
+                greetingPrefix,
+                cleanGreetingUser,
+                dashTextPrimary
+            ) {
+                buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = dashTextPrimary,
+                            fontWeight = FontWeight.Normal
+                        )
+                    ) {
+                        append(if (cleanGreetingUser.isNotEmpty()) "$greetingPrefix, " else greetingPrefix)
+                    }
+                    if (cleanGreetingUser.isNotEmpty()) {
+                        withStyle(
+                            SpanStyle(
+                                color = dashTextPrimary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        ) {
+                            append("$cleanGreetingUser!")
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = greetingAnnotatedText,
+                    fontSize = 25.sp,
+                    lineHeight = 31.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("dashboard_greeting_text")
+                )
+                Text(
+                    text = "${AppStrings.get("personnel_overview_title", currentLang)}  •  $formattedDatePill",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = dashTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("dashboard_personnel_overview_title")
+                )
+            }
+        }
+
+        // 3. Mockup 3-Pill Category Header + Portrait Violet Cards + Centered Dots
         item {
             StatisticsSection(
                 stats = stats,
@@ -369,12 +417,16 @@ fun DashboardListPane(
                 onOpenAnalytics = {
                     onNavigatePage(AppNavPage.ANALYTICS)
                 },
+                onOpenFilterDialog = onOpenFilterDialog,
+                onOpenPermanence = {
+                    onNavigatePage(AppNavPage.PERMANENCE)
+                },
                 isDarkMode = isDarkMode,
                 animationsEnabled = isDynamicAnimationsEnabled
             )
         }
 
-        // 3. Quick Action Glass Buttons
+        // 4. Single-Row Swipeable Compact Quick Actions
         item {
             val scheduledLeavesCount = remember(upcomingScheduledLeavesMap) {
                 upcomingScheduledLeavesMap.values.sumOf { it.size }
@@ -400,7 +452,88 @@ fun DashboardListPane(
             )
         }
 
-        // 4. Frosted Glass Search & Filter Bar
+        // 5. Mockup "Progress" Section with Elevated White Card & Solid Purple Circle Icon
+        item {
+            val progressCardBg = if (effectiveDashDark) Color(0xFF162033) else Color.White
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = AppStrings.get("progress_section_title", currentLang),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = dashTextPrimary,
+                    modifier = Modifier.testTag("home_progress_section_title")
+                )
+
+                Surface(
+                    onClick = { onNavigatePage(AppNavPage.ANALYTICS) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = progressCardBg,
+                    shadowElevation = if (effectiveDashDark) 2.dp else 5.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 72.dp)
+                        .testTag("home_progress_summary_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(HomeIndigoAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Assignment,
+                                contentDescription = AppStrings.get("progress_section_title", currentLang),
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = AppStrings.get("home_unit_readiness_title", currentLang),
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = dashTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${stats.onDuty}/${stats.total} ${AppStrings.get("on_duty_present", currentLang)}  •  ${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
+                                fontSize = 12.sp,
+                                color = dashTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = AppStrings.get("dashboard_analytics_label", currentLang),
+                            tint = dashTextSecondary.copy(alpha = 0.7f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6. Search & Filter Bar
         item {
             DashboardPillSearchBar(
                 searchQuery = searchQuery,
@@ -435,7 +568,7 @@ fun DashboardListPane(
             )
         }
 
-        // 5. Section Header ("Eligible Personnel (X / Y)" + "View all")
+        // 7. Section Header ("Eligible Personnel (X / Y)" + "View all")
         item {
             val effectiveDashDark = activeThemePreset?.isDark ?: isDarkMode
             val dashTextPrimary = activeThemePreset?.textPrimary

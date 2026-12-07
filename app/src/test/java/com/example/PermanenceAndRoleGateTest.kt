@@ -2945,9 +2945,8 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
         }
 
-        // 2. Administrator mode: all 4 Quick Actions appear in exact layout order:
-        //    Row 1: Add person -> Add New Leave
-        //    Row 2: Scheduled Leaves -> Urgent alerts
+        // 2. Administrator mode: all 4 Quick Actions appear in ONE horizontally swipeable row
+        //    with narrower width and exact order: Add person -> Add New Leave -> Scheduled Leaves -> Urgent alerts
         val adminIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
         }
@@ -2955,17 +2954,31 @@ class PermanenceAndRoleGateTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodesWithTag("action_btn_add_personnel").fetchSemanticsNodes().isNotEmpty()
             }
-            val addPersonBounds = composeRule.onNodeWithTag("action_btn_add_personnel").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val addLeaveBounds = composeRule.onNodeWithTag("action_btn_add_leave").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val scheduledBounds = composeRule.onNodeWithTag("action_btn_scheduled_leaves").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val urgentBounds = composeRule.onNodeWithTag("action_btn_urgent_alerts").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            composeRule.onNodeWithTag("home_menu_shortcut_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_tab_overview_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_analytics_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_tab_duty_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_progress_section_title").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_progress_summary_card").assertIsDisplayed()
 
-            // Row 1 (Add person & Add New Leave) sits strictly above Row 2 (Scheduled Leaves & Urgent alerts)
-            assertTrue("Row 1 must sit above Row 2", addPersonBounds.bottom <= scheduledBounds.top + 2f)
-            assertTrue("Row 1 must sit above Row 2", addLeaveBounds.bottom <= urgentBounds.top + 2f)
+            val scrollRowBounds = composeRule.onNodeWithTag("quick_actions_scroll_row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val addPersonBounds = composeRule.onNodeWithTag("action_btn_add_personnel").fetchSemanticsNode().boundsInRoot
+            val addLeaveBounds = composeRule.onNodeWithTag("action_btn_add_leave").fetchSemanticsNode().boundsInRoot
+            val scheduledBounds = composeRule.onNodeWithTag("action_btn_scheduled_leaves").fetchSemanticsNode().boundsInRoot
+            val urgentBounds = composeRule.onNodeWithTag("action_btn_urgent_alerts").fetchSemanticsNode().boundsInRoot
 
-            // Open Scheduled Leaves dialog as Admin -> full controls visible (Add + Delete)
-            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
+            // All 4 tiles sit on the exact same horizontal row (not stacked in 2 rows)
+            assertTrue("All quick actions must share one row", kotlin.math.abs(addPersonBounds.top - scheduledBounds.top) <= 2f)
+            assertTrue("All quick actions must share one row", kotlin.math.abs(addLeaveBounds.top - urgentBounds.top) <= 2f)
+            // Each tile has reduced width (narrower than 40% of row width) and overflows horizontally for swipe
+            assertTrue("Quick action width must be compact", addPersonBounds.width < scrollRowBounds.width * 0.42f)
+            // Arabic RTL horizontal order: Add person (rightmost) -> Add New Leave -> Scheduled Leaves -> Urgent alerts (leftmost)
+            assertTrue("Add person precedes Add New Leave", addPersonBounds.left > addLeaveBounds.left)
+            assertTrue("Add New Leave precedes Scheduled Leaves", addLeaveBounds.left > scheduledBounds.left)
+            assertTrue("Scheduled Leaves precedes Urgent alerts", scheduledBounds.left > urgentBounds.left)
+
+            // Scroll/swipe to Scheduled Leaves and open dialog as Admin -> full controls visible (Add + Delete)
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("scheduled_leaves_dialog").assertIsDisplayed()
             composeRule.onNodeWithTag("scheduled_leaves_readonly_banner").assertDoesNotExist()
