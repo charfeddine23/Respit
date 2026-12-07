@@ -2954,11 +2954,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             }.sortedWith { a, b -> PermanenceScheduler.compareYearMonths(a, b) }
 
             if (eligiblePersonnel.isEmpty()) {
-                // Clean up stale unlocked rows in future months if no eligible soldiers/corporals remain
+                // Clean up stale unlocked rows in future months while preserving all locked assignments intact
                 for (ym in targetMonths) {
                     if (allHistory.any { it.yearMonth == ym && !it.isLocked }) {
-                        repository.replaceMonthPermanence(ym, emptyList())
-                        allHistory = allHistory.filter { it.yearMonth != ym }
+                        val lockedOnly = allHistory.filter { it.yearMonth == ym && it.isLocked }
+                        repository.replaceMonthPermanence(ym, lockedOnly)
+                        allHistory = allHistory.filter { it.yearMonth != ym } + lockedOnly
                     }
                 }
                 lastSyncedPermanenceInputSignature = signature
@@ -2980,12 +2981,11 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
             for (ym in targetMonths) {
                 val existingForYm = allHistory.filter { it.yearMonth == ym }
-                // Only auto-rebalance when personnel are removed/promoted out of eligible ranks,
+                // Only auto-rebalance when unlocked slots belong to personnel removed/promoted out of eligible ranks,
                 // structural roster/order changes occur, or the month isn't populated yet.
-                // Saved assignments that collide with newly added/scheduled leaves are intentionally
-                // preserved so the UI displays the dynamic red conflict border until rebalanced!
+                // Locked days (`isLocked == true`) are NEVER changed under any circumstance.
                 val hasIneligibleAssigned = existingForYm.any { row ->
-                    eligibleById[row.personnelId] == null
+                    !row.isLocked && eligibleById[row.personnelId] == null
                 }
                 val expectedDays = PermanenceScheduler.parseYearMonth(ym).let { (y, m) ->
                     Calendar.getInstance().apply {
@@ -2997,16 +2997,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 val isMissingOrIncomplete = existingForYm.size < expectedDays
 
                 if (structuralInputChanged || isMissingOrIncomplete || hasIneligibleAssigned) {
-                    val validLockedRows = existingForYm.filter { row ->
-                        if (!row.isLocked) return@filter false
-                        val person = eligibleById[row.personnelId] ?: return@filter false
-                        !PermanenceScheduler.isOnLeaveOnDay(person, row.dateMillis, leavesSnapshot, todayStart)
+                    val lockedRows = existingForYm.filter { row ->
+                        row.isLocked && row.personnelId > 0L
                     }
                     val generated = PermanenceScheduler.generateSchedule(
                         yearMonth = ym,
                         allPersonnel = personnelSnapshot,
                         allLeaves = leavesSnapshot,
-                        existingMonthAssignments = validLockedRows,
+                        existingMonthAssignments = lockedRows,
                         historicalAssignments = allHistory,
                         preserveLocked = true,
                         todayMillis = todayStart,
@@ -3087,7 +3085,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     val prevByGroup = prevRows.groupBy { it.weekendGroupId }
                     var changed = false
                     val synced = existingForYm.map { row ->
-                        if (row.isWeekendDay && row.dayOfMonth <= 2 && row.weekendGroupId.isNotBlank()) {
+                        if (!row.isLocked && row.isWeekendDay && row.dayOfMonth <= 2 && row.weekendGroupId.isNotBlank()) {
                             val expectedPid = prevByGroup[row.weekendGroupId]?.firstOrNull()?.personnelId
                             if (expectedPid != null && expectedPid != row.personnelId) {
                                 changed = true
@@ -3197,13 +3195,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                         val leavesSnapshot = repository.allLeaves.first()
                         var allHistory = repository.getAllPermanenceOnce()
                         val existing = allHistory.filter { it.yearMonth == yearMonth }
+                        // Locked days NEVER change their assigned personnel regardless of caller flags.
+                        val effectivePreserveLocked = true
                         val generated = PermanenceScheduler.generateSchedule(
                             yearMonth = yearMonth,
                             allPersonnel = personnelSnapshot,
                             allLeaves = leavesSnapshot,
                             existingMonthAssignments = existing,
                             historicalAssignments = allHistory,
-                            preserveLocked = preserveLocked,
+                            preserveLocked = effectivePreserveLocked,
                             todayMillis = todayStart,
                             customOrderIds = orderSnapshot
                         )
@@ -3228,7 +3228,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                                 allLeaves = leavesSnapshot,
                                 existingMonthAssignments = futureExisting,
                                 historicalAssignments = allHistory,
-                                preserveLocked = preserveLocked,
+                                preserveLocked = effectivePreserveLocked,
                                 todayMillis = todayStart,
                                 customOrderIds = orderSnapshot
                             )
@@ -3297,6 +3297,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     var allRows = repository.getAllPermanenceOnce()
                     val existing = allRows.filter { it.yearMonth == yearMonth }.toMutableList()
                     val target = existing.firstOrNull { it.dayOfMonth == dayOfMonth }
+                    val targetLocked = target != null && (
+                        target.isLocked || (
+                            target.isWeekendDay && target.weekendGroupId.isNotBlank() &&
+                                allRows.any { it.weekendGroupId == target.weekendGroupId && it.isLocked }
+                            )
+                        )
+                    if (targetLocked) {
+                        return@withLock false
+                    }
                     val now = System.currentTimeMillis()
                     var editedBlockEndDay = dayOfMonth
                     var anchorEditedWeekday: Int? = dayOfMonth
@@ -3318,7 +3327,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                                 if (isPermanenceMonthSealedOrBeforeStart(ym, todayStart)) continue
                                 val ymRows = allRows.filter { it.yearMonth == ym }
                                 val updatedYm = ymRows.map { row ->
-                                    if (row.weekendGroupId == groupId && (ym == yearMonth || !row.isLocked)) {
+                                    if (row.weekendGroupId == groupId && !row.isLocked) {
                                         row.copy(
                                             personnelId = newPersonnelId,
                                             isLocked = lockAfterAssign,
@@ -3333,7 +3342,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                             anchorEditedWeekday = dayOfMonth
                             editedBlockEndDay = dayOfMonth
                             val updated = existing.map { row ->
-                                if (row.dayOfMonth == dayOfMonth) {
+                                if (row.dayOfMonth == dayOfMonth && !row.isLocked) {
                                     row.copy(
                                         personnelId = newPersonnelId,
                                         isLocked = lockAfterAssign,
@@ -3441,28 +3450,33 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) {
-                val existing = repository.getPermanenceForMonthOnce(yearMonth)
-                val rowA = existing.firstOrNull { it.dayOfMonth == dayA }
-                val rowB = existing.firstOrNull { it.dayOfMonth == dayB }
-                if (rowA == null || rowB == null) {
-                    return@withContext false to AppStrings.get("permanence_swap_unavailable", lang)
-                }
-                if (rowA.isWeekendDay || rowB.isWeekendDay) {
-                    return@withContext false to AppStrings.get("permanence_weekend_no_swap", lang)
-                }
-                if (rowA.personnelId == rowB.personnelId) {
-                    return@withContext false to AppStrings.get("permanence_swap_same_person", lang)
-                }
-                val now = System.currentTimeMillis()
-                val updated = existing.map { row ->
-                    when (row.dayOfMonth) {
-                        dayA -> row.copy(personnelId = rowB.personnelId, isLocked = true, updatedAtMillis = now)
-                        dayB -> row.copy(personnelId = rowA.personnelId, isLocked = true, updatedAtMillis = now)
-                        else -> row
+                permanenceSyncMutex.withLock {
+                    val existing = repository.getPermanenceForMonthOnce(yearMonth)
+                    val rowA = existing.firstOrNull { it.dayOfMonth == dayA }
+                    val rowB = existing.firstOrNull { it.dayOfMonth == dayB }
+                    if (rowA == null || rowB == null) {
+                        return@withLock false to AppStrings.get("permanence_swap_unavailable", lang)
                     }
+                    if (rowA.isWeekendDay || rowB.isWeekendDay) {
+                        return@withLock false to AppStrings.get("permanence_weekend_no_swap", lang)
+                    }
+                    if (rowA.isLocked || rowB.isLocked) {
+                        return@withLock false to AppStrings.get("permanence_locked_no_swap", lang)
+                    }
+                    if (rowA.personnelId == rowB.personnelId) {
+                        return@withLock false to AppStrings.get("permanence_swap_same_person", lang)
+                    }
+                    val now = System.currentTimeMillis()
+                    val updated = existing.map { row ->
+                        when (row.dayOfMonth) {
+                            dayA -> row.copy(personnelId = rowB.personnelId, isLocked = true, updatedAtMillis = now)
+                            dayB -> row.copy(personnelId = rowA.personnelId, isLocked = true, updatedAtMillis = now)
+                            else -> row
+                        }
+                    }
+                    repository.replaceMonthPermanence(yearMonth, updated)
+                    true to AppStrings.get("permanence_swap_success", lang)
                 }
-                repository.replaceMonthPermanence(yearMonth, updated)
-                true to AppStrings.get("permanence_swap_success", lang)
             }
             onResult?.invoke(res.first, res.second)
             if (res.first) {
@@ -3473,27 +3487,45 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun togglePermanenceLock(dayOfMonth: Int) {
         val yearMonth = selectedPermanenceYearMonth.value
-        if (isReadOnlyUser || isPermanenceMonthSealedOrBeforeStart(yearMonth)) return
+        val todayStart = dayRefreshTrigger.value
+        if (isReadOnlyUser || isPermanenceMonthSealedOrBeforeStart(yearMonth, todayStart)) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val existing = repository.getPermanenceForMonthOnce(yearMonth)
-                val target = existing.firstOrNull { it.dayOfMonth == dayOfMonth } ?: return@withContext
-                val nextLock = !target.isLocked
-                val now = System.currentTimeMillis()
-                val updated = if (target.isWeekendDay && target.weekendGroupId.isNotBlank()) {
-                    existing.map { row ->
-                        if (row.weekendGroupId == target.weekendGroupId) {
-                            row.copy(isLocked = nextLock, updatedAtMillis = now)
-                        } else row
+            val toggled = withContext(Dispatchers.IO) {
+                permanenceSyncMutex.withLock {
+                    val allRows = repository.getAllPermanenceOnce()
+                    val existing = allRows.filter { it.yearMonth == yearMonth }
+                    val target = existing.firstOrNull { it.dayOfMonth == dayOfMonth } ?: return@withLock false
+                    val nextLock = !target.isLocked
+                    val now = System.currentTimeMillis()
+                    if (target.isWeekendDay && target.weekendGroupId.isNotBlank()) {
+                        val groupId = target.weekendGroupId
+                        val affectedMonths = allRows
+                            .filter { it.weekendGroupId == groupId }
+                            .map { it.yearMonth }
+                            .plus(yearMonth)
+                            .distinct()
+                        for (ym in affectedMonths) {
+                            if (isPermanenceMonthSealedOrBeforeStart(ym, todayStart)) continue
+                            val ymRows = allRows.filter { it.yearMonth == ym }
+                            val updatedYm = ymRows.map { row ->
+                                if (row.weekendGroupId == groupId) {
+                                    row.copy(isLocked = nextLock, updatedAtMillis = now)
+                                } else row
+                            }
+                            repository.replaceMonthPermanence(ym, updatedYm)
+                        }
+                    } else {
+                        val updated = existing.map { row ->
+                            if (row.dayOfMonth == dayOfMonth) {
+                                row.copy(isLocked = nextLock, updatedAtMillis = now)
+                            } else row
+                        }
+                        repository.replaceMonthPermanence(yearMonth, updated)
                     }
-                } else {
-                    existing.map { row ->
-                        if (row.dayOfMonth == dayOfMonth) {
-                            row.copy(isLocked = nextLock, updatedAtMillis = now)
-                        } else row
-                    }
+                    true
                 }
-                repository.replaceMonthPermanence(yearMonth, updated)
+            }
+            if (toggled) {
                 notifyLocalDataModified()
             }
         }

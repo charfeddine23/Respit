@@ -76,7 +76,12 @@ fun DashboardDialogsHost(
     showUserPersonaPickerDialog: Boolean,
     onDismissUserPersonaPickerDialog: () -> Unit,
     allPermanenceAssignments: List<PermanenceAssignment> = emptyList(),
-    addLeaveInitialFutureMode: Boolean = false
+    addLeaveInitialFutureMode: Boolean = false,
+    showScheduledLeavesDialog: Boolean = false,
+    upcomingScheduledLeavesMap: Map<Long, List<LeaveRecord>> = emptyMap(),
+    onDismissScheduledLeavesDialog: () -> Unit = {},
+    onSelectPersonFromScheduledLeaves: (Long) -> Unit = {},
+    onOpenScheduleFutureLeaveFromList: () -> Unit = {}
 ) {
     if (!isReadOnlyUser && showAddEditDialog) {
         AddEditPersonnelDialog(
@@ -145,6 +150,39 @@ fun DashboardDialogsHost(
             isNoScreenshotEnabled = isNoScreenshotEnabled,
             permanenceAssignments = allPermanenceAssignments,
             initialFutureMode = addLeaveInitialFutureMode
+        )
+    }
+
+    if (showScheduledLeavesDialog) {
+        ScheduledLeavesDialog(
+            allPersonnel = allPersonnelList,
+            upcomingScheduledLeavesMap = upcomingScheduledLeavesMap,
+            permanenceAssignments = allPermanenceAssignments,
+            currentLang = currentLang,
+            isDarkMode = isDarkMode,
+            isReadOnly = isReadOnlyUser,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
+            onSelectPerson = { personId ->
+                onDismissScheduledLeavesDialog()
+                onSelectPersonFromScheduledLeaves(personId)
+            },
+            onScheduleNewFutureLeave = {
+                if (!isReadOnlyUser) {
+                    onDismissScheduledLeavesDialog()
+                    onOpenScheduleFutureLeaveFromList()
+                }
+            },
+            onDeleteScheduledLeave = { leave ->
+                if (!isReadOnlyUser) {
+                    viewModel.deleteLeaveRecord(leave)
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("scheduled_leaves_delete_confirm", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onDismiss = onDismissScheduledLeavesDialog
         )
     }
 

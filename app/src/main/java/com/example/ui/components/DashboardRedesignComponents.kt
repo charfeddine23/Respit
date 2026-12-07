@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Notifications
@@ -68,8 +69,11 @@ import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SeriesAmberStart
 import com.example.ui.theme.SeriesBlueStart
 import com.example.ui.theme.SeriesCyanEnd
+import com.example.ui.theme.SeriesEmeraldEnd
+import com.example.ui.theme.SeriesEmeraldStart
 import com.example.ui.theme.SeriesOrangeEnd
 import com.example.ui.theme.SeriesPurpleStart
+import com.example.ui.theme.SeriesTealStart
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
@@ -328,12 +332,14 @@ fun DashboardPillSearchBar(
 @Composable
 fun DashboardQuickActionRow(
     urgentCount: Int,
+    scheduledLeavesCount: Int = 0,
     currentLang: AppLanguage,
     isDarkMode: Boolean,
     isReadOnly: Boolean = false,
     onAddPersonnel: () -> Unit,
     onOpenUrgentAlerts: () -> Unit,
     onAddLeave: () -> Unit = {},
+    onOpenScheduledLeaves: () -> Unit = {},
     onOpenDatabase: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -377,52 +383,79 @@ fun DashboardQuickActionRow(
             )
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // Exact ordered Quick Actions:
+        // Admin (full freedom): 1. Add person | 2. Add New Leave \n 3. Scheduled Leaves | 4. Urgent alerts
+        // User (view-only):     1. Scheduled Leaves | 2. Urgent alerts
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (!isReadOnly) {
-                SessionGradientActionTile(
-                    label = AppStrings.get("add_person_btn", currentLang),
-                    subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
-                    icon = Icons.Default.Add,
-                    gradientColors = listOf(SeriesPurpleStart, RoyalBlueAccent),
-                    badgeCount = 0,
-                    testTag = "action_btn_add_personnel",
-                    onClick = onAddPersonnel,
+                Row(
                     modifier = Modifier
-                        .weight(1.06f)
-                        .fillMaxHeight()
-                )
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SessionGradientActionTile(
+                        label = AppStrings.get("add_person_btn", currentLang),
+                        subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
+                        icon = Icons.Default.Add,
+                        gradientColors = listOf(SeriesPurpleStart, RoyalBlueAccent),
+                        badgeCount = 0,
+                        testTag = "action_btn_add_personnel",
+                        onClick = onAddPersonnel,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+
+                    SessionGradientActionTile(
+                        label = AppStrings.get("add_leave_dialog_title", currentLang),
+                        subBadge = "+ ${AppStrings.get("stat_on_leave", currentLang)}",
+                        icon = Icons.Default.EventAvailable,
+                        gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd),
+                        badgeCount = 0,
+                        testTag = "action_btn_add_leave",
+                        onClick = onAddLeave,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
             }
 
-            SessionGradientActionTile(
-                label = AppStrings.get("urgent_alerts_short", currentLang),
-                subBadge = if (urgentCount > 0) "$urgentCount" else "0",
-                icon = Icons.Outlined.Notifications,
-                gradientColors = listOf(SeriesAmberStart, SeriesOrangeEnd),
-                badgeCount = urgentCount,
-                testTag = "action_btn_urgent_alerts",
-                onClick = onOpenUrgentAlerts,
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-
-            if (!isReadOnly) {
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 SessionGradientActionTile(
-                    label = AppStrings.get("add_leave_dialog_title", currentLang),
-                    subBadge = "+ ${AppStrings.get("stat_on_leave", currentLang)}",
-                    icon = Icons.Default.EventAvailable,
-                    gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd),
-                    badgeCount = 0,
-                    testTag = "action_btn_add_leave",
-                    onClick = onAddLeave,
+                    label = AppStrings.get("filter_scheduled_future", currentLang),
+                    subBadge = "$scheduledLeavesCount",
+                    icon = Icons.Default.Schedule,
+                    gradientColors = listOf(SeriesTealStart, SeriesEmeraldEnd),
+                    badgeCount = scheduledLeavesCount,
+                    testTag = "action_btn_scheduled_leaves",
+                    onClick = onOpenScheduledLeaves,
                     modifier = Modifier
-                        .weight(0.96f)
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+
+                SessionGradientActionTile(
+                    label = AppStrings.get("urgent_alerts_short", currentLang),
+                    subBadge = if (urgentCount > 0) "$urgentCount" else "0",
+                    icon = Icons.Outlined.Notifications,
+                    gradientColors = listOf(SeriesAmberStart, SeriesOrangeEnd),
+                    badgeCount = urgentCount,
+                    testTag = "action_btn_urgent_alerts",
+                    onClick = onOpenUrgentAlerts,
+                    modifier = Modifier
+                        .weight(1f)
                         .fillMaxHeight()
                 )
             }

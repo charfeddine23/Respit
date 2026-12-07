@@ -561,6 +561,7 @@ fun LeaveTrackerMainApp(
 
     var showAddEditDialog by remember { mutableStateOf(false) }
     var showAddLeaveDialog by remember { mutableStateOf(false) }
+    var showScheduledLeavesDialog by remember { mutableStateOf(false) }
     var addLeaveInitialFutureMode by remember { mutableStateOf(false) }
     var quickLeavePersonnelId by remember { mutableStateOf<Long?>(null) }
     var personnelToEdit by remember { mutableStateOf<Personnel?>(null) }
@@ -1292,6 +1293,9 @@ fun LeaveTrackerMainApp(
                                                                         addLeaveInitialFutureMode = false
                                                                         showAddLeaveDialog = true
                                                                     },
+                                                                    onOpenScheduledLeaves = {
+                                                                        showScheduledLeavesDialog = true
+                                                                    },
                                                                     onOpenFilterDialog = { showFilterSortDialog = true },
                                                                     onSelectPersonDetail = { selectedDetailPersonnelId = it },
                                                                     onSwipeDeleted = { deleted ->
@@ -1426,6 +1430,9 @@ fun LeaveTrackerMainApp(
                                                                     quickLeavePersonnelId = null
                                                                     addLeaveInitialFutureMode = false
                                                                     showAddLeaveDialog = true
+                                                                },
+                                                                onOpenScheduledLeaves = {
+                                                                    showScheduledLeavesDialog = true
                                                                 },
                                                                 onOpenFilterDialog = { showFilterSortDialog = true },
                                                                 onSelectPersonDetail = { selectedDetailPersonnelId = it },
@@ -2244,6 +2251,15 @@ fun LeaveTrackerMainApp(
         showUserPersonaPickerDialog = showUserPersonaPickerDialog,
         onDismissUserPersonaPickerDialog = { showUserPersonaPickerDialog = false },
         allPermanenceAssignments = allPermanenceAssignments,
-        addLeaveInitialFutureMode = addLeaveInitialFutureMode
+        addLeaveInitialFutureMode = addLeaveInitialFutureMode,
+        showScheduledLeavesDialog = showScheduledLeavesDialog,
+        upcomingScheduledLeavesMap = upcomingScheduledLeavesMap,
+        onDismissScheduledLeavesDialog = { showScheduledLeavesDialog = false },
+        onSelectPersonFromScheduledLeaves = { pid -> selectedDetailPersonnelId = pid },
+        onOpenScheduleFutureLeaveFromList = {
+            quickLeavePersonnelId = null
+            addLeaveInitialFutureMode = true
+            showAddLeaveDialog = true
+        }
     )
 }

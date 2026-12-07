@@ -122,6 +122,7 @@ fun DashboardListPane(
     onOpenNotifications: () -> Unit,
     onOpenAddPersonnel: () -> Unit,
     onOpenAddLeave: () -> Unit = {},
+    onOpenScheduledLeaves: () -> Unit = {},
     onOpenFilterDialog: () -> Unit,
     onSelectPersonDetail: (Long) -> Unit,
     onSwipeDeleted: (Personnel) -> Unit
@@ -375,8 +376,12 @@ fun DashboardListPane(
 
         // 3. Quick Action Glass Buttons
         item {
+            val scheduledLeavesCount = remember(upcomingScheduledLeavesMap) {
+                upcomingScheduledLeavesMap.values.sumOf { it.size }
+            }
             DashboardQuickActionRow(
                 urgentCount = stats.overdue + stats.returningToday,
+                scheduledLeavesCount = scheduledLeavesCount,
                 currentLang = currentLang,
                 isDarkMode = isDarkMode,
                 isReadOnly = isReadOnlyUser,
@@ -385,12 +390,13 @@ fun DashboardListPane(
                         onOpenAddPersonnel()
                     }
                 },
-                onOpenUrgentAlerts = onOpenNotifications,
                 onAddLeave = {
                     if (!isReadOnlyUser) {
                         onOpenAddLeave()
                     }
-                }
+                },
+                onOpenScheduledLeaves = onOpenScheduledLeaves,
+                onOpenUrgentAlerts = onOpenNotifications
             )
         }
 

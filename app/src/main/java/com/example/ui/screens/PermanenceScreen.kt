@@ -343,6 +343,11 @@ fun PermanenceScreen(
             } else {
                 // 3. Action Strip: Duty Order + Swap Two Shifts (Smart schedule updates automatically)
                 item {
+                    val lockedConflictDays = summary.dayEvaluations.count {
+                        it.hasLeaveConflict && it.assignment?.isLocked == true
+                    }
+                    val allConflictsLocked = summary.conflicts.isNotEmpty() &&
+                        lockedConflictDays >= summary.conflicts.size
                     PermanenceActionBar(
                         currentLang = currentLang,
                         effectiveDark = effectiveDark,
@@ -350,7 +355,9 @@ fun PermanenceScreen(
                         textPrimary = textPrimary,
                         isReadOnly = isEditingLocked,
                         isArchivedMonth = isArchivedMonth,
-                        canSwap = !isEditingLocked && summary.dayEvaluations.count { !it.isWeekendDay && it.assignedPersonnel != null } >= 2,
+                        canSwap = !isEditingLocked && summary.dayEvaluations.count {
+                            !it.isWeekendDay && it.assignedPersonnel != null && it.assignment?.isLocked != true
+                        } >= 2,
                         onOpenOrder = { if (!isEditingLocked) showOrderDialog = true },
                         onOpenSwap = { if (!isEditingLocked) showSwapDialog = true }
                     )
@@ -358,17 +365,23 @@ fun PermanenceScreen(
 
                 // 4. Conflict Warning Banner (if saved schedule collides with newly scheduled leave)
                 if (summary.conflicts.isNotEmpty()) {
+                    val lockedConflictDays = summary.dayEvaluations.count {
+                        it.hasLeaveConflict && it.assignment?.isLocked == true
+                    }
+                    val allConflictsLocked = lockedConflictDays >= summary.conflicts.size
                     item {
                         PermanenceConflictBanner(
                             conflictCount = summary.conflicts.size,
+                            hasLockedConflicts = lockedConflictDays > 0,
+                            allConflictsLocked = allConflictsLocked,
                             currentLang = currentLang,
                             effectiveDark = effectiveDark,
                             textPrimary = textPrimary,
                             isReadOnly = isEditingLocked,
                             animationsEnabled = animationsEnabled,
                             onFix = {
-                                if (!isEditingLocked) {
-                                    viewModel.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+                                if (!isEditingLocked && !allConflictsLocked) {
+                                    viewModel.regeneratePermanenceMonth(preserveLocked = true) { ok ->
                                         if (ok) {
                                             Toast.makeText(
                                                 context,
@@ -542,7 +555,7 @@ fun PermanenceScreen(
                 viewModel.updatePermanenceCustomOrder(
                     orderedIds = orderedIds,
                     regenerateCurrentMonth = true,
-                    preserveLocked = false
+                    preserveLocked = true
                 ) { ok ->
                     if (ok) {
                         Toast.makeText(
@@ -841,6 +854,8 @@ private fun PermanenceActionBar(
 @Composable
 private fun PermanenceConflictBanner(
     conflictCount: Int,
+    hasLockedConflicts: Boolean = false,
+    allConflictsLocked: Boolean = false,
     currentLang: AppLanguage,
     effectiveDark: Boolean,
     textPrimary: Color,
@@ -877,19 +892,33 @@ private fun PermanenceConflictBanner(
                 tint = RedDanger,
                 modifier = Modifier.size(20.dp)
             )
-            Text(
-                text = "${AppStrings.get("permanence_conflict_banner", currentLang)} ($conflictCount)",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = textPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            if (!isReadOnly) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "${AppStrings.get("permanence_conflict_banner", currentLang)} ($conflictCount)",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textPrimary
+                )
+                if (hasLockedConflicts) {
+                    Text(
+                        text = AppStrings.get("permanence_locked_conflicts_kept", currentLang),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = AmberWarning
+                    )
+                }
+            }
+            if (!isReadOnly && !allConflictsLocked) {
                 Surface(
                     onClick = onFix,
                     shape = RoundedCornerShape(12.dp),
                     color = RedDanger,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("permanence_conflict_fix_btn")
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -2147,6 +2176,7 @@ private fun PermanenceDayEditDialog(
             summary.dayEvaluations.filter { it.weekendGroupId == dayEval.weekendGroupId }
         } else listOf(dayEval)
     }
+    val isGroupLocked = isLocked || groupDayEvals.any { it.assignment?.isLocked == true }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2247,13 +2277,23 @@ private fun PermanenceDayEditDialog(
                             color = AmberWarning.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
                             border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.4f))
                         ) {
-                            Text(
-                                text = AppStrings.get("permanence_weekend_unit_note", currentLang),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = textPrimary,
-                                modifier = Modifier.padding(10.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = AppStrings.get("permanence_weekend_unit_note", currentLang),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = textPrimary
+                                )
+                                Text(
+                                    text = AppStrings.get("permanence_weekend_strict_order_note", currentLang),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AmberWarning
+                                )
+                            }
                         }
                     }
 
@@ -2265,9 +2305,10 @@ private fun PermanenceDayEditDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
+                                .testTag("permanence_day_lock_toggle_btn")
                         ) {
                             Icon(
-                                imageVector = if (isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                imageVector = if (isGroupLocked) Icons.Default.LockOpen else Icons.Default.Lock,
                                 contentDescription = null,
                                 tint = primaryAccent,
                                 modifier = Modifier.size(18.dp)
@@ -2275,12 +2316,42 @@ private fun PermanenceDayEditDialog(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = AppStrings.get(
-                                    if (isLocked) "permanence_unlock_toggle" else "permanence_lock_toggle",
+                                    if (isGroupLocked) "permanence_unlock_toggle" else "permanence_lock_toggle",
                                     currentLang
                                 ),
                                 color = textPrimary,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+
+                    if (isGroupLocked) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                            border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("permanence_day_edit_locked_notice")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = AppStrings.get("permanence_locked_label", currentLang),
+                                    tint = primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = AppStrings.get("permanence_day_locked_notice", currentLang),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary
+                                )
+                            }
                         }
                     }
 
@@ -2310,14 +2381,16 @@ private fun PermanenceDayEditDialog(
                                     groupDayEvals.minOf { abs(it.dayOfMonth - other.dayOfMonth) } <= 2
                             }
                             val isSelectedNow = dayEval.assignedPersonnel?.id == pid
+                            val rowEnabled = !isGroupLocked && !onLeaveDuringUnit
 
                             Surface(
-                                onClick = { if (!onLeaveDuringUnit) onAssignPersonnel(pid) },
-                                enabled = !onLeaveDuringUnit,
+                                onClick = { if (rowEnabled) onAssignPersonnel(pid) },
+                                enabled = rowEnabled,
                                 shape = RoundedCornerShape(14.dp),
                                 color = when {
                                     isSelectedNow -> primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.13f)
                                     onLeaveDuringUnit -> RedDanger.copy(alpha = 0.08f)
+                                    isGroupLocked -> (if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC)).copy(alpha = 0.55f)
                                     else -> if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC)
                                 },
                                 border = BorderStroke(
@@ -2332,6 +2405,7 @@ private fun PermanenceDayEditDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 52.dp)
+                                    .testTag("permanence_replacement_item_${pid}")
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -2399,9 +2473,11 @@ private fun PermanenceSwapWeekdaysDialog(
     onConfirmSwap: (Int, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Strictly regular weekdays (Sun-Wed) ONLY — NEVER weekends!
+    // Strictly unlocked regular weekdays (Sun-Wed) ONLY — NEVER weekends or locked days!
     val swappableDays = remember(summary.dayEvaluations) {
-        summary.dayEvaluations.filter { !it.isWeekendDay && it.assignedPersonnel != null }
+        summary.dayEvaluations.filter {
+            !it.isWeekendDay && it.assignedPersonnel != null && it.assignment?.isLocked != true
+        }
     }
     var dayA by remember(swappableDays) { mutableIntStateOf(swappableDays.firstOrNull()?.dayOfMonth ?: -1) }
     var dayB by remember(swappableDays) {
@@ -2789,6 +2865,19 @@ private fun PermanenceOrderDialog(
                         lineHeight = 18.sp,
                         color = textSecondary
                     )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = primaryAccent.copy(alpha = if (effectiveDark) 0.14f else 0.08f),
+                        border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = AppStrings.get("permanence_weekend_strict_order_note", currentLang),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = primaryAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
 
                     Column(
                         modifier = Modifier
