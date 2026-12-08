@@ -2954,12 +2954,12 @@ class PermanenceAndRoleGateTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodesWithTag("action_btn_add_personnel").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("home_menu_shortcut_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_menu_shortcut_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("home_tab_overview_pill").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_analytics_button").assertIsDisplayed()
             composeRule.onNodeWithTag("home_tab_duty_pill").assertIsDisplayed()
-            composeRule.onNodeWithTag("home_progress_section_title").assertIsDisplayed()
-            composeRule.onNodeWithTag("home_progress_summary_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_progress_section_title").assertDoesNotExist()
+            composeRule.onNodeWithTag("home_progress_summary_card").assertDoesNotExist()
 
             val scrollRowBounds = composeRule.onNodeWithTag("quick_actions_scroll_row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val addPersonBounds = composeRule.onNodeWithTag("action_btn_add_personnel").fetchSemanticsNode().boundsInRoot
@@ -2992,6 +2992,114 @@ class PermanenceAndRoleGateTest {
             }
             composeRule.onNodeWithTag("scheduled_leaves_empty_state").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun `home greeting places name below greeting avatar opens account profile and records top bar matches height`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val settings = SettingsManager(context)
+        settings.language = "en"
+        settings.userSettings.language = "en"
+        val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(
+                Personnel(
+                    id = 941L,
+                    fullName = "سامي حساب",
+                    fullNameLatin = "Sami Account",
+                    rank = "رقيب - Sergent",
+                    registrationNumber = "ACC-941",
+                    startDateMillis = todayStart - 86_400_000L * 15,
+                    returnDateMillis = todayStart - 86_400_000L * 5,
+                    isReturnedToDuty = true
+                )
+            )
+        }
+        settings.userSettings.selectedUserPersonnelId = 941L
+
+        // 1. User Mode: greeting above user name, avatar opens read-only Account Profile without admin email, Records TopBar matches Home height & displays Respite below Personnel Directory
+        val userIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
+        }
+        ActivityScenario.launch<MainActivity>(userIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("dashboard_user_name_text").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("home_menu_shortcut_btn").assertDoesNotExist()
+
+            val greetingBounds = composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val userNameBounds = composeRule.onNodeWithTag("dashboard_user_name_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Expected user name (${userNameBounds.top}) directly below greeting (${greetingBounds.bottom})",
+                userNameBounds.top >= greetingBounds.bottom - 2f
+            )
+
+            val homeTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
+
+            // Tap Account Avatar -> AccountProfileScreen opens in User View-Only mode
+            composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_profile_hero_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_readonly_banner").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_email_value").assertDoesNotExist()
+            composeRule.onNodeWithTag("account_sync_now_btn").assertDoesNotExist()
+            composeRule.onNodeWithTag("account_profile_screen")
+                .performScrollToNode(hasTestTag("account_linked_member_card"))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_linked_member_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_profile_screen")
+                .performScrollToNode(hasTestTag("account_change_persona_btn"))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_change_persona_btn").assertIsDisplayed()
+
+            composeRule.onNodeWithTag("account_profile_screen")
+                .performScrollToNode(hasTestTag("account_profile_back_btn"))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_profile_back_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
+
+            // Navigate to Personnel Directory -> check TopBar height matches Home & displays Respite below Personnel Directory
+            composeRule.onNodeWithTag("bottom_nav_records").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("personnel_hero_header").assertIsDisplayed()
+            val recordsTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
+            assertTrue(
+                "Expected Personnel Directory top bar height ($recordsTopBarHeight) to match Home ($homeTopBarHeight)",
+                kotlin.math.abs(recordsTopBarHeight - homeTopBarHeight) <= 4f
+            )
+            val dirSubtitleBounds = composeRule.onNodeWithText("Personnel Directory").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val dirAppTitleBounds = composeRule.onNodeWithText("Respite").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Expected app title Respite (${dirAppTitleBounds.top}) below Personnel Directory (${dirSubtitleBounds.bottom})",
+                dirAppTitleBounds.top >= dirSubtitleBounds.bottom - 2f
+            )
+        }
+
+        // 2. Administrator Mode: AccountProfileScreen shows Admin identity & email row without read-only banner
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("home_account_avatar_btn").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("home_account_avatar_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_profile_screen")
+                .performScrollToNode(hasTestTag("account_email_value"))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_email_value").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_readonly_banner").assertDoesNotExist()
+        }
+
+        settings.language = "ar"
+        settings.userSettings.language = "ar"
     }
 }
 

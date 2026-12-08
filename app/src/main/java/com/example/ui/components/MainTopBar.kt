@@ -193,66 +193,102 @@ fun MainTopBar(
                     backdropLayer = backdropLayer,
                     backdropOffsetInRoot = backdropOffsetInRoot
                 ) {
+                    val hasAvailableUpdate = appUpdateState is AppUpdateState.UpdateAvailable ||
+                        appUpdateState is AppUpdateState.Downloading ||
+                        appUpdateState is AppUpdateState.ReadyToInstall
+                    val compactTopMode = isCompactWidth || hasAvailableUpdate
+                    val isArabicTitle = currentLang == AppLanguage.ARABIC
+                    val unifiedRowHorizPadding = if (compactTopMode) 10.dp else 12.dp
+                    val unifiedRowVertPadding = 8.dp
+                    val unifiedRowSpacing = if (compactTopMode) 4.dp else 6.dp
+                    val unifiedLogoTitleSpacing = if (compactTopMode) 8.dp else 10.dp
+                    val unifiedActionsSpacing = if (compactTopMode) 2.dp else 4.dp
+                    val unifiedSubtitleFontSize = if (compactTopMode) 11.sp else 11.5.sp
+                    val unifiedTitleStyle = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = if (isArabicTitle) KufiArabicBrandFontFamily else FontFamily.Default,
+                        fontSize = when {
+                            compactTopMode && isArabicTitle -> 16.5.sp
+                            compactTopMode -> 15.5.sp
+                            isArabicTitle -> 19.sp
+                            else -> 18.5.sp
+                        },
+                        lineHeight = when {
+                            compactTopMode && isArabicTitle -> 21.sp
+                            compactTopMode -> 20.sp
+                            isArabicTitle -> 24.sp
+                            else -> 23.sp
+                        }
+                    )
+
                     if (selectedNavPage == AppNavPage.RECORDS) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .padding(
+                                    horizontal = unifiedRowHorizPadding,
+                                    vertical = unifiedRowVertPadding
+                                )
                                 .testTag("personnel_hero_header"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(unifiedRowSpacing),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(unifiedLogoBoxSize)
-                                    .graphicsLayer {
-                                        if (isLivingHeader) {
-                                            val s = 1f + 0.036f * headerBreath
-                                            scaleX = s
-                                            scaleY = s
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(unifiedLogoTitleSpacing),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(unifiedLogoBoxSize)
+                                        .graphicsLayer {
+                                            if (isLivingHeader) {
+                                                val s = 1f + 0.036f * headerBreath
+                                                scaleX = s
+                                                scaleY = s
+                                            }
                                         }
-                                    }
-                                    .testTag("top_bar_app_logo"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.app_logo),
-                                    contentDescription = AppStrings.get("app_icon_desc", currentLang),
-                                    contentScale = ContentScale.Fit,
-                                    colorFilter = ColorFilter.tint(logoTint),
-                                    modifier = Modifier.size(unifiedLogoImgSize)
-                                )
-                            }
+                                        .testTag("top_bar_app_logo"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.app_logo),
+                                        contentDescription = AppStrings.get("app_icon_desc", currentLang),
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = ColorFilter.tint(logoTint),
+                                        modifier = Modifier.size(unifiedLogoImgSize)
+                                    )
+                                }
 
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = recordsHeroSubtitle.ifBlank {
-                                        AppStrings.get("personnel_header_greeting", currentLang)
-                                    },
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = contentSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = recordsHeroTitle.ifBlank {
-                                        "${AppStrings.get("app_title", currentLang)} • ${AppStrings.get("page_records_title", currentLang)}"
-                                    },
-                                    fontSize = 17.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = contentPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(
+                                        text = recordsHeroSubtitle.ifBlank {
+                                            AppStrings.get("personnel_header_greeting", currentLang)
+                                        },
+                                        fontSize = unifiedSubtitleFontSize,
+                                        fontWeight = FontWeight.Medium,
+                                        color = contentSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = recordsHeroTitle.ifBlank {
+                                            AppStrings.get("app_title", currentLang)
+                                        },
+                                        style = unifiedTitleStyle,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = contentPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(unifiedActionsSpacing)
                             ) {
                                 HeroLiquidGlassIconButton(
                                     onClick = onToggleRecordsSearch,
@@ -314,7 +350,6 @@ fun MainTopBar(
                             }
                         }
                     } else {
-                        val isArabicTitle = currentLang == AppLanguage.ARABIC
                         val pageLabelKey = when (selectedNavPage) {
                             AppNavPage.DASHBOARD -> "page_home_title"
                             AppNavPage.RECORDS -> "page_records_title"
@@ -325,24 +360,19 @@ fun MainTopBar(
                             AppNavPage.NOTIFICATIONS -> "notifications_page_title"
                         }
 
-                        val hasAvailableUpdate = appUpdateState is AppUpdateState.UpdateAvailable ||
-                            appUpdateState is AppUpdateState.Downloading ||
-                            appUpdateState is AppUpdateState.ReadyToInstall
-                        val compactTopMode = isCompactWidth || hasAvailableUpdate
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = if (compactTopMode) 10.dp else 12.dp,
-                                    vertical = 8.dp
+                                    horizontal = unifiedRowHorizPadding,
+                                    vertical = unifiedRowVertPadding
                                 ),
-                            horizontalArrangement = Arrangement.spacedBy(if (compactTopMode) 4.dp else 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(unifiedRowSpacing),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(if (compactTopMode) 8.dp else 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(unifiedLogoTitleSpacing),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("app_title_row")
@@ -375,7 +405,7 @@ fun MainTopBar(
                                 ) {
                                     Text(
                                         text = AppStrings.get(pageLabelKey, currentLang),
-                                        fontSize = if (compactTopMode) 11.sp else 11.5.sp,
+                                        fontSize = unifiedSubtitleFontSize,
                                         fontWeight = FontWeight.Medium,
                                         color = contentSecondary,
                                         maxLines = 1,
@@ -388,21 +418,7 @@ fun MainTopBar(
                                     )
                                     Text(
                                         text = AppStrings.get("app_title", currentLang),
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontFamily = if (isArabicTitle) KufiArabicBrandFontFamily else FontFamily.Default,
-                                            fontSize = when {
-                                                compactTopMode && isArabicTitle -> 16.5.sp
-                                                compactTopMode -> 15.5.sp
-                                                isArabicTitle -> 19.sp
-                                                else -> 18.5.sp
-                                            },
-                                            lineHeight = when {
-                                                compactTopMode && isArabicTitle -> 21.sp
-                                                compactTopMode -> 20.sp
-                                                isArabicTitle -> 24.sp
-                                                else -> 23.sp
-                                            }
-                                        ),
+                                        style = unifiedTitleStyle,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = contentPrimary,
                                         maxLines = 1,
