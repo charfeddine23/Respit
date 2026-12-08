@@ -1313,7 +1313,6 @@ fun LeaveTrackerMainApp(
                                                                     isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                                     isReadOnlyUser = isReadOnlyUser,
                                                                     greetingUserName = dashboardGreetingName,
-                                                                    onSwitchRole = handleSwitchRole,
                                                                     onOpenAccountProfile = { showAccountProfileScreen = true },
                                                                     onNavigatePage = { selectedNavPage = it },
                                                                     onOpenNotifications = {
@@ -1452,7 +1451,6 @@ fun LeaveTrackerMainApp(
                                                                 isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                                 isReadOnlyUser = isReadOnlyUser,
                                                                 greetingUserName = dashboardGreetingName,
-                                                                onSwitchRole = handleSwitchRole,
                                                                 onOpenAccountProfile = { showAccountProfileScreen = true },
                                                                 onNavigatePage = { selectedNavPage = it },
                                                                 onOpenNotifications = {

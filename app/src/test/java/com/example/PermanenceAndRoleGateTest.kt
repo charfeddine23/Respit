@@ -52,6 +52,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -73,8 +74,23 @@ class PermanenceAndRoleGateTest {
     @get:Rule
     val composeRule = createEmptyComposeRule()
 
+    private val trackedTestVms = mutableListOf<PersonnelViewModel>()
+
+    private fun createTestVm(context: Context): PersonnelViewModel {
+        return PersonnelViewModel(context.applicationContext as Application).also {
+            trackedTestVms += it
+        }
+    }
+
+    @After
+    fun tearDownTestViewModels() {
+        trackedTestVms.forEach { it.stopPermanenceAutoSyncForTest() }
+        trackedTestVms.clear()
+    }
+
     @Before
     fun resetDatabaseAndSettings() {
+        tearDownTestViewModels()
         val context = ApplicationProvider.getApplicationContext<Context>()
         runBlocking(Dispatchers.IO) {
             AppDatabase.getDatabase(context).clearAllTables()
@@ -384,7 +400,7 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         vm.selectPermanenceMonth("2026-12")
 
@@ -453,7 +469,7 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
 
         // 1. Wrong password must fail
@@ -675,9 +691,10 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("dashboard_role_pill").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("home_account_avatar_btn").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("dashboard_role_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
             composeRule.onNodeWithTag("bottom_nav_records").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("add_personnel_fab").assertDoesNotExist()
@@ -761,7 +778,7 @@ class PermanenceAndRoleGateTest {
         assertTrue(PermanenceScheduler.generateSchedule("2026-11", roster, emptyList()).isEmpty())
         assertEquals("2026-12", PermanenceScheduler.defaultActiveYearMonth(dateMillis(2026, Calendar.NOVEMBER, 28)))
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         // Navigating earlier than Dec 2026 clamps cleanly at 2026-12
         vm.selectPermanenceMonth("2026-10")
@@ -846,7 +863,7 @@ class PermanenceAndRoleGateTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
 
         // 1. Fresh install: starts UNSELECTED and rejects unauthorized admin emails
-        val vmFirstLaunch = PersonnelViewModel(context)
+        val vmFirstLaunch = createTestVm(context)
         assertEquals(AppAccessRole.UNSELECTED, vmFirstLaunch.currentAccessRole.value)
         assertFalse(vmFirstLaunch.isAdminPasswordSaved.value)
         assertFalse(vmFirstLaunch.enterAuthenticatedAdministrator(email = "unauthorized@example.com", saveLogin = true))
@@ -858,7 +875,7 @@ class PermanenceAndRoleGateTest {
         assertEquals(AppAccessRole.ADMINISTRATOR, vmFirstLaunch.currentAccessRole.value)
 
         // 3. Simulate reopening app (new ViewModel instance): automatically restores ADMINISTRATOR
-        val vmSecondLaunch = PersonnelViewModel(context)
+        val vmSecondLaunch = createTestVm(context)
         assertEquals(AppAccessRole.ADMINISTRATOR, vmSecondLaunch.currentAccessRole.value)
         assertTrue(vmSecondLaunch.isAdminPasswordSaved.value)
 
@@ -1024,7 +1041,7 @@ class PermanenceAndRoleGateTest {
     }
 
     @Test
-    fun `overlapping leave preserves saved permanence schedule for dynamic conflict warning until regenerated`() {
+    fun `overlapping leave auto-removes unlocked weekdays while keeping weekends manual-only with conflict warning`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = AppDatabase.getDatabase(context)
         runBlocking(Dispatchers.IO) {
@@ -1040,7 +1057,8 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        val vm = PersonnelViewModel(context)
+        SettingsManager(context).permanenceCustomOrderIds = listOf(1L, 2L, 3L)
+        val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         vm.selectPermanenceMonth("2026-12")
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
@@ -1054,10 +1072,12 @@ class PermanenceAndRoleGateTest {
             Thread.sleep(40)
         }
         assertEquals(31, initialRows.size)
-        assertTrue(initialRows.any { it.personnelId == 1L && it.dayOfMonth in 10..15 })
+        val decWeekendOwner = initialRows.first { it.dayOfMonth in 3..5 && it.isWeekendDay }.personnelId
+        assertEquals(1L, decWeekendOwner)
+        assertTrue(initialRows.any { it.personnelId == 1L && !it.isWeekendDay && it.dayOfMonth in 6..15 })
 
-        // Now put person 1L on leave Dec 10..Dec 16 -> saved schedule must be preserved and surface conflicts!
-        val leaveStart = dateMillis(2026, Calendar.DECEMBER, 10)
+        // Put person 1L on leave Dec 3..Dec 16 (covers weekend Dec 3-5 AND weekdays Dec 6..15)
+        val leaveStart = dateMillis(2026, Calendar.DECEMBER, 3)
         val leaveReturn = dateMillis(2026, Calendar.DECEMBER, 16)
         runBlocking(Dispatchers.IO) {
             db.personnelDao().update(
@@ -1082,43 +1102,52 @@ class PermanenceAndRoleGateTest {
                     leaveType = "عطلة",
                     startDateMillis = leaveStart,
                     returnDateMillis = leaveReturn,
-                    durationDays = 6L
+                    durationDays = 13L
                 )
             )
         }
 
+        // Wait for reactive sync: unlocked weekdays in Dec 6..15 are automatically removed from 1L,
+        // while weekend Dec 3..5 remains 1L (manual-only) and surfaces PermanenceScheduleConflict!
         var conflictSummary: com.example.data.PermanenceMonthSummary? = null
-        repeat(60) {
+        var syncedRows = emptyList<PermanenceAssignment>()
+        repeat(70) {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            syncedRows = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            val weekdaysCleared = syncedRows.none { it.personnelId == 1L && !it.isWeekendDay && it.dayOfMonth in 6..15 }
             val candidate = runBlocking(Dispatchers.IO) {
                 PermanenceScheduler.evaluateMonth(
                     yearMonth = "2026-12",
-                    monthAssignments = db.permanenceDao().getAssignmentsForMonthOnce("2026-12"),
+                    monthAssignments = syncedRows,
                     allPersonnel = db.personnelDao().getAllPersonnel().first(),
                     allLeaves = db.leaveRecordDao().getAllLeavesOnce(),
                     historicalAssignments = db.permanenceDao().getAllAssignmentsOnce()
                 )
             }
-            if (candidate.conflicts.any { it.personnel.id == 1L && it.dayOfMonth in 10..15 }) {
+            if (weekdaysCleared && candidate.conflicts.any { it.personnel.id == 1L && it.isWeekendDay && it.dayOfMonth in 3..5 }) {
                 conflictSummary = candidate
                 return@repeat
             }
             Thread.sleep(40)
         }
+        assertTrue(
+            "Unlocked regular weekdays in leave window must be removed from 1L automatically",
+            syncedRows.none { it.personnelId == 1L && !it.isWeekendDay && it.dayOfMonth in 6..15 }
+        )
         assertNotNull(conflictSummary)
         assertTrue(
-            "Saved assignments overlapping leave must trigger PermanenceScheduleConflict instead of silent overwrite",
-            conflictSummary!!.conflicts.any { it.personnel.id == 1L && it.dayOfMonth in 10..15 }
+            "Programmed weekend Dec 3-5 must stay manual-only with dynamic conflict hint",
+            conflictSummary!!.conflicts.any { it.personnel.id == 1L && it.isWeekendDay && it.dayOfMonth in 3..5 }
         )
 
-        // Explicit Fix/Regenerate resolves all leave conflicts
+        // Explicit Fix/Regenerate resolves remaining weekend conflict too
         var regenSuccess = false
         vm.regeneratePermanenceMonth(preserveLocked = false) { ok -> regenSuccess = ok }
         var recalculated = emptyList<PermanenceAssignment>()
         repeat(60) {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             recalculated = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
-            if (regenSuccess && recalculated.size == 31 && recalculated.none { it.personnelId == 1L && it.dayOfMonth in 10..15 }) {
+            if (regenSuccess && recalculated.size == 31 && recalculated.none { it.personnelId == 1L && it.dayOfMonth in 3..15 }) {
                 return@repeat
             }
             Thread.sleep(40)
@@ -1126,8 +1155,8 @@ class PermanenceAndRoleGateTest {
         assertTrue(regenSuccess)
         assertEquals(31, recalculated.size)
         assertTrue(
-            "Explicit regeneration must reassign Dec 10..15 away from person 1L",
-            recalculated.none { it.personnelId == 1L && it.dayOfMonth in 10..15 }
+            "Explicit regeneration must reassign Dec 3..15 away from person 1L",
+            recalculated.none { it.personnelId == 1L && it.dayOfMonth in 3..15 }
         )
     }
 
@@ -1136,7 +1165,7 @@ class PermanenceAndRoleGateTest {
         val context = ApplicationProvider.getApplicationContext<Application>()
 
         // 1. User mode WITH saveLogin = true stores encrypted User credentials and keeps User login flag across restarts
-        val vm1 = PersonnelViewModel(context)
+        val vm1 = createTestVm(context)
         vm1.selectUserRole(
             email = "Charfeddine23aa@gmail.com",
             passwordForSave = "Charfeddine23a",
@@ -1180,7 +1209,7 @@ class PermanenceAndRoleGateTest {
             vm1.loadSavedAdminCredentials()
         )
 
-        val vmAdminRestart = PersonnelViewModel(context)
+        val vmAdminRestart = createTestVm(context)
         assertEquals(AppAccessRole.ADMINISTRATOR, vmAdminRestart.currentAccessRole.value)
         assertTrue(vmAdminRestart.isAdminLoginSaved.value)
 
@@ -1207,7 +1236,7 @@ class PermanenceAndRoleGateTest {
         assertFalse(vmAdminRestart.isAdminCredentialsSaved)
         assertEquals(null, vmAdminRestart.loadSavedAdminCredentials())
 
-        val vmAfterNonSavedAdmin = PersonnelViewModel(context)
+        val vmAfterNonSavedAdmin = createTestVm(context)
         assertEquals(AppAccessRole.UNSELECTED, vmAfterNonSavedAdmin.currentAccessRole.value)
     }
 
@@ -1251,7 +1280,7 @@ class PermanenceAndRoleGateTest {
     @Test
     fun `task10 user mode has full isolated control over settings without affecting administrator and vice versa`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
 
         // 1. Configure distinct Administrator settings first
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
@@ -1349,7 +1378,7 @@ class PermanenceAndRoleGateTest {
             roster.forEach { db.personnelDao().insert(it) }
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         vm.updatePermanenceCustomOrder(customOrder, regenerateCurrentMonth = false)
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
@@ -1476,7 +1505,7 @@ class PermanenceAndRoleGateTest {
             db.personnelDao().insert(p2)
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         val collectScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val collectJob = collectScope.launch {
             vm.allPersonnel.collect {}
@@ -1612,7 +1641,7 @@ class PermanenceAndRoleGateTest {
             db.personnelDao().insert(personB)
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         val notifCollectScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val collectorA = notifCollectScope.launch { vm.allPersonnel.collect {} }
         val collectorB = notifCollectScope.launch { vm.notifications.collect {} }
@@ -1708,7 +1737,7 @@ class PermanenceAndRoleGateTest {
     @Test
     fun `user persona selection delays saving session until confirm and cancel cleans up`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
 
         // Preparing persona selection must NOT mark user login saved before choosing a personnel ID
         vm.prepareUserPersonaSelection(
@@ -1913,7 +1942,7 @@ class PermanenceAndRoleGateTest {
             db.leaveRecordDao().insertAll(listOf(leave1, leave2))
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
 
         // 1. USER role cannot delete any LeaveRecord
         vm.setRobolectricTestRole(AppAccessRole.USER)
@@ -2235,7 +2264,7 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         val collectorJob = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             launch { vm.upcomingScheduledLeavesMap.collect {} }
@@ -2485,7 +2514,8 @@ class PermanenceAndRoleGateTest {
                     dayOfWeek = dow,
                     isWeekendDay = isWeekend,
                     weekendGroupId = weekendGroupId,
-                    personnelId = assignedPid
+                    personnelId = assignedPid,
+                    isLocked = (day == 8)
                 )
             }
             db.permanenceDao().replaceMonthAssignments("2026-12", decAssignments)
@@ -2519,7 +2549,7 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
         vm.setDynamicAnimationsEnabled(false)
         vm.selectPermanenceMonth("2026-12")
@@ -2594,7 +2624,7 @@ class PermanenceAndRoleGateTest {
             roster.forEach { db.personnelDao().insert(it) }
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         vm.updatePermanenceCustomOrder(listOf(1L, 2L, 3L, 4L), regenerateCurrentMonth = false)
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
@@ -2737,7 +2767,7 @@ class PermanenceAndRoleGateTest {
             db.permanenceDao().replaceMonthAssignments("2026-12", rows)
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
         vm.setDynamicAnimationsEnabled(false)
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
@@ -2801,7 +2831,7 @@ class PermanenceAndRoleGateTest {
             roster.forEach { db.personnelDao().insert(it) }
         }
 
-        val vm = PersonnelViewModel(context)
+        val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
         vm.updatePermanenceCustomOrder(customOrder, regenerateCurrentMonth = false)
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
@@ -2812,7 +2842,7 @@ class PermanenceAndRoleGateTest {
         repeat(60) {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             decBaseline = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
-            if (decBaseline.size == 31) return@repeat
+            if (decBaseline.size == 31 && decBaseline.firstOrNull { it.dayOfMonth == 3 }?.personnelId == 6L) return@repeat
             Thread.sleep(30)
         }
         assertEquals(31, decBaseline.size)
@@ -3029,12 +3059,14 @@ class PermanenceAndRoleGateTest {
                 composeRule.onAllNodesWithTag("dashboard_user_name_text").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("home_menu_shortcut_btn").assertDoesNotExist()
+            composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
 
             val greetingBounds = composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val userNameBounds = composeRule.onNodeWithTag("dashboard_user_name_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue(
-                "Expected user name (${userNameBounds.top}) directly below greeting (${greetingBounds.bottom})",
-                userNameBounds.top >= greetingBounds.bottom - 2f
+                "Expected user name (${userNameBounds.top}) directly and closely below greeting (${greetingBounds.bottom})",
+                userNameBounds.top >= greetingBounds.bottom - 2f &&
+                    (userNameBounds.top - greetingBounds.bottom) <= 40f
             )
 
             val homeTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
@@ -3100,6 +3132,157 @@ class PermanenceAndRoleGateTest {
 
         settings.language = "ar"
         settings.userSettings.language = "ar"
+    }
+
+    @Test
+    fun `permanence leave rules auto-remove unlocked weekdays preserve locked days until unlocked and keep weekend manual with conflict hint`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val roster = listOf(
+            Personnel(id = 1L, fullName = "عادل جندي", rank = "جندي - Djoundi / Soldat", registrationNumber = "P-1", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true),
+            Personnel(id = 2L, fullName = "رضا عريف", rank = "عريف - Caporal", registrationNumber = "P-2", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true),
+            Personnel(id = 3L, fullName = "منير عريف أول", rank = "عريف أول - Caporal-Chef", registrationNumber = "P-3", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+        )
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            roster.forEach { db.personnelDao().insert(it) }
+        }
+
+        SettingsManager(context).permanenceCustomOrderIds = listOf(1L, 2L, 3L)
+        val vm = createTestVm(context)
+        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        vm.selectPermanenceMonth("2026-12")
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
+
+        var decRows = emptyList<PermanenceAssignment>()
+        repeat(60) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            decRows = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            if (decRows.size == 31) return@repeat
+            Thread.sleep(40)
+        }
+        assertEquals(31, decRows.size)
+
+        // Ensure 1L owns weekend Dec 3-5 AND at least 2 weekdays in Dec 6..30
+        val p1Weekdays = decRows.filter { !it.isWeekendDay && it.personnelId == 1L && it.dayOfMonth >= 6 }
+        assertTrue("Expected person 1L to have at least 2 weekdays in Dec 6..30", p1Weekdays.size >= 2)
+        val lockedWeekdayNum = p1Weekdays.first().dayOfMonth
+        val unlockedWeekdayNum = p1Weekdays[1].dayOfMonth
+
+        // Lock ONLY `lockedWeekdayNum`; keep `unlockedWeekdayNum` and weekend Dec 3-5 unlocked
+        vm.togglePermanenceLock(lockedWeekdayNum)
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val cur = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            if (cur.firstOrNull { it.dayOfMonth == lockedWeekdayNum }?.isLocked == true) return@repeat
+            Thread.sleep(30)
+        }
+
+        // Put 1L AT_HOME / on leave from Dec 3 through Dec 31
+        val leaveStart = dateMillis(2026, Calendar.DECEMBER, 3)
+        val leaveReturn = dateMillis(2026, Calendar.DECEMBER, 31)
+        runBlocking(Dispatchers.IO) {
+            db.personnelDao().update(
+                roster[0].copy(
+                    leaveType = "عطلة",
+                    startDateMillis = leaveStart,
+                    returnDateMillis = leaveReturn,
+                    isReturnedToDuty = false
+                )
+            )
+            db.leaveRecordDao().insert(
+                LeaveRecord(
+                    id = 881L,
+                    personnelId = 1L,
+                    personnelName = roster[0].fullName,
+                    rank = roster[0].rank,
+                    registrationNumber = roster[0].registrationNumber,
+                    leaveType = "عطلة",
+                    startDateMillis = leaveStart,
+                    returnDateMillis = leaveReturn,
+                    durationDays = 28L
+                )
+            )
+        }
+
+        // Verify:
+        // 1) `unlockedWeekdayNum` automatically drops 1L and assigns 2L or 3L
+        // 2) `lockedWeekdayNum` preserves 1L (`isLocked == true`) untouched
+        // 3) Weekend Dec 3-5 preserves 1L untouched (manual-only)
+        // 4) Conflict hints remain active on both `lockedWeekdayNum` and Weekend Dec 3-5
+        var afterLeaveRows = emptyList<PermanenceAssignment>()
+        repeat(60) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            afterLeaveRows = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            if (afterLeaveRows.firstOrNull { it.dayOfMonth == unlockedWeekdayNum }?.personnelId != 1L) return@repeat
+            Thread.sleep(35)
+        }
+        assertTrue(
+            "Unlocked weekday must be automatically reassigned away from on-leave member 1L",
+            afterLeaveRows.first { it.dayOfMonth == unlockedWeekdayNum }.personnelId in setOf(2L, 3L)
+        )
+        assertEquals(1L, afterLeaveRows.first { it.dayOfMonth == lockedWeekdayNum }.personnelId)
+        assertTrue(afterLeaveRows.first { it.dayOfMonth == lockedWeekdayNum }.isLocked)
+        assertEquals(1L, afterLeaveRows.first { it.dayOfMonth == 3 }.personnelId)
+        assertEquals(1L, afterLeaveRows.first { it.dayOfMonth == 4 }.personnelId)
+        assertEquals(1L, afterLeaveRows.first { it.dayOfMonth == 5 }.personnelId)
+
+        val summaryBeforeUnlock = runBlocking(Dispatchers.IO) {
+            PermanenceScheduler.evaluateMonth(
+                yearMonth = "2026-12",
+                monthAssignments = afterLeaveRows,
+                allPersonnel = db.personnelDao().getAllPersonnel().first(),
+                allLeaves = db.leaveRecordDao().getAllLeavesOnce(),
+                historicalAssignments = db.permanenceDao().getAllAssignmentsOnce()
+            )
+        }
+        assertTrue(summaryBeforeUnlock.conflicts.any { it.dayOfMonth == lockedWeekdayNum && it.personnel.id == 1L && it.conflictingLeave != null })
+        assertTrue(summaryBeforeUnlock.conflicts.any { it.dayOfMonth == 3 && it.isWeekendDay && it.personnel.id == 1L && it.conflictingLeave != null })
+
+        // Now unlock `lockedWeekdayNum` -> MUST auto-remove 1L immediately, while Weekend Dec 3-5 STILL stays 1L!
+        vm.togglePermanenceLock(lockedWeekdayNum)
+        var afterUnlockRows = emptyList<PermanenceAssignment>()
+        repeat(60) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            afterUnlockRows = runBlocking(Dispatchers.IO) { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            val unlockedRow = afterUnlockRows.firstOrNull { it.dayOfMonth == lockedWeekdayNum }
+            if (unlockedRow != null && !unlockedRow.isLocked && unlockedRow.personnelId != 1L) return@repeat
+            Thread.sleep(35)
+        }
+        val unlockedRowFinal = afterUnlockRows.first { it.dayOfMonth == lockedWeekdayNum }
+        assertFalse(unlockedRowFinal.isLocked)
+        assertTrue("Unlocking conflicting weekday must immediately replace 1L", unlockedRowFinal.personnelId in setOf(2L, 3L))
+        assertEquals("Weekend Dec 3 must still remain manual-only with 1L", 1L, afterUnlockRows.first { it.dayOfMonth == 3 }.personnelId)
+
+        // Direct scheduler test: when ALL eligible members are on leave on a weekday, the conflicting unlocked weekday is removed cleanly
+        val day22Millis = dateMillis(2026, Calendar.DECEMBER, 22) // Tue
+        val allOnLeave = roster.map { p ->
+            p.copy(
+                leaveType = "عطلة",
+                startDateMillis = day22Millis,
+                returnDateMillis = dateMillis(2026, Calendar.DECEMBER, 24),
+                isReturnedToDuty = false
+            )
+        }
+        val resolvedWhenAllAbsent = PermanenceScheduler.resolveUnlockedWeekdayConflicts(
+            yearMonth = "2026-12",
+            existingMonthAssignments = afterUnlockRows,
+            allPersonnel = allOnLeave,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = listOf(1L, 2L, 3L)
+        )
+        assertNotNull(resolvedWhenAllAbsent)
+        assertTrue(
+            "Unlocked weekday with zero available members must have its name removed (unassigned)",
+            resolvedWhenAllAbsent!!.none { it.dayOfMonth == 22 }
+        )
+        assertEquals(
+            "Weekend Dec 3 remains untouched even when everyone is on leave",
+            1L,
+            resolvedWhenAllAbsent.first { it.dayOfMonth == 3 }.personnelId
+        )
     }
 }
 

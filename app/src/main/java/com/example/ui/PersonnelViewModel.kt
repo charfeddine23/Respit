@@ -766,6 +766,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val permanenceSyncMutex = Mutex()
     private var lastSyncedPermanenceInputSignature: String? = null
+    private var permanenceAutoSyncJob: Job? = null
+
+    internal fun stopPermanenceAutoSyncForTest() {
+        permanenceAutoSyncJob?.cancel()
+        permanenceAutoSyncJob = null
+    }
 
     private data class PermanenceReactiveSnapshot(
         val personnelList: List<Personnel>,
@@ -947,7 +953,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             activateDueScheduledLeavesIfNeeded(dayRefreshTrigger.value)
         }
 
-        viewModelScope.launch(Dispatchers.IO) {
+        permanenceAutoSyncJob = viewModelScope.launch(Dispatchers.IO) {
             combine(
                 repository.allPersonnel,
                 repository.allLeaves,
@@ -2928,7 +2934,6 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             )
 
             val eligiblePersonnel = personnelSnapshot.filter { PermanenceScheduler.isEligibleForPermanence(it) }
-            val eligibleById = eligiblePersonnel.associateBy { it.id }
             val signature = buildPermanenceInputSignature(personnelSnapshot, leavesSnapshot, orderSnapshot, todayStart)
             val structuralInputChanged = forceRegenerateUnarchived ||
                 (lastSyncedPermanenceInputSignature != null && lastSyncedPermanenceInputSignature != signature)
@@ -2981,22 +2986,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
             for (ym in targetMonths) {
                 val existingForYm = allHistory.filter { it.yearMonth == ym }
-                // Only auto-rebalance when unlocked slots belong to personnel removed/promoted out of eligible ranks,
-                // structural roster/order changes occur, or the month isn't populated yet.
-                // Locked days (`isLocked == true`) are NEVER changed under any circumstance.
-                val hasIneligibleAssigned = existingForYm.any { row ->
-                    !row.isLocked && eligibleById[row.personnelId] == null
-                }
-                val expectedDays = PermanenceScheduler.parseYearMonth(ym).let { (y, m) ->
-                    Calendar.getInstance().apply {
-                        set(Calendar.YEAR, y)
-                        set(Calendar.MONTH, m)
-                        set(Calendar.DAY_OF_MONTH, 1)
-                    }.getActualMaximum(Calendar.DAY_OF_MONTH)
-                }
-                val isMissingOrIncomplete = existingForYm.size < expectedDays
-
-                if (structuralInputChanged || isMissingOrIncomplete || hasIneligibleAssigned) {
+                if (existingForYm.isEmpty() || structuralInputChanged) {
                     val lockedRows = existingForYm.filter { row ->
                         row.isLocked && row.personnelId > 0L
                     }
@@ -3010,9 +3000,25 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                         todayMillis = todayStart,
                         customOrderIds = orderSnapshot
                     )
-                    if (generated.isNotEmpty()) {
+                    if (generated.isNotEmpty() || lockedRows.isNotEmpty() || existingForYm.isNotEmpty()) {
                         repository.replaceMonthPermanence(ym, generated)
                         allHistory = allHistory.filter { it.yearMonth != ym } + generated
+                    }
+                } else {
+                    // Existing saved month: auto-remove and replace conflicting unlocked weekdays ONLY.
+                    // Existing weekends (manual-only) and locked days (`isLocked == true`) are never altered.
+                    val resolved = PermanenceScheduler.resolveUnlockedWeekdayConflicts(
+                        yearMonth = ym,
+                        existingMonthAssignments = existingForYm,
+                        allPersonnel = personnelSnapshot,
+                        allLeaves = leavesSnapshot,
+                        historicalAssignments = allHistory,
+                        todayMillis = todayStart,
+                        customOrderIds = orderSnapshot
+                    )
+                    if (resolved != null) {
+                        repository.replaceMonthPermanence(ym, resolved)
+                        allHistory = allHistory.filter { it.yearMonth != ym } + resolved
                     }
                 }
             }
@@ -3489,6 +3495,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         val yearMonth = selectedPermanenceYearMonth.value
         val todayStart = dayRefreshTrigger.value
         if (isReadOnlyUser || isPermanenceMonthSealedOrBeforeStart(yearMonth, todayStart)) return
+        val orderSnapshot = permanenceCustomOrderIds.value
         viewModelScope.launch {
             val toggled = withContext(Dispatchers.IO) {
                 permanenceSyncMutex.withLock {
@@ -3515,10 +3522,25 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                             repository.replaceMonthPermanence(ym, updatedYm)
                         }
                     } else {
-                        val updated = existing.map { row ->
+                        var updated = existing.map { row ->
                             if (row.dayOfMonth == dayOfMonth) {
                                 row.copy(isLocked = nextLock, updatedAtMillis = now)
                             } else row
+                        }
+                        if (!nextLock) {
+                            val personnelSnapshot = repository.allPersonnel.first()
+                            val leavesSnapshot = repository.allLeaves.first()
+                            PermanenceScheduler.resolveUnlockedWeekdayConflicts(
+                                yearMonth = yearMonth,
+                                existingMonthAssignments = updated,
+                                allPersonnel = personnelSnapshot,
+                                allLeaves = leavesSnapshot,
+                                historicalAssignments = allRows.filter { it.yearMonth != yearMonth } + updated,
+                                todayMillis = todayStart,
+                                customOrderIds = orderSnapshot
+                            )?.let { resolved ->
+                                updated = resolved
+                            }
                         }
                         repository.replaceMonthPermanence(yearMonth, updated)
                     }

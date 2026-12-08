@@ -527,13 +527,9 @@ class ProImprovementsRobolectricTest {
                     composeRule.onAllNodesWithText("كريم المستخدم", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
             assertTrue(
                 composeRule.onAllNodesWithText("كريم المستخدم", substring = true)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            )
-            assertTrue(
-                composeRule.onAllNodesWithText("User", substring = false)
                     .fetchSemanticsNodes()
                     .isNotEmpty()
             )
@@ -541,6 +537,14 @@ class ProImprovementsRobolectricTest {
                 composeRule.onAllNodesWithText("Synced", substring = true)
                     .fetchSemanticsNodes()
                     .isEmpty()
+            )
+            composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithText("User", substring = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
             )
         }
 
@@ -553,16 +557,15 @@ class ProImprovementsRobolectricTest {
                     composeRule.onAllNodesWithText("المسؤول", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
             composeRule.onNodeWithTag("dashboard_personnel_overview_title").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
             assertTrue(
-                composeRule.onAllNodesWithText("Admin", substring = false)
+                composeRule.onAllNodesWithText("Admin", substring = true)
                     .fetchSemanticsNodes()
                     .isNotEmpty()
-            )
-            assertTrue(
-                composeRule.onAllNodesWithText("Administrator", substring = false)
-                    .fetchSemanticsNodes()
-                    .isEmpty()
             )
         }
     }
