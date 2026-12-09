@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
@@ -57,6 +58,9 @@ object UserAuthHelper {
             } catch (e: FirebaseAuthException) {
                 Log.w(TAG, "Email sign-in failed [${e.errorCode}]: ${e.message}", e)
                 onError(e.errorCode, e.localizedMessage)
+            } catch (e: FirebaseNetworkException) {
+                Log.w(TAG, "Email sign-in network error: ${e.message}", e)
+                onError("ERROR_NETWORK_REQUEST_FAILED", e.localizedMessage)
             } catch (e: Exception) {
                 Log.e(TAG, "Email sign-in failed", e)
                 onError(null, e.localizedMessage)
@@ -81,6 +85,9 @@ object UserAuthHelper {
             } catch (e: FirebaseAuthException) {
                 Log.w(TAG, "Email registration failed [${e.errorCode}]: ${e.message}", e)
                 onError(e.errorCode, e.localizedMessage)
+            } catch (e: FirebaseNetworkException) {
+                Log.w(TAG, "Email registration network error: ${e.message}", e)
+                onError("ERROR_NETWORK_REQUEST_FAILED", e.localizedMessage)
             } catch (e: Exception) {
                 Log.e(TAG, "Email registration failed", e)
                 onError(null, e.localizedMessage)
@@ -102,6 +109,9 @@ object UserAuthHelper {
             } catch (e: FirebaseAuthException) {
                 Log.w(TAG, "Password reset failed [${e.errorCode}]: ${e.message}", e)
                 onError(e.errorCode, e.localizedMessage)
+            } catch (e: FirebaseNetworkException) {
+                Log.w(TAG, "Password reset network error: ${e.message}", e)
+                onError("ERROR_NETWORK_REQUEST_FAILED", e.localizedMessage)
             } catch (e: Exception) {
                 Log.e(TAG, "Password reset failed", e)
                 onError(null, e.localizedMessage)
@@ -195,6 +205,9 @@ object UserAuthHelper {
             } catch (e: GetCredentialCancellationException) {
                 Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                 onAuthCancelled()
+            } catch (e: FirebaseNetworkException) {
+                Log.w(TAG, "Google Sign-In network error: ${e.message}", e)
+                onAuthError("ERROR_NETWORK_REQUEST_FAILED")
             } catch (e: NoCredentialException) {
                 Log.w(TAG, "No Google credential available: ${e.message}", e)
                 onAuthError(e.localizedMessage)

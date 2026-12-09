@@ -30,17 +30,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -76,10 +78,12 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
+import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SyncDialogLiquidGlassWindow
 import com.example.ui.theme.VibrantCyan
 import com.example.ui.theme.liquidGlassDialogShell
+import com.example.ui.theme.liquidGlassPanel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.SyncDialogSecureWindow
@@ -110,9 +114,6 @@ fun UserLoginScreen(
 
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
-    val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
-    val textSecondary = if (effectiveDark) Color(0xFF8195AA) else Color(0xFF475569)
 
     var passwordInput by rememberSaveable { mutableStateOf(initialPassword) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
@@ -155,7 +156,7 @@ fun UserLoginScreen(
                     )
 
                     Spacer(modifier = Modifier.weight(1f, fill = true))
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     AuthGlassCard(
                         isDark = effectiveDark,
@@ -164,34 +165,19 @@ fun UserLoginScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 26.dp),
+                                .padding(horizontal = 22.dp, vertical = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text(
-                                text = AppStrings.get("app_title", currentLang),
-                                color = brandAccent,
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = KufiArabicBrandFontFamily,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 4.dp)
+                            AuthBrandHeader(
+                                badgeText = AppStrings.get("auth_user_portal_badge", currentLang),
+                                badgeIcon = Icons.Default.Visibility,
+                                badgeAccent = EmeraldSuccess,
+                                isDark = effectiveDark,
+                                appTitle = AppStrings.get("app_title", currentLang),
+                                title = AppStrings.get("auth_user_portal_title", currentLang),
+                                subtitle = AppStrings.get("auth_user_portal_subtitle", currentLang),
+                                showLogoCircle = true
                             )
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = AppStrings.get("user_login_title", currentLang),
-                                    color = textPrimary,
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = AppStrings.get("user_login_subtitle", currentLang),
-                                    color = textSecondary,
-                                    fontSize = 13.5.sp
-                                )
-                            }
 
                             Spacer(modifier = Modifier.height(2.dp))
 
@@ -204,8 +190,10 @@ fun UserLoginScreen(
                                 isPassword = true,
                                 passwordVisible = passwordVisible,
                                 onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
+                                isError = !errorMessage.isNullOrBlank(),
                                 keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Done,
+                                autofillKind = AuthAutofillKind.PASSWORD,
                                 onImeAction = {
                                     if (!isSigningIn) {
                                         onSignIn(DEFAULT_USER_LOGIN_EMAIL, passwordInput, rememberLogin)
@@ -224,14 +212,10 @@ fun UserLoginScreen(
                             )
 
                             if (!errorMessage.isNullOrBlank()) {
-                                Text(
-                                    text = errorMessage,
-                                    color = RedDanger,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("user_login_error_text")
+                                AuthFeedbackBanner(
+                                    message = errorMessage,
+                                    isError = true,
+                                    textTestTag = "user_login_error_text"
                                 )
                             }
 
@@ -281,7 +265,8 @@ fun AdminWelcomeScreen(
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
     val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
-    val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
+    val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     var rememberLogin by rememberSaveable { mutableStateOf(initialRememberLogin) }
 
     CompositionLocalProvider(
@@ -320,7 +305,7 @@ fun AdminWelcomeScreen(
                     )
 
                     Spacer(modifier = Modifier.weight(1f, fill = true))
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     AuthGlassCard(
                         isDark = effectiveDark,
@@ -329,62 +314,41 @@ fun AdminWelcomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 32.dp),
+                                .padding(horizontal = 22.dp, vertical = 26.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Text(
-                                text = AppStrings.get("admin_welcome_title", currentLang),
-                                color = textPrimary,
-                                fontSize = 27.sp,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center
+                            AuthBrandHeader(
+                                badgeText = AppStrings.get("auth_admin_portal_badge", currentLang),
+                                badgeIcon = Icons.Default.AdminPanelSettings,
+                                badgeAccent = secondaryAccent,
+                                isDark = effectiveDark,
+                                appTitle = "${AppStrings.get("admin_welcome_title", currentLang)} ${AppStrings.get("admin_welcome_to", currentLang)} ${AppStrings.get("app_title", currentLang)}",
+                                subtitle = AppStrings.get("auth_admin_portal_subtitle", currentLang),
+                                showLogoCircle = true
                             )
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = AppStrings.get("admin_welcome_to", currentLang),
-                                    color = textPrimary,
-                                    fontSize = 27.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${AppStrings.get("app_title", currentLang)} !",
-                                    color = brandAccent,
-                                    fontSize = 29.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFamily = KufiArabicBrandFontFamily
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
 
                             AuthPrimaryGradientButton(
                                 text = AppStrings.get("admin_have_account_btn", currentLang),
                                 enabled = !isGoogleSigningIn,
                                 onClick = onHaveAccount,
                                 modifier = Modifier
-                                    .fillMaxWidth(0.86f)
+                                    .fillMaxWidth()
                                     .testTag("admin_welcome_login_btn")
                             )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                            AuthOrDivider(
+                                label = AppStrings.get("auth_or_divider", currentLang),
+                                isDark = effectiveDark
+                            )
 
                             if (!errorMessage.isNullOrBlank()) {
-                                Text(
-                                    text = errorMessage,
-                                    color = RedDanger,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("admin_welcome_error_text")
+                                AuthFeedbackBanner(
+                                    message = errorMessage,
+                                    isError = true,
+                                    textTestTag = "admin_welcome_error_text"
                                 )
                             }
 
@@ -444,8 +408,7 @@ fun AdminLoginScreen(
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
     val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
-    val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
-    val textSecondary = if (effectiveDark) Color(0xFF8195AA) else Color(0xFF475569)
+    val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
 
     var emailInput by rememberSaveable { mutableStateOf(initialEmail) }
     var passwordInput by rememberSaveable { mutableStateOf(initialPassword) }
@@ -491,7 +454,7 @@ fun AdminLoginScreen(
                     )
 
                     Spacer(modifier = Modifier.weight(1f, fill = true))
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     AuthGlassCard(
                         isDark = effectiveDark,
@@ -500,34 +463,19 @@ fun AdminLoginScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 26.dp),
+                                .padding(horizontal = 22.dp, vertical = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text(
-                                text = AppStrings.get("app_title", currentLang),
-                                color = brandAccent,
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = KufiArabicBrandFontFamily,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 2.dp)
+                            AuthBrandHeader(
+                                badgeText = AppStrings.get("auth_admin_portal_badge", currentLang),
+                                badgeIcon = Icons.Default.AdminPanelSettings,
+                                badgeAccent = secondaryAccent,
+                                isDark = effectiveDark,
+                                appTitle = AppStrings.get("app_title", currentLang),
+                                title = AppStrings.get("auth_admin_portal_title", currentLang),
+                                subtitle = AppStrings.get("auth_admin_portal_subtitle", currentLang),
+                                showLogoCircle = true
                             )
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = AppStrings.get("user_login_title", currentLang),
-                                    color = textPrimary,
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = AppStrings.get("user_login_subtitle", currentLang),
-                                    color = textSecondary,
-                                    fontSize = 13.5.sp
-                                )
-                            }
 
                             AuthPillTextField(
                                 value = emailInput,
@@ -535,8 +483,10 @@ fun AdminLoginScreen(
                                 placeholder = AppStrings.get("user_login_email_hint", currentLang),
                                 leadingIcon = Icons.Outlined.Email,
                                 isDark = effectiveDark,
+                                isError = !errorMessage.isNullOrBlank(),
                                 keyboardType = KeyboardType.Email,
                                 imeAction = ImeAction.Next,
+                                autofillKind = AuthAutofillKind.EMAIL,
                                 modifier = Modifier.testTag("admin_login_email_field")
                             )
 
@@ -549,8 +499,10 @@ fun AdminLoginScreen(
                                 isPassword = true,
                                 passwordVisible = passwordVisible,
                                 onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
+                                isError = !errorMessage.isNullOrBlank(),
                                 keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Done,
+                                autofillKind = AuthAutofillKind.PASSWORD,
                                 onImeAction = {
                                     if (!busy) {
                                         onSignIn(emailInput, passwordInput, rememberLogin)
@@ -574,42 +526,40 @@ fun AdminLoginScreen(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
 
-                                Text(
-                                    text = AppStrings.get("user_login_forgot_password", currentLang),
-                                    color = textSecondary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
+                                Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable(enabled = !busy) {
                                             onForgotPassword(emailInput)
                                         }
-                                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                                        .testTag("admin_login_forgot_btn")
-                                )
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        .testTag("admin_login_forgot_btn"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = AppStrings.get("user_login_forgot_password", currentLang),
+                                        color = brandAccent,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textDecoration = TextDecoration.Underline
+                                    )
+                                }
                             }
 
                             if (!errorMessage.isNullOrBlank()) {
-                                Text(
-                                    text = errorMessage,
-                                    color = RedDanger,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("admin_login_error_text")
+                                AuthFeedbackBanner(
+                                    message = errorMessage,
+                                    isError = true,
+                                    textTestTag = "admin_login_error_text"
                                 )
                             }
 
                             if (!infoMessage.isNullOrBlank()) {
-                                Text(
-                                    text = infoMessage,
-                                    color = EmeraldSuccess,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("admin_login_info_text")
+                                AuthFeedbackBanner(
+                                    message = infoMessage,
+                                    isError = false,
+                                    textTestTag = "admin_login_info_text"
                                 )
                             }
 
@@ -626,7 +576,10 @@ fun AdminLoginScreen(
                                     .testTag("admin_login_submit_btn")
                             )
 
-                            Spacer(modifier = Modifier.height(2.dp))
+                            AuthOrDivider(
+                                label = AppStrings.get("auth_or_divider", currentLang),
+                                isDark = effectiveDark
+                            )
 
                             AuthGoogleButton(
                                 text = AppStrings.get("admin_continue_google_btn", currentLang),
@@ -742,17 +695,50 @@ fun UserPersonaSelectionScreen(
                                 .padding(horizontal = 22.dp, vertical = 22.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = AppStrings.get("user_select_persona_title", currentLang),
-                                color = textPrimary,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = AppStrings.get("user_select_persona_subtitle", currentLang),
-                                color = textSecondary,
-                                fontSize = 13.sp
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = AppStrings.get("user_select_persona_title", currentLang),
+                                        color = textPrimary,
+                                        fontSize = 21.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = AppStrings.get("user_select_persona_subtitle", currentLang),
+                                        color = textSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+
+                            if (personnelList.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier.liquidGlassPanel(
+                                        shape = RoundedCornerShape(50.dp),
+                                        cornerRadius = 50.dp,
+                                        isDark = effectiveDark,
+                                        accent = accentCyan,
+                                        secondaryAccent = RoyalBlueAccent,
+                                        isSelected = true,
+                                        softTintWhenSelected = true
+                                    )
+                                ) {
+                                    Text(
+                                        text = "${filteredPersonnel.size} / ${personnelList.size} ${AppStrings.get("auth_persona_count_suffix", currentLang)}",
+                                        color = accentCyan,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
 
                             AuthPillTextField(
                                 value = searchQuery,

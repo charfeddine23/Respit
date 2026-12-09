@@ -63,7 +63,20 @@ fun AuthPortalFlow(
         isGoogleAuthLoading = false
     }
 
+    fun isNetworkFailure(errorCode: String?, message: String?): Boolean {
+        if (errorCode == "ERROR_NETWORK_REQUEST_FAILED") return true
+        val lower = message?.lowercase().orEmpty()
+        return lower.contains("network error") ||
+            lower.contains("unable to resolve host") ||
+            lower.contains("failed to connect") ||
+            lower.contains("timeout") ||
+            lower.contains("error_network_request_failed")
+    }
+
     fun mapFirebaseAuthError(errorCode: String?, message: String?): String {
+        if (isNetworkFailure(errorCode, message)) {
+            return AppStrings.get("auth_network_error", currentLang)
+        }
         return when (errorCode) {
             "ERROR_OPERATION_NOT_ALLOWED" -> AppStrings.get("user_login_provider_disabled", currentLang)
             "ERROR_WEAK_PASSWORD" -> AppStrings.get("admin_weak_password", currentLang)
@@ -127,8 +140,11 @@ fun AuthPortalFlow(
                     },
                     onAuthError = { msg ->
                         isGoogleAuthLoading = false
-                        authErrorMessage = msg?.takeIf { it.isNotBlank() }
-                            ?: AppStrings.get("role_user_auth_error", currentLang)
+                        authErrorMessage = when {
+                            isNetworkFailure(msg, msg) -> AppStrings.get("auth_network_error", currentLang)
+                            !msg.isNullOrBlank() -> msg
+                            else -> AppStrings.get("role_user_auth_error", currentLang)
+                        }
                     },
                     onAuthCancelled = {
                         isGoogleAuthLoading = false
@@ -190,6 +206,7 @@ fun AuthPortalFlow(
                 isDarkMode = isDarkMode,
                 animationsEnabled = isDynamicAnimationsEnabled,
                 onLanguageChange = { viewModel.setLanguage(it) },
+                onToggleTheme = { viewModel.toggleTheme() },
                 onSelectUser = {
                     clearAuthFeedback()
                     if (isUserLoginSavedState && viewModel.wasUserRoleSaved && UserAuthHelper.isSignedIn()) {
@@ -407,10 +424,11 @@ fun AuthPortalFlow(
                             },
                             onError = { code, msg ->
                                 isEmailAuthLoading = false
-                                authErrorMessage = if (code == "ERROR_OPERATION_NOT_ALLOWED") {
-                                    AppStrings.get("user_login_provider_disabled", currentLang)
-                                } else {
-                                    msg?.takeIf { it.isNotBlank() }
+                                authErrorMessage = when {
+                                    isNetworkFailure(code, msg) -> AppStrings.get("auth_network_error", currentLang)
+                                    code == "ERROR_OPERATION_NOT_ALLOWED" ->
+                                        AppStrings.get("user_login_provider_disabled", currentLang)
+                                    else -> msg?.takeIf { it.isNotBlank() }
                                         ?: AppStrings.get("user_login_reset_error", currentLang)
                                 }
                             }

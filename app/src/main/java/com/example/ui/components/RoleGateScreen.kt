@@ -100,6 +100,7 @@ fun RoleGateScreen(
     onSelectUser: () -> Unit,
     onOpenAdminPortal: (() -> Unit)? = null,
     onAttemptAdminUnlock: (String) -> Boolean,
+    onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val preset = LocalThemePreset.current
@@ -156,60 +157,16 @@ fun RoleGateScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Compact language selector row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 500.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .liquidGlassPanel(
-                                    shape = RoundedCornerShape(50.dp),
-                                    cornerRadius = 50.dp,
-                                    isDark = effectiveDark,
-                                    accent = primaryAccent,
-                                    secondaryAccent = secondaryAccent,
-                                    isSelected = false,
-                                    softTintWhenSelected = true
-                                )
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppLanguage.entries.forEach { langOption ->
-                                val selected = langOption == currentLang
-                                val shortCode = when (langOption) {
-                                    AppLanguage.ARABIC -> "AR"
-                                    AppLanguage.FRENCH -> "FR"
-                                    AppLanguage.ENGLISH -> "EN"
-                                    AppLanguage.TAMAZIGHT -> "TMZ"
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
-                                        .clip(RoundedCornerShape(40.dp))
-                                        .background(
-                                            if (selected) primaryAccent else Color.Transparent
-                                        )
-                                        .clickable {
-                                            onLanguageChange(langOption)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = shortCode,
-                                        color = if (selected) contrastOnAccent(primaryAccent) else textSecondary,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    // Unified Auth Top Bar with Theme Toggle & Language Selector
+                    AuthTopBar(
+                        currentLang = currentLang,
+                        isDark = effectiveDark,
+                        showBackButton = false,
+                        themeButtonTestTag = "role_gate_theme_btn",
+                        langButtonTestTag = "role_gate_lang_btn",
+                        onToggleTheme = onToggleTheme,
+                        onLanguageChange = onLanguageChange
+                    )
 
                     // Main Glass Container
                     Box(
@@ -315,7 +272,7 @@ fun RoleGateScreen(
                                         isDark = effectiveDark,
                                         accent = EmeraldSuccess,
                                         secondaryAccent = primaryAccent,
-                                        isSelected = !showAdminPasswordBox,
+                                        isSelected = false,
                                         softTintWhenSelected = true
                                     )
                                     .clickable {
@@ -557,14 +514,10 @@ fun RoleGateScreen(
                                             )
 
                                             if (errorMessage != null) {
-                                                Text(
-                                                    text = errorMessage.orEmpty(),
-                                                    color = RedDanger,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .testTag("role_admin_error_text")
+                                                AuthFeedbackBanner(
+                                                    message = errorMessage.orEmpty(),
+                                                    isError = true,
+                                                    textTestTag = "role_admin_error_text"
                                                 )
                                             }
 

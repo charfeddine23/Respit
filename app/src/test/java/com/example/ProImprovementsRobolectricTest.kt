@@ -1100,4 +1100,39 @@ class ProImprovementsRobolectricTest {
         assertEquals("Office Permanence Schedule", com.example.util.AppStrings.get("permanence_pdf_title", AppLanguage.ENGLISH))
         assertEquals("Rank", com.example.util.AppStrings.get("permanence_pdf_col_rank", AppLanguage.ENGLISH))
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun authLoginUiRedesign_unifiedTopBarAndLocalizationStrings_workProperly() {
+        val authKeys = listOf(
+            "auth_user_portal_badge",
+            "auth_user_portal_title",
+            "auth_user_portal_subtitle",
+            "auth_admin_portal_badge",
+            "auth_admin_portal_title",
+            "auth_admin_portal_subtitle",
+            "auth_or_divider",
+            "auth_network_error",
+            "auth_persona_count_suffix"
+        )
+        AppLanguage.entries.forEach { lang ->
+            authKeys.forEach { key ->
+                val value = com.example.util.AppStrings.get(key, lang)
+                assertTrue("Missing $key for ${lang.code}", value.isNotBlank() && value != key)
+            }
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("role_gate_theme_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("role_gate_lang_btn").assertIsDisplayed()
+
+            val settings = SettingsManager(context)
+            val initialDark = settings.isDarkMode
+            composeRule.onNodeWithTag("role_gate_theme_btn").performClick()
+            composeRule.waitForIdle()
+            assertEquals(!initialDark, SettingsManager(context).isDarkMode)
+        }
+    }
 }

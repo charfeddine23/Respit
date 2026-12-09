@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -38,6 +41,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -46,42 +50,62 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.AutofillNode
+import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DarkTealBorder
 import com.example.ui.theme.DarkTealSurface
+import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GlassCardBorder
+import com.example.ui.theme.KufiArabicBrandFontFamily
+import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SeriesPurpleStart
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
+import com.example.ui.theme.liquidGlass
+import com.example.ui.theme.liquidGlassPanel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 
@@ -98,75 +122,95 @@ fun AuthTopBar(
     onLanguageChange: (AppLanguage) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pillFill = if (isDark) DarkTealSurface.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
-    val pillBorder = if (isDark) DarkTealBorder else GlassCardBorder
-    val iconColor = if (isDark) Color.White else SlateTextPrimary
-    val cyanAccent = if (isDark) CyanGlow else VibrantCyan
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDark
+    val iconColor = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val cyanAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
 
     var showLangMenu by remember { mutableStateOf(false) }
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 500.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBackButton) {
-                Surface(
-                    shape = CircleShape,
-                    color = pillFill,
-                    border = BorderStroke(1.dp, pillBorder),
+                Box(
                     modifier = Modifier
                         .size(48.dp)
+                        .liquidGlassPanel(
+                            shape = CircleShape,
+                            cornerRadius = 24.dp,
+                            isDark = effectiveDark,
+                            accent = cyanAccent,
+                            secondaryAccent = secondaryAccent,
+                            isSelected = false,
+                            softTintWhenSelected = true
+                        )
                         .clip(CircleShape)
                         .clickable { onBack() }
-                        .testTag(backButtonTestTag)
+                        .testTag(backButtonTestTag),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = AppStrings.get("user_login_back_desc", currentLang),
-                            tint = iconColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = AppStrings.get("user_login_back_desc", currentLang),
+                        tint = iconColor,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
-            Surface(
-                shape = CircleShape,
-                color = pillFill,
-                border = BorderStroke(1.dp, pillBorder),
+            Box(
                 modifier = Modifier
                     .size(48.dp)
+                    .liquidGlassPanel(
+                        shape = CircleShape,
+                        cornerRadius = 24.dp,
+                        isDark = effectiveDark,
+                        accent = cyanAccent,
+                        secondaryAccent = secondaryAccent,
+                        isSelected = false,
+                        softTintWhenSelected = true
+                    )
                     .clip(CircleShape)
                     .clickable { onToggleTheme() }
-                    .testTag(themeButtonTestTag)
+                    .testTag(themeButtonTestTag),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isDark) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode,
-                        contentDescription = AppStrings.get("user_login_toggle_theme_desc", currentLang),
-                        tint = cyanAccent,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (effectiveDark) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode,
+                    contentDescription = AppStrings.get("user_login_toggle_theme_desc", currentLang),
+                    tint = cyanAccent,
+                    modifier = Modifier.size(21.dp)
+                )
             }
         }
 
         Box {
-            Surface(
-                shape = CircleShape,
-                color = pillFill,
-                border = BorderStroke(1.dp, pillBorder),
+            Box(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .liquidGlassPanel(
+                        shape = CircleShape,
+                        cornerRadius = 24.dp,
+                        isDark = effectiveDark,
+                        accent = cyanAccent,
+                        secondaryAccent = secondaryAccent,
+                        isSelected = false,
+                        softTintWhenSelected = true
+                    )
                     .clip(CircleShape)
                     .clickable { showLangMenu = true }
-                    .testTag(langButtonTestTag)
+                    .testTag(langButtonTestTag),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -224,45 +268,23 @@ fun AuthGlassCard(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val cardShape = RoundedCornerShape(28.dp)
-    val cardBrush = if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xF51A253A),
-                DarkTealSurface.copy(alpha = 0.97f),
-                Color(0xF5101827)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White,
-                Color(0xFFFAFBFD),
-                Color(0xFFF6F8FD)
-            )
-        )
-    }
-    val borderBrush = Brush.verticalGradient(
-        colors = if (isDark) {
-            listOf(Color(0x553A4B6C), DarkTealBorder, Color(0x401E293B))
-        } else {
-            listOf(Color.White, GlassCardBorder, Color(0xFFDCE3F1))
-        }
-    )
+    val cardShape = RoundedCornerShape(30.dp)
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDark
+    val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 440.dp)
-            .shadow(
-                elevation = if (isDark) 18.dp else 14.dp,
+            .widthIn(max = 460.dp)
+            .liquidGlass(
                 shape = cardShape,
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.40f) else VibrantCyan.copy(alpha = 0.10f),
-                spotColor = if (isDark) Color.Black.copy(alpha = 0.40f) else VibrantCyan.copy(alpha = 0.12f)
+                elevation = if (effectiveDark) 10.dp else 8.dp,
+                borderAlpha = 0.92f,
+                isDark = effectiveDark,
+                cornerRadius = 30.dp
             )
-            .clip(cardShape)
-            .background(cardBrush)
-            .border(width = 1.dp, brush = borderBrush, shape = cardShape)
     ) {
         if (showCornerBlob) {
             Canvas(modifier = Modifier.matchParentSize()) {
@@ -285,8 +307,8 @@ fun AuthGlassCard(
                     path = blobPath,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            SeriesPurpleStart,
-                            RoyalBlueAccent
+                            secondaryAccent.copy(alpha = 0.85f),
+                            primaryAccent.copy(alpha = 0.72f)
                         ),
                         start = Offset.Zero,
                         end = Offset(size.width * 0.45f, size.height * 0.3f)
@@ -298,6 +320,195 @@ fun AuthGlassCard(
     }
 }
 
+@Composable
+fun AuthBrandHeader(
+    badgeText: String,
+    badgeIcon: ImageVector,
+    badgeAccent: Color,
+    isDark: Boolean,
+    appTitle: String,
+    title: String? = null,
+    subtitle: String? = null,
+    showLogoCircle: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDark
+    val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF475569)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.liquidGlassPanel(
+                shape = RoundedCornerShape(50.dp),
+                cornerRadius = 50.dp,
+                isDark = effectiveDark,
+                accent = badgeAccent,
+                secondaryAccent = brandAccent,
+                isSelected = true,
+                softTintWhenSelected = true
+            )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = badgeIcon,
+                    contentDescription = null,
+                    tint = badgeAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = badgeText,
+                    color = badgeAccent,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        if (showLogoCircle) {
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .liquidGlass(
+                        shape = CircleShape,
+                        elevation = 4.dp,
+                        borderAlpha = 0.85f,
+                        isDark = effectiveDark,
+                        cornerRadius = 29.dp
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo),
+                    contentDescription = appTitle,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = ColorFilter.tint(if (effectiveDark) Color.White else brandAccent),
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+
+        Text(
+            text = appTitle,
+            color = brandAccent,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontFamily = KufiArabicBrandFontFamily,
+            textAlign = TextAlign.Center
+        )
+
+        if (!title.isNullOrBlank() || !subtitle.isNullOrBlank()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (!title.isNullOrBlank()) {
+                    Text(
+                        text = title,
+                        color = textPrimary,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = textSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AuthOrDivider(
+    label: String,
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val lineColor = if (isDark) Color(0x4464748B) else Color(0x5594A3B8)
+    val labelColor = if (isDark) Color(0xFF94A3B8) else SlateTextSecondary
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        HorizontalDivider(modifier = Modifier.weight(1f), color = lineColor, thickness = 1.dp)
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        HorizontalDivider(modifier = Modifier.weight(1f), color = lineColor, thickness = 1.dp)
+    }
+}
+
+@Composable
+fun AuthFeedbackBanner(
+    message: String,
+    isError: Boolean,
+    textTestTag: String,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (isError) RedDanger else EmeraldSuccess
+    val icon = if (isError) Icons.Default.ErrorOutline else Icons.Default.CheckCircleOutline
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = message,
+                color = accent,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(textTestTag)
+            )
+        }
+    }
+}
+
+enum class AuthAutofillKind {
+    EMAIL,
+    PASSWORD
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AuthPillTextField(
     value: String,
@@ -312,13 +523,63 @@ fun AuthPillTextField(
     isError: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Email,
     imeAction: ImeAction = ImeAction.Next,
+    autofillKind: AuthAutofillKind? = null,
     onImeAction: () -> Unit = {}
 ) {
-    val containerColor = if (isDark) Color(0xFF0F172A) else Color(0xFFF6F7FB)
+    val containerColor = if (isDark) Color(0x990F172A) else Color(0xCCF6F7FB)
     val borderColor = if (isDark) DarkTealBorder else GlassCardBorder
     val focusedBorder = if (isDark) CyanGlow else VibrantCyan
     val textColor = if (isDark) Color.White else SlateTextPrimary
     val hintColor = if (isDark) Color(0xFF94A3B8) else SlateTextSecondary
+
+    val autofillTypes = remember(autofillKind) {
+        when (autofillKind) {
+            AuthAutofillKind.EMAIL -> listOf(AutofillType.EmailAddress)
+            AuthAutofillKind.PASSWORD -> listOf(AutofillType.Password)
+            null -> emptyList()
+        }
+    }
+
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val autofill = LocalAutofill.current
+    val autofillTree = LocalAutofillTree.current
+    val autofillNode = remember(autofillTypes) {
+        if (autofillTypes.isNotEmpty()) {
+            AutofillNode(
+                autofillTypes = autofillTypes,
+                onFill = { filled -> latestOnValueChange(filled) }
+            )
+        } else null
+    }
+
+    if (autofillNode != null) {
+        DisposableEffect(autofillNode, autofillTree) {
+            autofillTree += autofillNode
+            onDispose {
+                autofill?.cancelAutofillForNode(autofillNode)
+            }
+        }
+    }
+
+    val fieldModifier = if (autofillNode != null) {
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 54.dp)
+            .onGloballyPositioned { coords ->
+                autofillNode.boundingBox = coords.boundsInWindow()
+            }
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    autofill?.requestAutofillForNode(autofillNode)
+                } else {
+                    autofill?.cancelAutofillForNode(autofillNode)
+                }
+            }
+    } else {
+        modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 54.dp)
+    }
 
     OutlinedTextField(
         value = value,
@@ -382,9 +643,7 @@ fun AuthPillTextField(
             unfocusedTextColor = textColor,
             cursorColor = focusedBorder
         ),
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 54.dp)
+        modifier = fieldModifier
     )
 }
 
@@ -469,7 +728,7 @@ fun AuthGoogleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (isDark) DarkTealSurface else Color.White
+    val bgColor = if (isDark) Color(0xCC111D30) else Color(0xEBFFFFFF)
     val borderColor = if (isDark) DarkTealBorder else GlassCardBorder
     val labelColor = if (isDark) Color.White else SlateTextPrimary
 
