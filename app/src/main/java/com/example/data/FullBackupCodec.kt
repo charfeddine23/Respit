@@ -334,7 +334,7 @@ object FullBackupCodec {
                 }
             }
 
-            val id = if (replaceAll) obj.optLong("id", 0L) else 0L
+            val id = obj.optLong("id", 0L)
             val addedAt = obj.optLong("addedAtMillis", 0L).let { if (it > 0L) it else fallbackNowMillis }
             val isPinned = obj.optBoolean("isPinned", false)
             val pinnedAt = obj.optLong("pinnedAtMillis", 0L)

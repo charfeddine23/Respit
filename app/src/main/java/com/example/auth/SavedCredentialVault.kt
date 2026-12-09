@@ -64,9 +64,9 @@ internal class SavedCredentialVault(private val context: Context) {
     }
 
     private fun encryptPayload(plainText: String): String {
-        val key = getOrCreateSecretKey()
+        val (key, isKeystoreBacked) = getOrCreateSecretKey()
         val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-        if (usesKeystoreAlias()) {
+        if (isKeystoreBacked) {
             cipher.init(Cipher.ENCRYPT_MODE, key)
         } else {
             val iv = ByteArray(GCM_IV_LENGTH).also { SecureRandom().nextBytes(it) }
@@ -84,65 +84,59 @@ internal class SavedCredentialVault(private val context: Context) {
         if (parts.size != 2) return null
         val iv = Base64.decode(parts[0], Base64.NO_WRAP)
         val cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP)
-        val key = getOrCreateSecretKey()
+        val (key, _) = getOrCreateSecretKey()
         val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         val plainBytes = cipher.doFinal(cipherBytes)
         return String(plainBytes, Charsets.UTF_8)
     }
 
-    private fun usesKeystoreAlias(): Boolean =
-        runCatching { KeyStore.getInstance(ANDROID_KEYSTORE) }.isSuccess
-
-    private fun getOrCreateSecretKey(): SecretKey {
-        if (usesKeystoreAlias()) {
-            val keystoreKey = runCatching {
-                val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-                val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
-                if (existing != null) {
-                    existing
-                } else {
-                    val keyGen = KeyGenerator.getInstance(
-                        KeyProperties.KEY_ALGORITHM_AES,
-                        ANDROID_KEYSTORE
-                    )
-                    val spec = KeyGenParameterSpec.Builder(
-                        KEYSTORE_ALIAS,
-                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-                    )
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setKeySize(256)
-                        .build()
-                    keyGen.init(spec)
-                    keyGen.generateKey()
-                }
-            }.getOrNull()
-            if (keystoreKey != null) return keystoreKey
-        }
-        return getOrCreateFallbackKey()
+    private fun getOrCreateSecretKey(): Pair<SecretKey, Boolean> {
+        val keystoreKey = runCatching {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
+            if (existing != null) {
+                existing
+            } else {
+                val keyGen = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES,
+                    ANDROID_KEYSTORE
+                )
+                val spec = KeyGenParameterSpec.Builder(
+                    KEYSTORE_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+                keyGen.init(spec)
+                keyGen.generateKey()
+            }
+        }.getOrNull()
+        if (keystoreKey != null) return keystoreKey to true
+        return getOrCreateFallbackKey() to false
     }
 
     private fun getOrCreateFallbackKey(): SecretKey {
-        val existingB64 = try {
+        val existingSaltB64 = try {
             prefs.getString(KEY_FALLBACK_WRAP, null)
         } catch (_: ClassCastException) {
             null
         }
-        val keyBytes = if (!existingB64.isNullOrBlank()) {
-            runCatching { Base64.decode(existingB64, Base64.NO_WRAP) }.getOrNull()
+        val saltBytes = if (!existingSaltB64.isNullOrBlank()) {
+            runCatching { Base64.decode(existingSaltB64, Base64.NO_WRAP) }.getOrNull()
         } else {
             null
         } ?: ByteArray(32).also { generated ->
             SecureRandom().nextBytes(generated)
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(generated + context.packageName.toByteArray(Charsets.UTF_8))
-            System.arraycopy(digest, 0, generated, 0, 32)
             prefs.edit {
                 putString(KEY_FALLBACK_WRAP, Base64.encodeToString(generated, Base64.NO_WRAP))
             }
         }
-        return SecretKeySpec(keyBytes, "AES")
+        val binding = "${context.packageName}:${Build.FINGERPRINT}:${Build.MODEL}".toByteArray(Charsets.UTF_8)
+        val derivedKey = MessageDigest.getInstance("SHA-256").digest(saltBytes + binding)
+        return SecretKeySpec(derivedKey, "AES")
     }
 
     companion object {

@@ -87,6 +87,58 @@ object LeaveAnalyticsCalculator {
         return cal.get(Calendar.MONTH)
     }
 
+    private fun belongsToSelectedYear(leave: LeaveRecord, selectedYear: Int): Boolean {
+        if (leave.startDateMillis <= 0L) return false
+        val startYear = extractYear(leave.startDateMillis)
+        if (startYear == selectedYear) return true
+        val returnYear = if (leave.returnDateMillis > 0L) extractYear(leave.returnDateMillis) else startYear
+        return startYear < selectedYear && returnYear >= selectedYear && leave.returnDateMillis > leave.startDateMillis
+    }
+
+    private fun monthIndexInSelectedYear(leave: LeaveRecord, selectedYear: Int): Int {
+        return if (extractYear(leave.startDateMillis) == selectedYear) {
+            extractMonthIndex(leave.startDateMillis)
+        } else {
+            0
+        }
+    }
+
+    private fun effectiveDaysInSelectedYear(leave: LeaveRecord, selectedYear: Int): Long {
+        if (leave.startDateMillis <= 0L || leave.returnDateMillis <= 0L) {
+            return leave.durationDays.coerceAtLeast(1L)
+        }
+        val startYear = extractYear(leave.startDateMillis)
+        val returnYear = extractYear(leave.returnDateMillis)
+        if (startYear == selectedYear && returnYear == selectedYear) {
+            return leave.durationDays.coerceAtLeast(1L)
+        }
+        val yearStart = Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedYear)
+            set(Calendar.MONTH, Calendar.JANUARY)
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val yearEnd = Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedYear)
+            set(Calendar.MONTH, Calendar.DECEMBER)
+            set(Calendar.DAY_OF_MONTH, 31)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val clippedStart = maxOf(Personnel.toStartOfDay(leave.startDateMillis), yearStart)
+        val clippedEnd = minOf(Personnel.toStartOfDay(leave.returnDateMillis), yearEnd)
+        return if (clippedEnd >= clippedStart) {
+            Personnel.inclusiveLeaveDays(clippedStart, clippedEnd).coerceAtLeast(1L)
+        } else {
+            leave.durationDays.coerceAtLeast(1L)
+        }
+    }
+
     fun computeReport(
         personnelList: List<Personnel>,
         allLeaves: List<LeaveRecord>,
@@ -104,17 +156,17 @@ object LeaveAnalyticsCalculator {
         }
         val availableYears = yearsSet.toList()
 
-        // Filter leaves that belong to selectedYear (attributed by startDateMillis year, or returnDateMillis if started before)
+        // Filter leaves that belong to selectedYear (started in selectedYear or started earlier and ending inside/after selectedYear)
         val yearLeaves = allLeaves.filter { leave ->
-            extractYear(leave.startDateMillis) == selectedYear
+            belongsToSelectedYear(leave, selectedYear)
         }
 
         val totalLeavesInYear = yearLeaves.size
-        val totalDaysInYear = yearLeaves.sumOf { it.durationDays.coerceAtLeast(1L) }
+        val totalDaysInYear = yearLeaves.sumOf { effectiveDaysInSelectedYear(it, selectedYear) }
         val avgDuration = if (totalLeavesInYear > 0) totalDaysInYear.toFloat() / totalLeavesInYear else 0f
 
         // Monthly aggregation (0..11)
-        val leavesByMonth = yearLeaves.groupBy { extractMonthIndex(it.startDateMillis) }
+        val leavesByMonth = yearLeaves.groupBy { monthIndexInSelectedYear(it, selectedYear) }
         val monthlyStats = (0..11).map { month ->
             val mLeaves = leavesByMonth[month].orEmpty()
             val topRank = mLeaves
@@ -124,7 +176,7 @@ object LeaveAnalyticsCalculator {
             MonthlyLeaveStat(
                 monthIndex = month,
                 leaveCount = mLeaves.size,
-                totalDays = mLeaves.sumOf { it.durationDays.coerceAtLeast(1L) },
+                totalDays = mLeaves.sumOf { effectiveDaysInSelectedYear(it, selectedYear) },
                 topRankRaw = topRank
             )
         }
@@ -136,7 +188,7 @@ object LeaveAnalyticsCalculator {
         val rankStats = leavesByRank.entries
             .map { (rank, list) ->
                 val count = list.size
-                val days = list.sumOf { it.durationDays.coerceAtLeast(1L) }
+                val days = list.sumOf { effectiveDaysInSelectedYear(it, selectedYear) }
                 val uniqueKeys = list.map {
                     it.registrationNumber.trim().lowercase(Locale.ROOT).ifBlank { "id_${it.personnelId}" }
                 }.toSet()
@@ -161,7 +213,7 @@ object LeaveAnalyticsCalculator {
             .entries
             .map { (type, list) ->
                 val count = list.size
-                val days = list.sumOf { it.durationDays.coerceAtLeast(1L) }
+                val days = list.sumOf { effectiveDaysInSelectedYear(it, selectedYear) }
                 val pct = if (totalLeavesInYear > 0) (count.toFloat() / totalLeavesInYear.toFloat()) * 100f else 0f
                 LeaveTypeStat(
                     leaveTypeRaw = type,
@@ -182,7 +234,7 @@ object LeaveAnalyticsCalculator {
             if (regKey.isNotBlank()) matchedKeys.add(regKey)
 
             val personAllLeaves = Personnel.findLeavesForPersonnel(person, allLeaves)
-            val personYearLeaves = personAllLeaves.filter { extractYear(it.startDateMillis) == selectedYear }
+            val personYearLeaves = personAllLeaves.filter { belongsToSelectedYear(it, selectedYear) }
             val dutyInfo = person.computeDutyReferenceInfo(allLeaves, todayMillis)
             val typeCounts = personYearLeaves.groupingBy { it.leaveType.ifBlank { "إجازة" } }.eachCount()
 
@@ -197,7 +249,7 @@ object LeaveAnalyticsCalculator {
                     isActiveInPersonnel = true,
                     isReturnedToDuty = person.isReturnedToDuty,
                     leavesCountInYear = personYearLeaves.size,
-                    totalDaysInYear = personYearLeaves.sumOf { it.durationDays.coerceAtLeast(1L) },
+                    totalDaysInYear = personYearLeaves.sumOf { effectiveDaysInSelectedYear(it, selectedYear) },
                     leavesByType = typeCounts,
                     referenceDateMillis = dutyInfo.referenceDateMillis,
                     referenceSource = dutyInfo.source,
@@ -222,7 +274,7 @@ object LeaveAnalyticsCalculator {
                 .maxWithOrNull(
                     compareBy<LeaveRecord> { it.returnDateMillis }.thenBy { it.createdAtMillis }
                 )
-            val personYearLeaves = personAllLeaves.filter { extractYear(it.startDateMillis) == selectedYear }
+            val personYearLeaves = personAllLeaves.filter { belongsToSelectedYear(it, selectedYear) }
             val refStart = Personnel.toStartOfDay((latestNonShort ?: latest).returnDateMillis)
             val daysSince = Personnel.signedDaysBetween(refStart, todayStart).coerceAtLeast(0L)
             val typeCounts = personYearLeaves.groupingBy { it.leaveType.ifBlank { "إجازة" } }.eachCount()
@@ -237,7 +289,7 @@ object LeaveAnalyticsCalculator {
                     isActiveInPersonnel = false,
                     isReturnedToDuty = true,
                     leavesCountInYear = personYearLeaves.size,
-                    totalDaysInYear = personYearLeaves.sumOf { it.durationDays.coerceAtLeast(1L) },
+                    totalDaysInYear = personYearLeaves.sumOf { effectiveDaysInSelectedYear(it, selectedYear) },
                     leavesByType = typeCounts,
                     referenceDateMillis = refStart,
                     referenceSource = ReferenceDateSource.LAST_LEAVE_RETURN,

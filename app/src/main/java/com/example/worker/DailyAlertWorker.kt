@@ -17,8 +17,10 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.data.AppDatabase
 import com.example.data.Personnel
+import com.example.data.ScheduledLeaveActivator
 import com.example.data.SettingsManager
 import com.example.data.SettingsProfile
+import com.example.util.AppLanguage
 import com.example.util.LeaveNotificationHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,6 +65,7 @@ class DailyAlertWorker(
         val nowMillis = System.currentTimeMillis()
         val store = settingsManager.storeFor(profile)
 
+        val appLang = AppLanguage.fromCode(store.language)
         if (profile == SettingsProfile.USER) {
             val chosenId = settingsManager.userSettings.selectedUserPersonnelId
             if (chosenId <= 0L) {
@@ -78,8 +81,15 @@ class DailyAlertWorker(
             }
 
             val db = AppDatabase.getDatabase(applicationContext)
-            val allPersonnel = db.personnelDao().getAllPersonnelIncludingDeletedOnce()
+            val rawPersonnel = db.personnelDao().getAllPersonnelIncludingDeletedOnce()
                 .filter { !it.isDeleted }
+            val allLeaves = db.leaveRecordDao().getAllLeavesOnce()
+            val allPersonnel = ScheduledLeaveActivator.projectEffectivePersonnelForAlerts(
+                personnelList = rawPersonnel,
+                allLeaves = allLeaves,
+                lang = appLang,
+                todayMillisSnapshot = nowMillis
+            )
             val todayStart = Personnel.toStartOfDay(nowMillis)
             val tomorrowEnd = todayStart + TimeUnit.DAYS.toMillis(2)
             val upcomingPermanence = db.permanenceDao().getAssignmentsBetween(todayStart, tomorrowEnd)
@@ -94,7 +104,8 @@ class DailyAlertWorker(
                 nowMillis = nowMillis,
                 alreadyDispatchedKeys = store.dispatchedNotificationKeys,
                 viewedKeys = store.viewedNotificationKeys,
-                onDispatchedKeys = { keys -> store.markNotificationsDispatched(keys) }
+                onDispatchedKeys = { keys -> store.markNotificationsDispatched(keys) },
+                leaveRecords = allLeaves
             )
             DailyAlertScheduler.scheduleDailyCheck(applicationContext, targetHour, targetMinute)
             return@withContext Result.success()
@@ -102,8 +113,15 @@ class DailyAlertWorker(
 
         // Administrator periodic background check with persistent dispatch/viewed deduplication
         val db = AppDatabase.getDatabase(applicationContext)
+        ScheduledLeaveActivator.activateDueScheduledLeavesInDb(
+            personnelDao = db.personnelDao(),
+            leaveRecordDao = db.leaveRecordDao(),
+            lang = appLang,
+            todayMillisSnapshot = nowMillis
+        )
         val allPersonnel = db.personnelDao().getAllPersonnelIncludingDeletedOnce()
             .filter { !it.isDeleted }
+        val allLeaves = db.leaveRecordDao().getAllLeavesOnce()
         val todayStart = Personnel.toStartOfDay(nowMillis)
         val tomorrowEnd = todayStart + TimeUnit.DAYS.toMillis(2)
         val upcomingPermanence = db.permanenceDao().getAssignmentsBetween(todayStart, tomorrowEnd)
@@ -118,7 +136,8 @@ class DailyAlertWorker(
             nowMillis = nowMillis,
             alreadyDispatchedKeys = store.dispatchedNotificationKeys,
             viewedKeys = store.viewedNotificationKeys,
-            onDispatchedKeys = { keys -> store.markNotificationsDispatched(keys) }
+            onDispatchedKeys = { keys -> store.markNotificationsDispatched(keys) },
+            leaveRecords = allLeaves
         )
         DailyAlertScheduler.scheduleDailyCheck(applicationContext)
         Result.success()

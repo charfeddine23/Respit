@@ -111,7 +111,11 @@ sealed class UndoAction(val description: String) {
         val leave: LeaveRecord,
         val previousPersonnel: Personnel?
     ) : UndoAction("تراجع عن حذف سجل الإجازة")
-    data class Imported(val previousList: List<Personnel>) : UndoAction("تراجع عن استيراد البيانات")
+    data class Imported(
+        val previousList: List<Personnel>,
+        val previousPermanence: List<PermanenceAssignment> = emptyList(),
+        val previousCustomOrderIds: List<Long> = emptyList()
+    ) : UndoAction("تراجع عن استيراد البيانات")
 
     fun getDescription(lang: AppLanguage): String = when (this) {
         is Deleted -> AppStrings.get("undo_deleted", lang)
@@ -1268,7 +1272,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             lang = currentLanguage.value.code,
             alreadyDispatchedKeys = store.dispatchedNotificationKeys,
             viewedKeys = store.viewedNotificationKeys,
-            onDispatchedKeys = { dispatched -> store.markNotificationsDispatched(dispatched) }
+            onDispatchedKeys = { dispatched -> store.markNotificationsDispatched(dispatched) },
+            leaveRecords = allLeaves.value
         )
     }
 
@@ -1546,7 +1551,29 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 is UndoAction.Imported -> {
-                    repository.clearAndReset(action.previousList)
+                    val todayStart = dayRefreshTrigger.value
+                    withContext(Dispatchers.IO) {
+                        permanenceSyncMutex.withLock {
+                            repository.restorePersonnelAndPermanenceSnapshot(
+                                personnelList = action.previousList,
+                                permanenceList = action.previousPermanence
+                            )
+                            val activeRestored = action.previousList.filter { !it.isDeleted }
+                            val restoredLeaves = repository.getAllLeavesOnce()
+                            if (action.previousPermanence.isNotEmpty()) {
+                                lastSyncedPermanenceInputSignature = buildPermanenceInputSignature(
+                                    personnelSnapshot = activeRestored,
+                                    leavesSnapshot = restoredLeaves,
+                                    orderSnapshot = action.previousCustomOrderIds,
+                                    todayStart = todayStart
+                                )
+                            } else {
+                                lastSyncedPermanenceInputSignature = null
+                            }
+                        }
+                    }
+                    settingsManager.permanenceCustomOrderIds = action.previousCustomOrderIds
+                    permanenceCustomOrderIds.value = action.previousCustomOrderIds
                 }
             }
             lastUndoAction.value = null
@@ -1749,67 +1776,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun isCompletedLeaveStatusText(statusText: String): Boolean {
-        val lower = statusText.trim().lowercase(Locale.getDefault())
-        return lower.contains("مكتملة") ||
-            lower.contains("مستأنف") ||
-            lower.contains("completed") ||
-            lower.contains("returned") ||
-            lower.contains("terminé") ||
-            lower.contains("repris") ||
-            lower.contains("yemmed") ||
-            lower.contains("yuɣal")
-    }
-
     private suspend fun activateDueScheduledLeavesIfNeeded(todayMillisSnapshot: Long) {
         if (isReadOnlyUser || currentAccessRole.value == AppAccessRole.USER) return
-        val todayStart = Personnel.toStartOfDay(todayMillisSnapshot)
-        val personnelSnapshot = repository.getAllPersonnelIncludingDeletedOnce().filter { !it.isDeleted }
-        if (personnelSnapshot.isEmpty()) return
-        val leavesSnapshot = repository.getAllLeavesOnce()
-        if (leavesSnapshot.isEmpty()) return
-        val lang = currentLanguage.value
-        var anyActivated = false
-
-        for (person in personnelSnapshot) {
-            if (!person.isReturnedToDuty &&
-                person.status in setOf(LeaveStatus.AT_HOME, LeaveStatus.RETURNING_TODAY, LeaveStatus.OVERDUE)
-            ) {
-                continue
-            }
-            val dueRecord = Personnel.findLeavesForPersonnel(person, leavesSnapshot)
-                .filter { rec ->
-                    !com.example.data.isShortLeaveType(rec.leaveType) &&
-                        rec.startDateMillis > 0L &&
-                        rec.returnDateMillis >= rec.startDateMillis &&
-                        !isCompletedLeaveStatusText(rec.statusText)
-                }
-                .firstOrNull { rec ->
-                    val rStart = Personnel.toStartOfDay(rec.startDateMillis)
-                    val rReturn = Personnel.toStartOfDay(rec.returnDateMillis)
-                    todayStart in rStart..rReturn
-                } ?: continue
-
-            val rStart = Personnel.toStartOfDay(dueRecord.startDateMillis)
-            val rReturn = Personnel.toStartOfDay(dueRecord.returnDateMillis)
-            val alreadyMatches = !person.isReturnedToDuty &&
-                Personnel.toStartOfDay(person.startDateMillis) == rStart &&
-                Personnel.toStartOfDay(person.returnDateMillis) == rReturn &&
-                person.leaveType == dueRecord.leaveType
-            if (alreadyMatches) continue
-
-            val activatedPerson = person.copy(
-                leaveType = dueRecord.leaveType,
-                startDateMillis = rStart,
-                returnDateMillis = rReturn,
-                isReturnedToDuty = false
-            )
-            repository.update(activatedPerson)
-            repository.updateLeave(
-                dueRecord.copy(statusText = activatedPerson.status.getCompactBadgeLabel(lang))
-            )
-            anyActivated = true
-        }
+        val anyActivated = repository.activateDueScheduledLeaves(
+            lang = currentLanguage.value,
+            todayMillisSnapshot = todayMillisSnapshot
+        )
         if (anyActivated) {
             notifyLocalDataModified()
         }
@@ -2393,89 +2365,134 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
             viewModelScope.launch {
                 try {
-                    val current = allPersonnel.value
-                    lastUndoAction.value = UndoAction.Imported(current)
-
+                    val importedOrderIds = mutableListOf<Long>()
+                    val todayStart = dayRefreshTrigger.value
+                    val previousOrderSnapshot = permanenceCustomOrderIds.value
                     withContext(Dispatchers.IO) {
-                        if (replaceAll) {
-                            repository.clearPersonnel()
-                        }
+                        permanenceSyncMutex.withLock {
+                            val previousPersonnelSnapshot = repository.getAllPersonnelIncludingDeletedOnce()
+                            val previousPermanenceSnapshot = repository.getAllPermanenceOnce()
+                            lastUndoAction.value = UndoAction.Imported(
+                                previousList = previousPersonnelSnapshot,
+                                previousPermanence = previousPermanenceSnapshot,
+                                previousCustomOrderIds = previousOrderSnapshot
+                            )
 
-                        val oldIdToNewId = mutableMapOf<Long, Long>()
-                        val regToNewId = mutableMapOf<String, Long>()
-                        val insertedPersonnel = mutableListOf<Personnel>()
-
-                        parsed.personnelList.forEach { p ->
-                            val entityToInsert = if (replaceAll && p.id > 0L) p else p.copy(id = 0L)
-                            val newId = repository.insert(entityToInsert)
-                            if (p.id > 0L) {
-                                oldIdToNewId[p.id] = newId
+                            val existingByReg = if (!replaceAll) {
+                                previousPersonnelSnapshot
+                                    .sortedBy { it.isDeleted }
+                                    .mapNotNull { existing ->
+                                        val key = existing.registrationNumber.trim().lowercase(Locale.getDefault())
+                                        if (key.isNotBlank()) key to existing else null
+                                    }
+                                    .toMap()
+                            } else {
+                                emptyMap()
                             }
-                            val normReg = p.registrationNumber.trim()
-                            if (normReg.isNotBlank()) {
-                                regToNewId[normReg.lowercase(Locale.getDefault())] = newId
-                            }
-                            val inserted = entityToInsert.copy(id = newId)
-                            insertedPersonnel.add(inserted)
-                        }
 
-                        // Restore archived leave records when present, deduplicating by regNo + dates
-                        if (parsed.leaveRecords.isNotEmpty()) {
-                            parsed.leaveRecords.forEach { leave ->
-                                val mappedPersonnelId = oldIdToNewId[leave.personnelId]
-                                    ?: regToNewId[leave.registrationNumber.trim().lowercase(Locale.getDefault())]
-                                    ?: leave.personnelId
-                                if (leave.startDateMillis > 0L && leave.returnDateMillis > 0L) {
-                                    val existsById = mappedPersonnelId > 0L &&
-                                        repository.countExactLeave(mappedPersonnelId, leave.startDateMillis, leave.returnDateMillis) > 0
-                                    val existsByReg = leave.registrationNumber.isNotBlank() &&
-                                        repository.countExactLeaveByReg(leave.registrationNumber, leave.startDateMillis, leave.returnDateMillis) > 0
-                                    if (!existsById && !existsByReg) {
-                                        repository.insertLeave(leave.copy(id = 0L, personnelId = mappedPersonnelId))
+                            if (replaceAll) {
+                                repository.clearPersonnel()
+                            }
+
+                            val oldIdToNewId = mutableMapOf<Long, Long>()
+                            val regToNewId = mutableMapOf<String, Long>()
+                            val insertedPersonnel = mutableListOf<Personnel>()
+
+                            parsed.personnelList.forEach { p ->
+                                val normRegLower = p.registrationNumber.trim().lowercase(Locale.getDefault())
+                                val existingMatch = if (!replaceAll && normRegLower.isNotBlank()) {
+                                    existingByReg[normRegLower]
+                                } else {
+                                    null
+                                }
+                                val resolvedId: Long
+                                val savedEntity: Personnel
+                                if (existingMatch != null) {
+                                    val mergedEntity = p.copy(
+                                        id = existingMatch.id,
+                                        addedAtMillis = if (p.addedAtMillis > 0L) p.addedAtMillis else existingMatch.addedAtMillis
+                                    )
+                                    repository.update(mergedEntity)
+                                    resolvedId = existingMatch.id
+                                    savedEntity = mergedEntity
+                                } else {
+                                    val entityToInsert = if (replaceAll && p.id > 0L) p else p.copy(id = 0L)
+                                    resolvedId = repository.insert(entityToInsert)
+                                    savedEntity = entityToInsert.copy(id = resolvedId)
+                                }
+                                if (p.id > 0L) {
+                                    oldIdToNewId[p.id] = resolvedId
+                                }
+                                if (normRegLower.isNotBlank()) {
+                                    regToNewId[normRegLower] = resolvedId
+                                }
+                                insertedPersonnel.add(savedEntity)
+                            }
+
+                            // Restore archived leave records when present, deduplicating by regNo + dates
+                            if (parsed.leaveRecords.isNotEmpty()) {
+                                parsed.leaveRecords.forEach { leave ->
+                                    val mappedPersonnelId = oldIdToNewId[leave.personnelId]
+                                        ?: regToNewId[leave.registrationNumber.trim().lowercase(Locale.getDefault())]
+                                        ?: leave.personnelId
+                                    if (leave.startDateMillis > 0L && leave.returnDateMillis > 0L) {
+                                        val existsById = mappedPersonnelId > 0L &&
+                                            repository.countExactLeave(mappedPersonnelId, leave.startDateMillis, leave.returnDateMillis) > 0
+                                        val existsByReg = leave.registrationNumber.isNotBlank() &&
+                                            repository.countExactLeaveByReg(leave.registrationNumber, leave.startDateMillis, leave.returnDateMillis) > 0
+                                        if (!existsById && !existsByReg) {
+                                            repository.insertLeave(leave.copy(id = 0L, personnelId = mappedPersonnelId))
+                                        }
                                     }
                                 }
                             }
-                        }
 
-                        // Ensure current active/completed leaves for imported personnel are recorded when valid
-                        insertedPersonnel.forEach { p ->
-                            if (p.startDateMillis > 0L && p.returnDateMillis > 0L) {
-                                if (!p.isReturnedToDuty) {
-                                    autoRecordLeaveIfNeeded(p)
-                                } else {
-                                    markLeaveRecordCompleted(p)
+                            // Ensure current active/completed leaves for imported personnel are recorded when valid
+                            insertedPersonnel.forEach { p ->
+                                if (p.startDateMillis > 0L && p.returnDateMillis > 0L) {
+                                    if (!p.isReturnedToDuty) {
+                                        autoRecordLeaveIfNeeded(p)
+                                    } else {
+                                        markLeaveRecordCompleted(p)
+                                    }
                                 }
                             }
-                        }
-                        if (replaceAll) {
-                            repository.clearAllPermanence()
-                        }
+                            if (replaceAll) {
+                                repository.clearAllPermanence()
+                            }
 
-                        if (parsed.permanenceAssignments.isNotEmpty()) {
-                            val remappedPermanence = parsed.permanenceAssignments.map { pa ->
-                                val mappedId = oldIdToNewId[pa.personnelId] ?: pa.personnelId
-                                pa.copy(id = 0L, personnelId = mappedId)
+                            if (parsed.permanenceAssignments.isNotEmpty()) {
+                                val remappedPermanence = parsed.permanenceAssignments.map { pa ->
+                                    val mappedId = oldIdToNewId[pa.personnelId] ?: pa.personnelId
+                                    pa.copy(id = 0L, personnelId = mappedId)
+                                }
+                                repository.upsertPermanenceAll(remappedPermanence)
                             }
-                            repository.upsertPermanenceAll(remappedPermanence)
-                        }
-                        val importedOrderIds = mutableListOf<Long>()
-                        if (parsed.permanenceAssignments.isNotEmpty() || !parsed.settings?.permanenceCustomOrderIds.isNullOrEmpty()) {
-                            // Remapping happens on main/after DB mapping
-                            parsed.settings?.permanenceCustomOrderIds?.forEach { oldId ->
-                                val mapped = oldIdToNewId[oldId] ?: oldId
-                                if (mapped > 0L && mapped !in importedOrderIds) {
-                                    importedOrderIds += mapped
+                            if (parsed.permanenceAssignments.isNotEmpty() || !parsed.settings?.permanenceCustomOrderIds.isNullOrEmpty()) {
+                                parsed.settings?.permanenceCustomOrderIds?.forEach { oldId ->
+                                    val mapped = oldIdToNewId[oldId] ?: oldId
+                                    if (mapped > 0L && mapped !in importedOrderIds) {
+                                        importedOrderIds += mapped
+                                    }
                                 }
                             }
-                        }
-                        if (replaceAll) {
-                            withContext(Dispatchers.Main) {
-                                if (importedOrderIds.isNotEmpty()) {
-                                    settingsManager.permanenceCustomOrderIds = importedOrderIds
-                                    permanenceCustomOrderIds.value = importedOrderIds
-                                }
+
+                            if (parsed.permanenceAssignments.isNotEmpty()) {
+                                val activePostImport = repository.getAllPersonnelIncludingDeletedOnce().filter { !it.isDeleted }
+                                val leavesPostImport = repository.getAllLeavesOnce()
+                                val effectiveOrder = if (replaceAll && importedOrderIds.isNotEmpty()) importedOrderIds else previousOrderSnapshot
+                                lastSyncedPermanenceInputSignature = buildPermanenceInputSignature(
+                                    personnelSnapshot = activePostImport,
+                                    leavesSnapshot = leavesPostImport,
+                                    orderSnapshot = effectiveOrder,
+                                    todayStart = todayStart
+                                )
                             }
                         }
+                    }
+                    if (replaceAll && importedOrderIds.isNotEmpty()) {
+                        settingsManager.permanenceCustomOrderIds = importedOrderIds
+                        permanenceCustomOrderIds.value = importedOrderIds
                     }
 
                     // Restore app settings on full-replace import when included in backup
@@ -2670,8 +2687,16 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun clearAllRoomData() {
         if (isReadOnlyUser) return
         viewModelScope.launch {
-            // Only clear personnel table; leave records are permanent and can NEVER be deleted
-            repository.clearPersonnel()
+            withContext(Dispatchers.IO) {
+                permanenceSyncMutex.withLock {
+                    // Clear personnel and permanence tables; leave records are permanent and can NEVER be deleted
+                    repository.clearPersonnel()
+                    repository.clearAllPermanence()
+                    lastSyncedPermanenceInputSignature = null
+                }
+            }
+            settingsManager.permanenceCustomOrderIds = emptyList()
+            permanenceCustomOrderIds.value = emptyList()
             notifyLocalDataModified()
         }
     }

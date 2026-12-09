@@ -205,6 +205,25 @@ object AppUpdateManager {
             val l = localParts.getOrElse(i) { 0 }
             if (r != l) return r.compareTo(l)
         }
+        val remotePre = extractPreReleaseIdentifiers(remote)
+        val localPre = extractPreReleaseIdentifiers(local)
+        if (remotePre.isEmpty() && localPre.isEmpty()) return 0
+        if (remotePre.isEmpty()) return 1 // stable > pre-release
+        if (localPre.isEmpty()) return -1 // pre-release < stable
+        val maxPre = maxOf(remotePre.size, localPre.size)
+        for (i in 0 until maxPre) {
+            val rId = remotePre.getOrNull(i) ?: return -1
+            val lId = localPre.getOrNull(i) ?: return 1
+            val rNum = rId.toIntOrNull()
+            val lNum = lId.toIntOrNull()
+            val cmp = when {
+                rNum != null && lNum != null -> rNum.compareTo(lNum)
+                rNum != null -> -1 // numeric identifiers have lower precedence than non-numeric
+                lNum != null -> 1
+                else -> rId.lowercase().compareTo(lId.lowercase())
+            }
+            if (cmp != 0) return cmp
+        }
         return 0
     }
 
@@ -216,6 +235,15 @@ object AppUpdateManager {
             .mapNotNull { part ->
                 part.filter { it.isDigit() }.toIntOrNull()
             }
+    }
+
+    private fun extractPreReleaseIdentifiers(version: String): List<String> {
+        val coreAndMeta = version.trim().removePrefix("v").removePrefix("V")
+            .substringBefore("+")
+        if (!coreAndMeta.contains("-")) return emptyList()
+        val pre = coreAndMeta.substringAfter("-").trim()
+        if (pre.isEmpty()) return emptyList()
+        return pre.split(".").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     suspend fun downloadApkInApp(

@@ -96,6 +96,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.fragment.app.FragmentActivity
+import com.example.cloud.CloudSyncPhase
+import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.data.LeaveRecord
 import com.example.data.Personnel
 import com.example.data.formatLeaveType
@@ -153,6 +155,7 @@ fun RoomDatabaseScreen(
     val leavesList by viewModel.allLeaves.collectAsState()
     val personnelCount by viewModel.personnelCount.collectAsState()
     val leavesCount by viewModel.leavesCount.collectAsState()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -429,7 +432,8 @@ fun RoomDatabaseScreen(
                                         isDarkMode = effectiveDark,
                                         currentLang = currentLang,
                                         personnelCount = personnelCount,
-                                        leavesCount = leavesCount
+                                        leavesCount = leavesCount,
+                                        cloudSyncState = cloudSyncState
                                     )
                                 }
                             }
@@ -1295,7 +1299,8 @@ private fun RoomDiagnosticsCard(
     isDarkMode: Boolean,
     currentLang: AppLanguage,
     personnelCount: Int,
-    leavesCount: Int
+    leavesCount: Int,
+    cloudSyncState: CloudSyncStatusSnapshot
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
@@ -1303,6 +1308,14 @@ private fun RoomDiagnosticsCard(
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
     val accent = preset?.primary ?: MaterialTheme.colorScheme.primary
     val recUnit = AppStrings.get("room_diag_records_unit", currentLang)
+    val (cloudStatusValue, cloudStatusColor) = when (cloudSyncState.phase) {
+        CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_synced", currentLang) to EmeraldSuccess
+        CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_syncing", currentLang) to accent
+        CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_offline", currentLang) to Color(0xFFF59E0B)
+        CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_error", currentLang) to RedDanger
+        CloudSyncPhase.IDLE -> AppStrings.get("cloud_sync_title", currentLang) to accent
+        CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("room_diag_local_only", currentLang) to accent
+    }
 
     Box(
         modifier = Modifier
@@ -1351,7 +1364,7 @@ private fun RoomDiagnosticsCard(
             Spacer(modifier = Modifier.height(14.dp))
 
             DiagnosticRow(AppStrings.get("room_diag_db_file", currentLang), "personnel_leaves_db", textPrimary, textSecondary)
-            DiagnosticRow(AppStrings.get("room_diag_version", currentLang), "10 (WAL Mode)", textPrimary, textSecondary)
+            DiagnosticRow(AppStrings.get("room_diag_version", currentLang), "11 (WAL Mode)", textPrimary, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_orm", currentLang), "AndroidX Room 2.7.0 (KSP)", textPrimary, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_concurrency", currentLang), "Coroutines & Flow (IO)", textPrimary, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_pattern", currentLang), "Repository Pattern", textPrimary, textSecondary)
@@ -1359,7 +1372,7 @@ private fun RoomDiagnosticsCard(
             DiagnosticRow(AppStrings.get("room_diag_personnel_rows", currentLang), "$personnelCount $recUnit", EmeraldSuccess, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_leaves_rows", currentLang), "$leavesCount $recUnit", accent, textSecondary)
             DiagnosticRow(AppStrings.get("room_diag_sandbox", currentLang), AppStrings.get("room_diag_sandbox_val", currentLang), textPrimary, textSecondary)
-            DiagnosticRow(AppStrings.get("room_diag_cloud", currentLang), AppStrings.get("room_diag_local_only", currentLang), accent, textSecondary)
+            DiagnosticRow(AppStrings.get("room_diag_cloud", currentLang), cloudStatusValue, cloudStatusColor, textSecondary)
         }
     }
 }

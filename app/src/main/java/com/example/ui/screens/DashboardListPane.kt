@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,7 +37,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,15 +159,42 @@ fun DashboardListPane(
     val dashAccent = activeThemePreset?.primary
         ?: if (effectiveDashDark) CyanGlow else HomeIndigoAccent
 
-    val greetingKey = remember(todayMillis, resumeRefreshCount) {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    var liveClockMillis by remember(todayMillis, resumeRefreshCount) {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                liveClockMillis = System.currentTimeMillis()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+        runCatching { context.registerReceiver(receiver, filter) }
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    val effectiveHeaderTimeMillis = remember(todayMillis, liveClockMillis) {
+        if (Personnel.toStartOfDay(todayMillis) != Personnel.toStartOfDay(System.currentTimeMillis())) {
+            todayMillis
+        } else {
+            liveClockMillis
+        }
+    }
+    val greetingKey = remember(effectiveHeaderTimeMillis, resumeRefreshCount) {
+        val hour = Calendar.getInstance().apply { timeInMillis = effectiveHeaderTimeMillis }.get(Calendar.HOUR_OF_DAY)
         when {
             hour < 12 -> "greeting_morning"
             hour < 17 -> "greeting_afternoon"
             else -> "greeting_evening"
         }
     }
-    val formattedDatePill = remember(currentLang, todayMillis, resumeRefreshCount) {
+    val formattedDatePill = remember(currentLang, effectiveHeaderTimeMillis, resumeRefreshCount) {
         val locale = when (currentLang) {
             AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
             AppLanguage.FRENCH -> Locale.FRENCH
@@ -168,7 +202,7 @@ fun DashboardListPane(
             AppLanguage.ENGLISH -> Locale.ENGLISH
         }
         SimpleDateFormat("EEE, MMM d", locale)
-            .format(Date())
+            .format(Date(effectiveHeaderTimeMillis))
     }
 
     LazyColumn(

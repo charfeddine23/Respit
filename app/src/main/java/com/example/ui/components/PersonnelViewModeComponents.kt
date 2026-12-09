@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -61,7 +62,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -200,7 +200,7 @@ fun PersonnelViewMode.iconVector(): ImageVector = when (this) {
     PersonnelViewMode.GRID -> Icons.Default.GridView
     PersonnelViewMode.DETAILED_CARDS -> Icons.Default.ViewAgenda
     PersonnelViewMode.GLASS_EXECUTIVE -> Icons.Default.AutoAwesome
-    PersonnelViewMode.COMPACT_LIST -> Icons.Default.ViewList
+    PersonnelViewMode.COMPACT_LIST -> Icons.AutoMirrored.Filled.ViewList
     PersonnelViewMode.TIMELINE_ROSTER -> Icons.Default.Timeline
 }
 

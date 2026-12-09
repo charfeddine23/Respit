@@ -650,7 +650,7 @@ fun AccountProfileScreen(
                                 textSecondary = textSecondary
                             )
 
-                            val screenshotProtected = isReadOnly || isNoScreenshotEnabled
+                            val screenshotProtected = isNoScreenshotEnabled
                             AccountInfoRow(
                                 icon = Icons.Default.ScreenshotMonitor,
                                 label = AppStrings.get("account_security_screenshot", currentLang),

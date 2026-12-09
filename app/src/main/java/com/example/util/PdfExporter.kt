@@ -405,10 +405,16 @@ object PdfExporter {
             val itemsPerPage = 31
             val chunks = summary.dayEvaluations.chunked(itemsPerPage).ifEmpty { listOf(emptyList()) }
 
+            val pdfTitle = AppStrings.get("permanence_pdf_title", lang)
+            val colDate = AppStrings.get("permanence_pdf_col_date", lang)
+            val colPerson = AppStrings.get("permanence_pdf_col_person", lang)
+            val colRank = AppStrings.get("permanence_pdf_col_rank", lang)
+            val colType = AppStrings.get("permanence_pdf_col_type", lang)
+
             chunks.forEachIndexed { pageIdx, rows ->
                 val canvas: Canvas = pdfAdapter.startPage(pageWidth, pageHeight, pageIdx + 1)
 
-                canvas.drawText("Permanence du bureau", pageWidth / 2f, 40f, titlePaint)
+                canvas.drawText(ellipsizeText(pdfTitle, titlePaint, 520f), pageWidth / 2f, 40f, titlePaint)
                 canvas.drawText(
                     ellipsizeText("$monthLabel  •  ${summary.totalAssignedDays}/${summary.daysInMonth}", subPaint, 520f),
                     pageWidth / 2f,
@@ -424,15 +430,15 @@ object PdfExporter {
                 canvas.drawRect(margin, tableTop, pageWidth - margin, tableTop + 24f, borderPaint)
 
                 if (isRtl) {
-                    canvas.drawText(ellipsizeText("التاريخ / اليوم", headerPaint, 150f), 564f, tableTop + 16f, headerPaint)
-                    canvas.drawText(ellipsizeText("الفرد المناوب", headerPaint, 180f), 400f, tableTop + 16f, headerPaint)
-                    canvas.drawText(ellipsizeText("الرتبة", headerPaint, 110f), 210f, tableTop + 16f, headerPaint)
-                    canvas.drawText(ellipsizeText("النوع", headerPaint, 72f), 96f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colDate, headerPaint, 150f), 564f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colPerson, headerPaint, 180f), 400f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colRank, headerPaint, 110f), 210f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colType, headerPaint, 72f), 96f, tableTop + 16f, headerPaint)
                 } else {
-                    canvas.drawText(ellipsizeText("Date / Jour", headerPaint, 150f), 30f, tableTop + 16f, headerPaint)
-                    canvas.drawText(ellipsizeText("Personnel", headerPaint, 180f), 192f, tableTop + 16f, headerPaint)
-                    canvas.drawText(ellipsizeText("Grade", headerPaint, 110f), 382f, tableTop + 16f, headerPaint)
-                    canvas.drawText(ellipsizeText("Type", headerPaint, 72f), 498f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colDate, headerPaint, 150f), 30f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colPerson, headerPaint, 180f), 192f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colRank, headerPaint, 110f), 382f, tableTop + 16f, headerPaint)
+                    canvas.drawText(ellipsizeText(colType, headerPaint, 72f), 498f, tableTop + 16f, headerPaint)
                 }
 
                 var y = tableTop + 24f

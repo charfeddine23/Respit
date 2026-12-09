@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import com.example.MainActivity
 import com.example.R
+import com.example.data.LeaveRecord
 import com.example.data.LeaveStatus
 import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
@@ -274,7 +275,8 @@ object LeaveNotificationHelper {
         nowMillis: Long = System.currentTimeMillis(),
         alreadyDispatchedKeys: Set<String> = emptySet(),
         viewedKeys: Set<String> = emptySet(),
-        onDispatchedKeys: (Set<String>) -> Unit = {}
+        onDispatchedKeys: (Set<String>) -> Unit = {},
+        leaveRecords: List<LeaveRecord> = emptyList()
     ): Int {
         val scopedList = when {
             scopedPersonnelId != null && scopedPersonnelId > 0L -> {
@@ -298,7 +300,8 @@ object LeaveNotificationHelper {
             nowMillis = nowMillis,
             alreadyDispatchedKeys = blockedKeys,
             viewedKeys = viewedKeys,
-            onDispatchedKeys = { newlyDispatched.addAll(it) }
+            onDispatchedKeys = { newlyDispatched.addAll(it) },
+            leaveRecords = leaveRecords
         )
         if (!hasNotificationPermission(context)) {
             if (newlyDispatched.isNotEmpty()) onDispatchedKeys(newlyDispatched)
@@ -349,7 +352,8 @@ object LeaveNotificationHelper {
         nowMillis: Long = System.currentTimeMillis(),
         alreadyDispatchedKeys: Set<String> = emptySet(),
         viewedKeys: Set<String> = emptySet(),
-        onDispatchedKeys: (Set<String>) -> Unit = {}
+        onDispatchedKeys: (Set<String>) -> Unit = {},
+        leaveRecords: List<LeaveRecord> = emptyList()
     ): Int {
         if (!hasNotificationPermission(context)) return 0
         createNotificationChannel(context, lang)
@@ -398,6 +402,26 @@ object LeaveNotificationHelper {
                         sendApproachingReturnNotification(context, p, daysUntilReturn, appLang, key)
                         newlyDispatched.add(key)
                         summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${p.formattedReturnDate}")
+                    }
+                }
+            }
+
+            if (leaveRecords.isNotEmpty() && !p.isDeleted) {
+                Personnel.findUpcomingScheduledLeaves(p, leaveRecords, nowMillis).forEach { rec ->
+                    val rStart = Personnel.toStartOfDay(rec.startDateMillis)
+                    val daysToScheduled = Personnel.signedDaysBetween(today, rStart)
+                    if (daysToScheduled in 1..2) {
+                        val key = buildOccurrenceKey("APPROACHING_START", p.id, rec.startDateMillis)
+                        if (key !in blockedKeys && key !in newlyDispatched) {
+                            val previewPerson = p.copy(
+                                leaveType = rec.leaveType,
+                                startDateMillis = rec.startDateMillis,
+                                returnDateMillis = rec.returnDateMillis
+                            )
+                            sendApproachingStartNotification(context, previewPerson, daysToScheduled, appLang, key)
+                            newlyDispatched.add(key)
+                            summaryLines.add("${formatRank(p.rank, appLang)} ${p.getLocalizedName(appLang)} — ${previewPerson.formattedStartDate}")
+                        }
                     }
                 }
             }

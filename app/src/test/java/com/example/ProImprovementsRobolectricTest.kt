@@ -891,4 +891,213 @@ class ProImprovementsRobolectricTest {
         assertEquals("2026-03-15", plain)
         assertEquals("\u200E2026-03-15\u200E", bidi)
     }
+
+    @Test
+    fun leaveAnalyticsCalculator_includesCrossYearLeavesInBothYearsWithClippedDays() {
+        fun dayMillis(year: Int, monthZeroBased: Int, day: Int): Long {
+            return Calendar.getInstance().apply {
+                set(year, monthZeroBased, day, 0, 0, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+
+        val p = Personnel(
+            id = 10L,
+            fullName = "كريم عبوري",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-CROSS",
+            startDateMillis = dayMillis(2025, Calendar.DECEMBER, 28),
+            returnDateMillis = dayMillis(2026, Calendar.JANUARY, 5),
+            isReturnedToDuty = true
+        )
+        val crossLeave = com.example.data.LeaveRecord(
+            id = 1L,
+            personnelId = 10L,
+            personnelName = p.fullName,
+            rank = p.rank,
+            registrationNumber = p.registrationNumber,
+            leaveType = "عطلة سنوية",
+            startDateMillis = p.startDateMillis,
+            returnDateMillis = p.returnDateMillis,
+            durationDays = 9L
+        )
+
+        val report2025 = com.example.data.LeaveAnalyticsCalculator.computeReport(
+            personnelList = listOf(p),
+            allLeaves = listOf(crossLeave),
+            selectedYear = 2025,
+            dutyThresholdDays = 45,
+            todayMillis = dayMillis(2026, Calendar.FEBRUARY, 1)
+        )
+        val report2026 = com.example.data.LeaveAnalyticsCalculator.computeReport(
+            personnelList = listOf(p),
+            allLeaves = listOf(crossLeave),
+            selectedYear = 2026,
+            dutyThresholdDays = 45,
+            todayMillis = dayMillis(2026, Calendar.FEBRUARY, 1)
+        )
+
+        assertEquals(1, report2025.totalLeavesInYear)
+        assertEquals(4L, report2025.totalDaysInYear) // Dec 28..31
+        assertEquals(1, report2025.monthlyStats[Calendar.DECEMBER].leaveCount)
+
+        assertEquals(1, report2026.totalLeavesInYear)
+        assertEquals(5L, report2026.totalDaysInYear) // Jan 1..5
+        assertEquals(1, report2026.monthlyStats[Calendar.JANUARY].leaveCount)
+        assertEquals(1, report2026.personnelAnnualStats.first().leavesCountInYear)
+    }
+
+    @Test
+    fun appUpdateManager_comparesPreReleaseAndStableSemVerCorrectly() {
+        assertTrue(AppUpdateManager.compareVersions("1.43.0", "1.43.0-beta") > 0)
+        assertTrue(AppUpdateManager.compareVersions("1.43.0-beta", "1.43.0") < 0)
+        assertTrue(AppUpdateManager.compareVersions("1.43.0-rc.1", "1.43.0-beta.2") > 0)
+        assertTrue(AppUpdateManager.compareVersions("1.43.0-beta.10", "1.43.0-beta.2") > 0)
+        assertEquals(0, AppUpdateManager.compareVersions("v1.43.0-rc.1", "1.43.0-rc.1"))
+    }
+
+    @Test
+    fun importMergeDeduplicatesAndUndoRestoresTrashAndPermanenceSnapshot() {
+        val db = AppDatabase.getDatabase(context)
+        val activePerson = Personnel(
+            id = 1L,
+            fullName = "فرد نشط",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-UNQ-1",
+            startDateMillis = 0L,
+            returnDateMillis = 0L,
+            isReturnedToDuty = true
+        )
+        val trashedPerson = Personnel(
+            id = 2L,
+            fullName = "فرد محذوف",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DZ-UNQ-2",
+            startDateMillis = 0L,
+            returnDateMillis = 0L,
+            isReturnedToDuty = true,
+            isDeleted = true,
+            deletedAtMillis = 123_456L
+        )
+        val perm = PermanenceAssignment(
+            yearMonth = "2026-12",
+            dayOfMonth = 5,
+            dateMillis = startOfDayOffset(5),
+            dayOfWeek = Calendar.SATURDAY,
+            isWeekendDay = true,
+            personnelId = 1L,
+            isLocked = true
+        )
+        runBlocking(Dispatchers.IO) {
+            db.personnelDao().insertAll(listOf(activePerson, trashedPerson))
+            db.permanenceDao().upsert(perm)
+        }
+
+        val vm = PersonnelViewModel(context.applicationContext as Application)
+        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        vm.updatePermanenceCustomOrder(listOf(1L), regenerateCurrentMonth = false)
+        repeat(20) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+
+        val mergePayload = """
+            {
+              "version": 3,
+              "personnel": [
+                {
+                  "id": 999,
+                  "fullName": "فرد نشط محدث",
+                  "rank": "عريف أول - Caporal-Chef",
+                  "registrationNumber": "DZ-UNQ-1",
+                  "startDateMillis": 0,
+                  "returnDateMillis": 0,
+                  "isReturnedToDuty": true,
+                  "leaveType": "",
+                  "wilaya": "16 - الجزائر - Alger",
+                  "notes": ""
+                }
+              ],
+              "permanenceAssignments": [
+                {
+                  "yearMonth": "2026-12",
+                  "dayOfMonth": 5,
+                  "dateMillis": ${startOfDayOffset(5)},
+                  "dayOfWeek": ${Calendar.SATURDAY},
+                  "isWeekendDay": true,
+                  "weekendGroupId": "",
+                  "personnelId": 999,
+                  "isLocked": false,
+                  "updatedAtMillis": 1000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        var importDone = false
+        var importSuccess = false
+        vm.importPersonnelFromJson(mergePayload, replaceAll = false) { ok, _ ->
+            importSuccess = ok
+            importDone = true
+        }
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (importDone) return@repeat
+            Thread.sleep(25)
+        }
+        assertTrue(importSuccess)
+
+        val afterMerge = runBlocking(Dispatchers.IO) { db.personnelDao().getAllPersonnelIncludingDeletedOnce() }
+        assertEquals(2, afterMerge.size) // No duplicate DZ-UNQ-1 row!
+        val updatedOne = afterMerge.first { it.registrationNumber == "DZ-UNQ-1" }
+        assertEquals(1L, updatedOne.id)
+        assertEquals("فرد نشط محدث", updatedOne.fullName)
+        val mergedDay5 = runBlocking(Dispatchers.IO) { db.permanenceDao().getAllAssignmentsOnce() }
+            .first { it.yearMonth == "2026-12" && it.dayOfMonth == 5 }
+        assertFalse(mergedDay5.isLocked)
+
+        // Undo must restore original personnel (including trash), locked permanence slot & custom order
+        vm.undo()
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        val afterUndo = runBlocking(Dispatchers.IO) { db.personnelDao().getAllPersonnelIncludingDeletedOnce() }
+        assertEquals(2, afterUndo.size)
+        assertEquals("فرد نشط", afterUndo.first { it.id == 1L }.fullName)
+        assertTrue(afterUndo.first { it.id == 2L }.isDeleted)
+        val undoneDay5 = runBlocking(Dispatchers.IO) { db.permanenceDao().getAllAssignmentsOnce() }
+            .first { it.yearMonth == "2026-12" && it.dayOfMonth == 5 }
+        assertTrue(undoneDay5.isLocked)
+        assertEquals(listOf(1L), vm.permanenceCustomOrderIds.value)
+
+        // clearAllRoomData clears both personnel & permanence cleanly
+        vm.clearAllRoomData()
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        assertTrue(runBlocking(Dispatchers.IO) { db.personnelDao().getAllPersonnelIncludingDeletedOnce() }.isEmpty())
+        assertTrue(runBlocking(Dispatchers.IO) { db.permanenceDao().getAllAssignmentsOnce() }.isEmpty())
+        assertTrue(vm.permanenceCustomOrderIds.value.isEmpty())
+    }
+
+    @Test
+    fun permanencePdfLocalizationStrings_existAcrossAllFourLanguages() {
+        val keys = listOf(
+            "permanence_pdf_title",
+            "permanence_pdf_col_date",
+            "permanence_pdf_col_person",
+            "permanence_pdf_col_rank",
+            "permanence_pdf_col_type"
+        )
+        AppLanguage.entries.forEach { lang ->
+            keys.forEach { key ->
+                val value = com.example.util.AppStrings.get(key, lang)
+                assertTrue("Missing $key for ${lang.code}", value.isNotBlank() && value != key)
+            }
+        }
+        assertEquals("Office Permanence Schedule", com.example.util.AppStrings.get("permanence_pdf_title", AppLanguage.ENGLISH))
+        assertEquals("Rank", com.example.util.AppStrings.get("permanence_pdf_col_rank", AppLanguage.ENGLISH))
+    }
 }

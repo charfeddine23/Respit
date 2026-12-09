@@ -1074,15 +1074,7 @@ fun LeaveTrackerMainApp(
                                     viewModel = viewModel,
                                     onBack = { selectedNavPage = previousNavPage },
                                     onSelectPersonnel = { personnelId ->
-                                        if (isReadOnlyUser) {
-                                            selectedDetailPersonnelId = personnelId
-                                        } else {
-                                            val p = allPersonnelList.find { it.id == personnelId }
-                                            if (p != null) {
-                                                personnelToEdit = p
-                                                showAddEditDialog = true
-                                            }
-                                        }
+                                        selectedDetailPersonnelId = personnelId
                                     },
                                     isReadOnly = isReadOnlyUser,
                                     topBarClearance = topBarClearance,
@@ -1137,15 +1129,7 @@ fun LeaveTrackerMainApp(
                                                     viewModel = viewModel,
                                                     onBack = { selectedNavPage = AppNavPage.DASHBOARD },
                                                     onSelectPersonnel = { personnelId ->
-                                                        if (isReadOnlyUser) {
-                                                            selectedDetailPersonnelId = personnelId
-                                                        } else {
-                                                            val p = allPersonnelList.find { it.id == personnelId }
-                                                            if (p != null) {
-                                                                personnelToEdit = p
-                                                                showAddEditDialog = true
-                                                            }
-                                                        }
+                                                        selectedDetailPersonnelId = personnelId
                                                     },
                                                     topBarClearance = topBarClearance,
                                                     bottomDockClearance = bottomDockClearance
