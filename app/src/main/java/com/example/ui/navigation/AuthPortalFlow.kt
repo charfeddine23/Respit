@@ -16,10 +16,11 @@ import com.example.auth.UserAuthHelper
 import com.example.data.SettingsProfile
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
+import com.example.ui.UserPostAuthRoute
 import com.example.ui.components.AdminLoginScreen
 import com.example.ui.components.AdminWelcomeScreen
-import com.example.ui.components.DEFAULT_USER_LOGIN_EMAIL
 import com.example.ui.components.RoleGateScreen
+import com.example.ui.components.UserActivationKeyScreen
 import com.example.ui.components.UserLoginScreen
 import com.example.ui.components.UserPersonaSelectionScreen
 import com.example.util.AppLanguage
@@ -28,6 +29,7 @@ import com.example.util.AppStrings
 private enum class AuthPortalStep {
     ROLE_GATE,
     USER_LOGIN,
+    USER_ACTIVATION_KEY,
     USER_SELECT_PERSONNEL,
     ADMIN_WELCOME,
     ADMIN_LOGIN
@@ -51,10 +53,15 @@ fun AuthPortalFlow(
     var isGoogleAuthLoading by remember { mutableStateOf(false) }
     var authErrorMessage by remember { mutableStateOf<String?>(null) }
     var authInfoMessage by remember { mutableStateOf<String?>(null) }
+    var rememberUserSession by rememberSaveable { mutableStateOf(true) }
 
     val isUserLoginSavedState by viewModel.isUserLoginSaved.collectAsState()
     val isAdminLoginSavedState by viewModel.isAdminLoginSaved.collectAsState()
     val selectedUserPersonnelIdState by viewModel.selectedUserPersonnelId.collectAsState()
+    val signedInUserEmailState by viewModel.signedInUserEmail.collectAsState()
+    val userActivationState by viewModel.userActivationState.collectAsState()
+    val userRevokedNotice by viewModel.userRevokedNotice.collectAsState()
+    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
 
     fun clearAuthFeedback() {
         authErrorMessage = null
@@ -154,18 +161,80 @@ fun AuthPortalFlow(
         )
     }
 
+    fun routeUserPostAuth(route: UserPostAuthRoute) {
+        when (route) {
+            UserPostAuthRoute.ACTIVATE_KEY,
+            UserPostAuthRoute.PENDING_APPROVAL -> {
+                authStep = AuthPortalStep.USER_ACTIVATION_KEY
+            }
+            UserPostAuthRoute.SELECT_PERSONA -> {
+                authStep = AuthPortalStep.USER_SELECT_PERSONNEL
+            }
+            UserPostAuthRoute.ENTER_DASHBOARD -> Unit
+        }
+    }
+
+    fun launchUserGoogleSignIn(rememberLogin: Boolean) {
+        rememberUserSession = rememberLogin
+        isGoogleAuthLoading = true
+        authErrorMessage = null
+        authInfoMessage = null
+        viewModel.clearUserRevokedNotice()
+        UserAuthHelper.attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            scope = authScope,
+            onAuthSuccess = { email ->
+                isGoogleAuthLoading = false
+                onFirebaseUserEmailChanged(email)
+                viewModel.resolveUserWorkspaceAfterGoogleSignIn(
+                    email = email,
+                    saveLogin = rememberLogin,
+                    onOutcome = ::routeUserPostAuth
+                )
+            },
+            onUnauthenticated = {
+                UserAuthHelper.onGoogleSignInClicked(
+                    context = context,
+                    credentialManager = credentialManager,
+                    scope = authScope,
+                    onAuthSuccess = { email ->
+                        isGoogleAuthLoading = false
+                        onFirebaseUserEmailChanged(email)
+                        viewModel.resolveUserWorkspaceAfterGoogleSignIn(
+                            email = email,
+                            saveLogin = rememberLogin,
+                            onOutcome = ::routeUserPostAuth
+                        )
+                    },
+                    onAuthError = { msg ->
+                        isGoogleAuthLoading = false
+                        authErrorMessage = when {
+                            isNetworkFailure(msg, msg) -> AppStrings.get("auth_network_error", currentLang)
+                            !msg.isNullOrBlank() -> msg
+                            else -> AppStrings.get("role_user_auth_error", currentLang)
+                        }
+                    },
+                    onAuthCancelled = {
+                        isGoogleAuthLoading = false
+                    }
+                )
+            }
+        )
+    }
+
     LaunchedEffect(Unit) {
         if (currentAccessRole == AppAccessRole.UNSELECTED && UserAuthHelper.isSignedIn()) {
             val email = UserAuthHelper.currentSignedInEmail()
             onFirebaseUserEmailChanged(email)
             when {
                 viewModel.wasUserRoleSaved && isUserLoginSavedState -> {
-                    if (viewModel.selectedUserPersonnelId.value > 0L) {
-                        viewModel.selectUserRole(email = email, saveLogin = true)
-                    } else {
-                        viewModel.prepareUserPersonaSelection(email = email, saveLogin = true)
-                        authStep = AuthPortalStep.USER_SELECT_PERSONNEL
-                    }
+                    rememberUserSession = true
+                    viewModel.resolveUserWorkspaceAfterGoogleSignIn(
+                        email = email,
+                        saveLogin = true,
+                        onOutcome = ::routeUserPostAuth
+                    )
                 }
                 viewModel.wasAdminRoleSaved && isAdminLoginSavedState -> {
                     if (!viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = true)) {
@@ -187,10 +256,19 @@ fun AuthPortalFlow(
         }
     }
 
+    LaunchedEffect(userRevokedNotice) {
+        if (userRevokedNotice && currentAccessRole == AppAccessRole.UNSELECTED) {
+            authStep = AuthPortalStep.USER_LOGIN
+        }
+    }
+
     LaunchedEffect(currentAccessRole, authStep) {
         if (currentAccessRole == AppAccessRole.UNSELECTED) {
             viewModel.previewAuthSettingsProfile(
-                if (authStep == AuthPortalStep.USER_LOGIN || authStep == AuthPortalStep.USER_SELECT_PERSONNEL) {
+                if (authStep == AuthPortalStep.USER_LOGIN ||
+                    authStep == AuthPortalStep.USER_ACTIVATION_KEY ||
+                    authStep == AuthPortalStep.USER_SELECT_PERSONNEL
+                ) {
                     SettingsProfile.USER
                 } else {
                     SettingsProfile.ADMIN
@@ -211,18 +289,12 @@ fun AuthPortalFlow(
                     clearAuthFeedback()
                     if (isUserLoginSavedState && viewModel.wasUserRoleSaved && UserAuthHelper.isSignedIn()) {
                         val savedEmail = UserAuthHelper.currentSignedInEmail()
-                        if (viewModel.selectedUserPersonnelId.value > 0L) {
-                            viewModel.selectUserRole(
-                                email = savedEmail,
-                                saveLogin = true
-                            )
-                        } else {
-                            viewModel.prepareUserPersonaSelection(
-                                email = savedEmail,
-                                saveLogin = true
-                            )
-                            authStep = AuthPortalStep.USER_SELECT_PERSONNEL
-                        }
+                        rememberUserSession = true
+                        viewModel.resolveUserWorkspaceAfterGoogleSignIn(
+                            email = savedEmail,
+                            saveLogin = true,
+                            onOutcome = ::routeUserPostAuth
+                        )
                     } else {
                         authStep = AuthPortalStep.USER_LOGIN
                     }
@@ -235,50 +307,67 @@ fun AuthPortalFlow(
             )
         }
         AuthPortalStep.USER_LOGIN -> {
-            val savedUserCreds = remember(authStep) { viewModel.loadSavedUserCredentials() }
             UserLoginScreen(
                 currentLang = currentLang,
                 isDarkMode = isDarkMode,
                 animationsEnabled = isDynamicAnimationsEnabled,
-                isSigningIn = isEmailAuthLoading,
-                initialPassword = savedUserCreds?.second.orEmpty(),
-                initialRememberLogin = viewModel.isUserCredentialsSaved,
+                isSigningIn = isGoogleAuthLoading,
+                initialRememberLogin = rememberUserSession,
                 errorMessage = authErrorMessage,
+                infoMessage = if (userRevokedNotice) AppStrings.get("activation_error_revoked", currentLang) else null,
                 onBack = {
                     clearAuthFeedback()
+                    viewModel.clearUserRevokedNotice()
                     authStep = AuthPortalStep.ROLE_GATE
                 },
                 onToggleTheme = { viewModel.toggleTheme() },
                 onLanguageChange = { viewModel.setLanguage(it) },
-                onSignIn = { _, password, rememberLogin ->
-                    val effectiveEmail = DEFAULT_USER_LOGIN_EMAIL
-                    if (password.isEmpty()) {
-                        authErrorMessage = AppStrings.get("user_login_empty_password", currentLang)
-                        authInfoMessage = null
-                    } else {
-                        isEmailAuthLoading = true
-                        authErrorMessage = null
-                        authInfoMessage = null
-                        UserAuthHelper.signInWithEmail(
-                            email = effectiveEmail,
-                            password = password,
-                            scope = authScope,
-                            onSuccess = { signedEmail ->
-                                isEmailAuthLoading = false
-                                onFirebaseUserEmailChanged(signedEmail)
-                                viewModel.prepareUserPersonaSelection(
-                                    email = signedEmail,
-                                    passwordForSave = if (rememberLogin) password else null,
-                                    saveLogin = rememberLogin
-                                )
-                                authStep = AuthPortalStep.USER_SELECT_PERSONNEL
-                            },
-                            onError = { code, msg ->
-                                isEmailAuthLoading = false
-                                authErrorMessage = mapFirebaseAuthError(code, msg)
-                            }
-                        )
-                    }
+                onContinueWithGoogle = { rememberLogin ->
+                    launchUserGoogleSignIn(rememberLogin)
+                }
+            )
+        }
+        AuthPortalStep.USER_ACTIVATION_KEY -> {
+            val activeEmail = signedInUserEmailState ?: UserAuthHelper.currentSignedInEmail()
+            UserActivationKeyScreen(
+                currentLang = currentLang,
+                isDarkMode = isDarkMode,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled,
+                signedInEmail = activeEmail,
+                activationState = userActivationState,
+                onBack = {
+                    clearAuthFeedback()
+                    authStep = AuthPortalStep.USER_LOGIN
+                },
+                onToggleTheme = { viewModel.toggleTheme() },
+                onLanguageChange = { viewModel.setLanguage(it) },
+                onActivateKey = { enteredKey ->
+                    viewModel.submitUserActivationKey(
+                        rawKey = enteredKey,
+                        saveLogin = rememberUserSession,
+                        onOutcome = ::routeUserPostAuth
+                    )
+                },
+                onRefreshPending = {
+                    viewModel.resolveUserWorkspaceAfterGoogleSignIn(
+                        email = activeEmail,
+                        saveLogin = rememberUserSession,
+                        onOutcome = ::routeUserPostAuth
+                    )
+                },
+                onSwitchKey = {
+                    viewModel.resetUserActivationToKeyEntry()
+                },
+                onSignOut = {
+                    clearAuthFeedback()
+                    UserAuthHelper.signOut(
+                        credentialManager = credentialManager,
+                        scope = authScope,
+                        onSignOutComplete = { onFirebaseUserEmailChanged(null) }
+                    )
+                    viewModel.logoutAccessRole()
+                    authStep = AuthPortalStep.USER_LOGIN
                 }
             )
         }

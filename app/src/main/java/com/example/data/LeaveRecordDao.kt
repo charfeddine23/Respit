@@ -48,4 +48,7 @@ interface LeaveRecordDao {
 
     @Query("DELETE FROM leave_records WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM leave_records")
+    suspend fun clearAll()
 }

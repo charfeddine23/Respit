@@ -11,6 +11,7 @@ import com.example.data.PersonnelRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
@@ -46,7 +47,9 @@ class FirestoreCloudSyncManager(
     private val applyRemoteSettings: suspend (SyncedAppSettings) -> Unit,
     private val onLastBackupTimestampSynced: (Long) -> Unit,
     private val onPolicyThresholdSynced: (suspend (Int) -> Unit)? = null,
-    private val onUserNotificationScheduleSynced: (suspend (Int, Int) -> Unit)? = null
+    private val onUserNotificationScheduleSynced: (suspend (Int, Int) -> Unit)? = null,
+    private val onWorkspaceMembershipInvalidated: (suspend (revoked: Boolean) -> Unit)? = null,
+    private val onBoundPersonnelFromCloudSynced: (suspend (personnelId: Long, isLocked: Boolean) -> Unit)? = null
 ) {
     private val syncPrefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("cloud_sync_meta_prefs", Context.MODE_PRIVATE)
@@ -68,11 +71,23 @@ class FirestoreCloudSyncManager(
     private val _isUserAccessLogsLoading = MutableStateFlow(false)
     val isUserAccessLogsLoading: StateFlow<Boolean> = _isUserAccessLogsLoading.asStateFlow()
 
+    private val _workspaceConfig = MutableStateFlow<WorkspaceActivationConfig?>(null)
+    val workspaceConfig: StateFlow<WorkspaceActivationConfig?> = _workspaceConfig.asStateFlow()
+
+    private val _workspaceMembers = MutableStateFlow<List<WorkspaceMember>>(emptyList())
+    val workspaceMembers: StateFlow<List<WorkspaceMember>> = _workspaceMembers.asStateFlow()
+
+    private val _isWorkspaceMembersLoading = MutableStateFlow(false)
+    val isWorkspaceMembersLoading: StateFlow<Boolean> = _isWorkspaceMembersLoading.asStateFlow()
+
     private val settingsDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
     private val dataDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
 
     private var activeSessionJob: Job? = null
     private var activeUid: String? = null
+    @Volatile private var activeHostUid: String? = null
+    @Volatile private var activeAuthUid: String? = null
+    @Volatile private var activeAllowedMemberUids: List<String> = emptyList()
     private var activeIsReadOnly: Boolean = false
     private var activeEmail: String? = null
     private var lastSessionStartMillis: Long = 0L
@@ -161,18 +176,35 @@ class FirestoreCloudSyncManager(
         settingsDirtyTrigger.tryEmit(Unit)
     }
 
-    fun startOrRefreshSession(uid: String?, email: String?, isReadOnly: Boolean) {
+    fun startOrRefreshSession(
+        uid: String?,
+        email: String?,
+        isReadOnly: Boolean,
+        hostUid: String? = null
+    ) {
         val db = firestore
         val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-        val verifiedUid = uid?.takeIf { it.isNotBlank() && authUser?.uid == it }
+        val verifiedAuthUid = uid?.takeIf { it.isNotBlank() && authUser?.uid == it }
+        val resolvedHostUid = if (isReadOnly) {
+            hostUid?.trim()?.takeIf { it.isNotBlank() }
+        } else {
+            verifiedAuthUid
+        }
 
-        if (db == null || verifiedUid == null) {
-            stopSession(reason = "unauthenticated_or_guest")
+        if (db == null || verifiedAuthUid == null || resolvedHostUid == null) {
+            stopSession(
+                reason = if (isReadOnly && resolvedHostUid == null) {
+                    "missing_workspace_binding"
+                } else {
+                    "unauthenticated_or_guest"
+                }
+            )
             return
         }
 
         val sameSession = activeSessionJob?.isActive == true &&
-            activeUid == verifiedUid &&
+            activeAuthUid == verifiedAuthUid &&
+            activeHostUid == resolvedHostUid &&
             activeIsReadOnly == isReadOnly
 
         if (sameSession) {
@@ -187,7 +219,9 @@ class FirestoreCloudSyncManager(
 
         stopSession(clearState = false)
         lastSessionStartMillis = System.currentTimeMillis()
-        activeUid = verifiedUid
+        activeAuthUid = verifiedAuthUid
+        activeHostUid = resolvedHostUid
+        activeUid = resolvedHostUid
         activeIsReadOnly = isReadOnly
         activeEmail = email ?: authUser?.email
 
@@ -208,16 +242,31 @@ class FirestoreCloudSyncManager(
         )
 
         activeSessionJob = scope.launch(Dispatchers.IO) {
-            // 1. Immediate full reconciliation on session start / app entry
-            reconcileWithCloud(db = db, uid = verifiedUid, isReadOnly = isReadOnly)
-
-            // 2. Attach real-time Firestore snapshot listeners on data collections + policy threshold observer
-            launch { observeRemotePersonnel(db, verifiedUid) }
-            launch { observeRemoteLeaves(db, verifiedUid) }
-            launch { observeRemotePermanence(db, verifiedUid) }
-            launch { observeRemoteSettings(db, verifiedUid) }
             if (!isReadOnly) {
-                launch { observeUserAccessLogs(db, verifiedUid) }
+                ensureAdminWorkspaceInitialized(
+                    db = db,
+                    adminUid = verifiedAuthUid,
+                    adminEmail = activeEmail.orEmpty()
+                )
+            }
+
+            // 1. Immediate full reconciliation on session start / app entry
+            reconcileWithCloud(db = db, uid = resolvedHostUid, isReadOnly = isReadOnly)
+
+            // 2. Attach real-time Firestore snapshot listeners on data collections + workspace observers
+            if (isReadOnly) {
+                launch { observeUserMembershipAndWorkspace(db, resolvedHostUid, verifiedAuthUid) }
+                launch { observeRemotePersonnel(db, resolvedHostUid, filterMemberUid = verifiedAuthUid) }
+                launch { observeRemoteLeaves(db, resolvedHostUid, filterMemberUid = verifiedAuthUid) }
+                launch { observeRemotePermanence(db, resolvedHostUid, filterMemberUid = verifiedAuthUid) }
+                launch { observeRemoteSettings(db, resolvedHostUid) }
+            } else {
+                launch { observeAdminWorkspaceAndMembers(db, resolvedHostUid) }
+                launch { observeRemotePersonnel(db, resolvedHostUid, filterMemberUid = null) }
+                launch { observeRemoteLeaves(db, resolvedHostUid, filterMemberUid = null) }
+                launch { observeRemotePermanence(db, resolvedHostUid, filterMemberUid = null) }
+                launch { observeRemoteSettings(db, resolvedHostUid) }
+                launch { observeUserAccessLogs(db, resolvedHostUid) }
             }
 
             // 3. For Administrator: automatically push local Room & Settings changes
@@ -227,7 +276,7 @@ class FirestoreCloudSyncManager(
                         .drop(1)
                         .debounce(450L)
                         .collect {
-                            pushLocalDeltaToCloud(db, verifiedUid)
+                            pushLocalDeltaToCloud(db, resolvedHostUid)
                         }
                 }
                 launch {
@@ -235,7 +284,7 @@ class FirestoreCloudSyncManager(
                         .drop(1)
                         .debounce(450L)
                         .collect {
-                            pushLocalDeltaToCloud(db, verifiedUid)
+                            pushLocalDeltaToCloud(db, resolvedHostUid)
                         }
                 }
                 launch {
@@ -243,21 +292,21 @@ class FirestoreCloudSyncManager(
                         .drop(1)
                         .debounce(450L)
                         .collect {
-                            pushLocalDeltaToCloud(db, verifiedUid)
+                            pushLocalDeltaToCloud(db, resolvedHostUid)
                         }
                 }
                 launch {
                     dataDirtyTrigger
                         .debounce(350L)
                         .collect {
-                            pushLocalDeltaToCloud(db, verifiedUid)
+                            pushLocalDeltaToCloud(db, resolvedHostUid)
                         }
                 }
                 launch {
                     settingsDirtyTrigger
                         .debounce(400L)
                         .collect {
-                            pushLocalSettingsOnly(db, verifiedUid)
+                            pushLocalSettingsOnly(db, resolvedHostUid)
                         }
                 }
             }
@@ -266,13 +315,14 @@ class FirestoreCloudSyncManager(
 
     fun triggerSyncNow(reason: String = "manual") {
         val db = firestore ?: return
-        val uid = activeUid?.takeIf { it.isNotBlank() } ?: return
-        val authUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
-        if (authUid != uid) return
+        val hostUid = activeHostUid?.takeIf { it.isNotBlank() } ?: return
+        val expectedAuthUid = activeAuthUid?.takeIf { it.isNotBlank() } ?: return
+        val currentAuthUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        if (currentAuthUid != expectedAuthUid) return
 
         scope.launch(Dispatchers.IO) {
-            Log.d(TAG, "Triggering cloud sync ($reason) for uid=$uid")
-            reconcileWithCloud(db = db, uid = uid, isReadOnly = activeIsReadOnly)
+            Log.d(TAG, "Triggering cloud sync ($reason) for hostUid=$hostUid")
+            reconcileWithCloud(db = db, uid = hostUid, isReadOnly = activeIsReadOnly)
         }
     }
 
@@ -280,6 +330,9 @@ class FirestoreCloudSyncManager(
         activeSessionJob?.cancel()
         activeSessionJob = null
         activeUid = null
+        activeHostUid = null
+        activeAuthUid = null
+        activeAllowedMemberUids = emptyList()
         activeEmail = null
         activeIsReadOnly = false
         knownRemotePersonnelIds.clear()
@@ -293,6 +346,9 @@ class FirestoreCloudSyncManager(
         _userAccessLogs.value = emptyList()
         _isUserAccessLogsLoading.value = false
         if (clearState) {
+            _workspaceConfig.value = null
+            _workspaceMembers.value = emptyList()
+            _isWorkspaceMembersLoading.value = false
             _syncState.value = CloudSyncStatusSnapshot(
                 phase = CloudSyncPhase.LOCAL_ONLY_GUEST,
                 lastSyncTimeMillis = syncPrefs.getLong(KEY_LAST_SYNC_TIME, 0L),
@@ -307,17 +363,18 @@ class FirestoreCloudSyncManager(
     suspend fun logUserAccess(entry: UserAccessLogEntry): Result<Unit> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
         val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-        val uid = activeUid?.takeIf { it.isNotBlank() && authUser?.uid == it } ?: authUser?.uid
             ?: return Result.failure(IllegalStateException("User not signed in"))
+        val targetHostUid = activeHostUid?.takeIf { it.isNotBlank() } ?: authUser.uid
         val ts = if (entry.timestampMillis > 0L) entry.timestampMillis else System.currentTimeMillis()
         val logId = "log_${ts}_${UUID.randomUUID().toString().replace("-", "").take(10)}"
-        val path = "users/$uid/user_access_logs/$logId"
+        val path = "users/$targetHostUid/user_access_logs/$logId"
+        val enforcedEmail = authUser.email?.takeIf { it.isNotBlank() } ?: entry.email
         return try {
             val payload = FirestoreSyncMapper.userAccessLogToMap(
-                entry.copy(timestampMillis = ts, docId = logId)
+                entry.copy(timestampMillis = ts, docId = logId, email = enforcedEmail)
             )
             db.collection("users")
-                .document(uid)
+                .document(targetHostUid)
                 .collection("user_access_logs")
                 .document(logId)
                 .set(payload)
@@ -410,7 +467,8 @@ class FirestoreCloudSyncManager(
         uid: String,
         isReadOnly: Boolean
     ) {
-        if (runCatching { Firebase.auth.currentUser?.uid }.getOrNull() != uid) return
+        val currentAuthUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        if (currentAuthUid == null || currentAuthUid != activeAuthUid || uid != activeHostUid) return
 
         _syncState.value = _syncState.value.copy(
             phase = CloudSyncPhase.SYNCING,
@@ -422,9 +480,18 @@ class FirestoreCloudSyncManager(
         syncMutex.withLock {
             try {
                 val userDoc = db.collection("users").document(uid)
-                val pSnap = userDoc.collection("personnel").get().await()
-                val lSnap = userDoc.collection("leaves").get().await()
-                val permSnap = userDoc.collection("permanence").get().await()
+                val pQuery = userDoc.collection("personnel").let { col ->
+                    if (isReadOnly) col.whereArrayContains("allowedMemberUids", currentAuthUid) else col
+                }
+                val lQuery = userDoc.collection("leaves").let { col ->
+                    if (isReadOnly) col.whereArrayContains("allowedMemberUids", currentAuthUid) else col
+                }
+                val permQuery = userDoc.collection("permanence").let { col ->
+                    if (isReadOnly) col.whereArrayContains("allowedMemberUids", currentAuthUid) else col
+                }
+                val pSnap = pQuery.get().await()
+                val lSnap = lQuery.get().await()
+                val permSnap = permQuery.get().await()
                 val settingsSnap = userDoc.collection("preferences").document("app_settings").get().await()
 
                 val remotePersonnel = pSnap.documents.mapNotNull { doc ->
@@ -921,12 +988,19 @@ class FirestoreCloudSyncManager(
         if (!p.isPinned && p.pinnedAtMillis == 0L) p else p.copy(isPinned = false, pinnedAtMillis = 0L)
 
     suspend fun fetchCloudPersonnelForSelection(
-        uid: String? = activeUid ?: runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        hostUid: String? = activeHostUid
     ): Result<List<Personnel>> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
-        val safeUid = uid ?: return Result.failure(IllegalStateException("User not signed in"))
+        val currentAuthUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+            ?: return Result.failure(IllegalStateException("User not signed in"))
+        val safeHostUid = hostUid?.trim()?.takeIf { it.isNotBlank() } ?: return Result.success(emptyList())
         return try {
-            val snap = db.collection("users").document(safeUid).collection("personnel").get().await()
+            val col = db.collection("users").document(safeHostUid).collection("personnel")
+            val snap = if (safeHostUid != currentAuthUid) {
+                col.whereArrayContains("allowedMemberUids", currentAuthUid).get().await()
+            } else {
+                col.get().await()
+            }
             val remoteList = snap.documents.mapNotNull { doc ->
                 FirestoreSyncMapper.personnelFromSnapshot(doc)?.first?.let { stripPinForCloud(it) }
             }
@@ -942,7 +1016,7 @@ class FirestoreCloudSyncManager(
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "users/$safeUid/personnel")
+            handleFirestoreError(e, OperationType.LIST, "users/$safeHostUid/personnel")
             Result.failure(e)
         }
     }
@@ -953,12 +1027,27 @@ class FirestoreCloudSyncManager(
         val docId = FirestoreSyncMapper.personnelDocId(cloudPersonnel)
         val docRef = db.collection("users").document(uid).collection("personnel").document(docId)
         val now = System.currentTimeMillis()
+        val allowedUids = activeAllowedMemberUids
         upsertWithCreatedAtPreservation(
             docKeySet = knownRemotePersonnelIds,
             docId = docId,
             path = "users/$uid/personnel/$docId",
-            createPayload = { FirestoreSyncMapper.personnelToMap(cloudPersonnel, now, includeCreatedAt = true) },
-            updatePayload = { FirestoreSyncMapper.personnelToMap(cloudPersonnel, now, includeCreatedAt = false) },
+            createPayload = {
+                FirestoreSyncMapper.personnelToMap(
+                    p = cloudPersonnel,
+                    updatedAtMillis = now,
+                    includeCreatedAt = true,
+                    allowedMemberUids = allowedUids
+                )
+            },
+            updatePayload = {
+                FirestoreSyncMapper.personnelToMap(
+                    p = cloudPersonnel,
+                    updatedAtMillis = now,
+                    includeCreatedAt = false,
+                    allowedMemberUids = allowedUids
+                )
+            },
             docRef = docRef
         )
     }
@@ -980,12 +1069,27 @@ class FirestoreCloudSyncManager(
         val docId = FirestoreSyncMapper.leaveDocId(leave)
         val docRef = db.collection("users").document(uid).collection("leaves").document(docId)
         val now = System.currentTimeMillis()
+        val allowedUids = activeAllowedMemberUids
         upsertWithCreatedAtPreservation(
             docKeySet = knownRemoteLeaveIds,
             docId = docId,
             path = "users/$uid/leaves/$docId",
-            createPayload = { FirestoreSyncMapper.leaveToMap(leave, now, includeCreatedAt = true) },
-            updatePayload = { FirestoreSyncMapper.leaveToMap(leave, now, includeCreatedAt = false) },
+            createPayload = {
+                FirestoreSyncMapper.leaveToMap(
+                    leave = leave,
+                    updatedAtMillis = now,
+                    includeCreatedAt = true,
+                    allowedMemberUids = allowedUids
+                )
+            },
+            updatePayload = {
+                FirestoreSyncMapper.leaveToMap(
+                    leave = leave,
+                    updatedAtMillis = now,
+                    includeCreatedAt = false,
+                    allowedMemberUids = allowedUids
+                )
+            },
             docRef = docRef
         )
     }
@@ -1008,12 +1112,27 @@ class FirestoreCloudSyncManager(
         val docId = FirestoreSyncMapper.permanenceDocId(pa)
         val docRef = db.collection("users").document(uid).collection("permanence").document(docId)
         val now = maxOf(System.currentTimeMillis(), pa.updatedAtMillis)
+        val allowedUids = activeAllowedMemberUids
         upsertWithCreatedAtPreservation(
             docKeySet = knownRemotePermanenceIds,
             docId = docId,
             path = "users/$uid/permanence/$docId",
-            createPayload = { FirestoreSyncMapper.permanenceToMap(pa, now, includeCreatedAt = true) },
-            updatePayload = { FirestoreSyncMapper.permanenceToMap(pa, now, includeCreatedAt = false) },
+            createPayload = {
+                FirestoreSyncMapper.permanenceToMap(
+                    pa = pa,
+                    updatedAtMillis = now,
+                    includeCreatedAt = true,
+                    allowedMemberUids = allowedUids
+                )
+            },
+            updatePayload = {
+                FirestoreSyncMapper.permanenceToMap(
+                    pa = pa,
+                    updatedAtMillis = now,
+                    includeCreatedAt = false,
+                    allowedMemberUids = allowedUids
+                )
+            },
             docRef = docRef
         )
     }
@@ -1034,10 +1153,18 @@ class FirestoreCloudSyncManager(
         val docRef = db.collection("users").document(uid).collection("preferences").document("app_settings")
         val path = "users/$uid/preferences/app_settings"
         val now = System.currentTimeMillis()
+        val allowedUids = activeAllowedMemberUids
         try {
             if (knownRemoteSettingsExists) {
                 try {
-                    docRef.update(FirestoreSyncMapper.settingsToMap(settings, now, includeCreatedAt = false)).await()
+                    docRef.update(
+                        FirestoreSyncMapper.settingsToMap(
+                            s = settings,
+                            updatedAtMillis = now,
+                            includeCreatedAt = false,
+                            allowedMemberUids = allowedUids
+                        )
+                    ).await()
                     return
                 } catch (e: FirebaseFirestoreException) {
                     if (e.code != FirebaseFirestoreException.Code.NOT_FOUND) throw e
@@ -1054,9 +1181,23 @@ class FirestoreCloudSyncManager(
             }
             if (existing?.exists() == true) {
                 knownRemoteSettingsExists = true
-                docRef.update(FirestoreSyncMapper.settingsToMap(settings, now, includeCreatedAt = false)).await()
+                docRef.update(
+                    FirestoreSyncMapper.settingsToMap(
+                        s = settings,
+                        updatedAtMillis = now,
+                        includeCreatedAt = false,
+                        allowedMemberUids = allowedUids
+                    )
+                ).await()
             } else {
-                docRef.set(FirestoreSyncMapper.settingsToMap(settings, now, includeCreatedAt = true)).await()
+                docRef.set(
+                    FirestoreSyncMapper.settingsToMap(
+                        s = settings,
+                        updatedAtMillis = now,
+                        includeCreatedAt = true,
+                        allowedMemberUids = allowedUids
+                    )
+                ).await()
                 knownRemoteSettingsExists = true
             }
         } catch (ce: CancellationException) {
@@ -1108,8 +1249,17 @@ class FirestoreCloudSyncManager(
         }
     }
 
-    private suspend fun observeRemotePersonnel(db: FirebaseFirestore, uid: String) {
-        db.collection("users").document(uid).collection("personnel")
+    private suspend fun observeRemotePersonnel(
+        db: FirebaseFirestore,
+        uid: String,
+        filterMemberUid: String?
+    ) {
+        val query = db.collection("users").document(uid).collection("personnel").let { col ->
+            if (!filterMemberUid.isNullOrBlank()) {
+                col.whereArrayContains("allowedMemberUids", filterMemberUid)
+            } else col
+        }
+        query
             .snapshots()
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
@@ -1141,8 +1291,17 @@ class FirestoreCloudSyncManager(
             }
     }
 
-    private suspend fun observeRemoteLeaves(db: FirebaseFirestore, uid: String) {
-        db.collection("users").document(uid).collection("leaves")
+    private suspend fun observeRemoteLeaves(
+        db: FirebaseFirestore,
+        uid: String,
+        filterMemberUid: String?
+    ) {
+        val query = db.collection("users").document(uid).collection("leaves").let { col ->
+            if (!filterMemberUid.isNullOrBlank()) {
+                col.whereArrayContains("allowedMemberUids", filterMemberUid)
+            } else col
+        }
+        query
             .snapshots()
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
@@ -1174,8 +1333,17 @@ class FirestoreCloudSyncManager(
             }
     }
 
-    private suspend fun observeRemotePermanence(db: FirebaseFirestore, uid: String) {
-        db.collection("users").document(uid).collection("permanence")
+    private suspend fun observeRemotePermanence(
+        db: FirebaseFirestore,
+        uid: String,
+        filterMemberUid: String?
+    ) {
+        val query = db.collection("users").document(uid).collection("permanence").let { col ->
+            if (!filterMemberUid.isNullOrBlank()) {
+                col.whereArrayContains("allowedMemberUids", filterMemberUid)
+            } else col
+        }
+        query
             .snapshots()
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
@@ -1432,6 +1600,681 @@ class FirestoreCloudSyncManager(
             block()
         } finally {
             remoteApplyDepth.decrementAndGet()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Per-Admin Workspace Activation Keys & Member Lifecycle Management
+    // -------------------------------------------------------------------------
+
+    data class UserWorkspaceResolution(
+        val binding: UserWorkspaceBinding,
+        val config: WorkspaceActivationConfig?,
+        val member: WorkspaceMember?
+    )
+
+    suspend fun ensureAdminWorkspaceReady(): Result<WorkspaceActivationConfig> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        val existing = ensureAdminWorkspaceInitialized(
+            db = db,
+            adminUid = authUser.uid,
+            adminEmail = authUser.email ?: activeEmail.orEmpty()
+        )
+        return if (existing != null) Result.success(existing)
+        else Result.failure(IllegalStateException("Unable to initialize workspace key"))
+    }
+
+    private suspend fun ensureAdminWorkspaceInitialized(
+        db: FirebaseFirestore,
+        adminUid: String,
+        adminEmail: String
+    ): WorkspaceActivationConfig? {
+        return try {
+            val workspaceRef = db.collection("users").document(adminUid)
+                .collection("workspace").document("activation")
+            val existingSnap = workspaceRef.get().await()
+            val existingConfig = FirestoreSyncMapper.workspaceActivationFromSnapshot(existingSnap)
+            if (existingConfig != null) {
+                val membersSnap = db.collection("users").document(adminUid)
+                    .collection("members").get().await()
+                val members = membersSnap.documents.mapNotNull {
+                    FirestoreSyncMapper.workspaceMemberFromSnapshot(it)
+                }
+                _workspaceMembers.value = members.sortedByDescending { it.joinedAtMillis }
+                val approvedUids = members
+                    .filter { it.status == WorkspaceMemberStatus.APPROVED && it.joinedKeyEpoch >= existingConfig.minValidEpoch }
+                    .map { it.memberUid }
+                    .distinct()
+                    .take(100)
+                activeAllowedMemberUids = approvedUids
+                val syncedConfig = if (existingConfig.activeMembersCount != approvedUids.size) {
+                    existingConfig.copy(activeMembersCount = approvedUids.size).also { updated ->
+                        runCatching {
+                            workspaceRef.update(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false)).await()
+                            db.collection("activation_keys").document(updated.keyCode)
+                                .update(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false)).await()
+                        }
+                    }
+                } else {
+                    existingConfig
+                }
+                // Ensure the public lookup doc exists too
+                val registryRef = db.collection("activation_keys").document(syncedConfig.keyCode)
+                val regSnap = runCatching { registryRef.get().await() }.getOrNull()
+                if (regSnap == null || !regSnap.exists()) {
+                    registryRef.set(FirestoreSyncMapper.activationKeyToMap(syncedConfig, includeCreatedAt = true)).await()
+                }
+                _workspaceConfig.value = syncedConfig
+                return syncedConfig
+            }
+
+            // Generate a unique collision-free XXXX-XXXX key
+            var chosenKey: String? = null
+            for (attempt in 0 until 6) {
+                val candidate = WorkspaceActivationCodec.generateRandomKey()
+                val check = runCatching { db.collection("activation_keys").document(candidate).get().await() }.getOrNull()
+                if (check == null || !check.exists() || check.getString("adminUid") == adminUid) {
+                    chosenKey = candidate
+                    break
+                }
+            }
+            val finalKey = chosenKey ?: WorkspaceActivationCodec.generateRandomKey()
+            val newConfig = WorkspaceActivationConfig(
+                keyCode = finalKey,
+                adminUid = adminUid,
+                adminEmail = adminEmail.take(200),
+                workspaceTitle = adminEmail.substringBefore('@').take(120).ifBlank { "Workspace" },
+                paused = false,
+                requireApproval = false,
+                expiresAtMillis = 0L,
+                maxMembers = 0,
+                activeMembersCount = 0,
+                keyEpoch = 1,
+                minValidEpoch = 1
+            )
+            val payload = FirestoreSyncMapper.activationKeyToMap(newConfig, includeCreatedAt = true)
+            workspaceRef.set(payload).await()
+            db.collection("activation_keys").document(finalKey).set(payload).await()
+            activeAllowedMemberUids = emptyList()
+            _workspaceMembers.value = emptyList()
+            _workspaceConfig.value = newConfig
+            newConfig
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "users/$adminUid/workspace/activation")
+            null
+        }
+    }
+
+    private suspend fun observeAdminWorkspaceAndMembers(db: FirebaseFirestore, adminUid: String) {
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                db.collection("users").document(adminUid).collection("workspace").document("activation")
+                    .snapshots()
+                    .catch { err ->
+                        if (err is CancellationException) throw err
+                        handleFirestoreError(Exception(err), OperationType.GET, "users/$adminUid/workspace/activation")
+                    }
+                    .collect { doc ->
+                        val cfg = FirestoreSyncMapper.workspaceActivationFromSnapshot(doc) ?: return@collect
+                        _workspaceConfig.value = cfg
+                        recomputeAndPropagateApprovedMembers(db, adminUid, cfg, _workspaceMembers.value)
+                    }
+            }
+            launch {
+                _isWorkspaceMembersLoading.value = true
+                db.collection("users").document(adminUid).collection("members")
+                    .snapshots()
+                    .catch { err ->
+                        _isWorkspaceMembersLoading.value = false
+                        if (err is CancellationException) throw err
+                        handleFirestoreError(Exception(err), OperationType.LIST, "users/$adminUid/members")
+                    }
+                    .collect { snapshot ->
+                        _isWorkspaceMembersLoading.value = false
+                        val list = snapshot.documents
+                            .mapNotNull { FirestoreSyncMapper.workspaceMemberFromSnapshot(it) }
+                            .sortedByDescending { it.joinedAtMillis }
+                        _workspaceMembers.value = list
+                        val cfg = _workspaceConfig.value
+                        if (cfg != null) {
+                            recomputeAndPropagateApprovedMembers(db, adminUid, cfg, list)
+                        }
+                    }
+            }
+        }
+    }
+
+    private suspend fun recomputeAndPropagateApprovedMembers(
+        db: FirebaseFirestore,
+        adminUid: String,
+        config: WorkspaceActivationConfig,
+        members: List<WorkspaceMember>
+    ) {
+        val approvedUids = members
+            .filter { it.status == WorkspaceMemberStatus.APPROVED && it.joinedKeyEpoch >= config.minValidEpoch }
+            .map { it.memberUid }
+            .distinct()
+            .take(100)
+
+        val previousUids = activeAllowedMemberUids
+        val uidsChanged = previousUids.toSet() != approvedUids.toSet()
+        activeAllowedMemberUids = approvedUids
+
+        if (config.activeMembersCount != approvedUids.size) {
+            val updated = config.copy(activeMembersCount = approvedUids.size)
+            _workspaceConfig.value = updated
+            runCatching {
+                val updateMap = FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false)
+                db.collection("users").document(adminUid).collection("workspace").document("activation")
+                    .update(updateMap).await()
+                db.collection("activation_keys").document(updated.keyCode)
+                    .update(updateMap).await()
+            }
+        }
+
+        if (uidsChanged) {
+            syncAllowedMemberUidsAcrossAdminDocs(db, adminUid, approvedUids)
+        }
+    }
+
+    private suspend fun syncAllowedMemberUidsAcrossAdminDocs(
+        db: FirebaseFirestore,
+        adminUid: String,
+        approvedUids: List<String>
+    ) {
+        try {
+            val userDoc = db.collection("users").document(adminUid)
+            val docRefs = mutableListOf<com.google.firebase.firestore.DocumentReference>()
+            docRefs += userDoc.collection("personnel").get().await().documents.map { it.reference }
+            docRefs += userDoc.collection("leaves").get().await().documents.map { it.reference }
+            docRefs += userDoc.collection("permanence").get().await().documents.map { it.reference }
+            val settingsRef = userDoc.collection("preferences").document("app_settings")
+            if (runCatching { settingsRef.get().await().exists() }.getOrDefault(false)) {
+                docRefs += settingsRef
+            }
+            if (docRefs.isEmpty()) return
+            for (chunk in docRefs.chunked(400)) {
+                val batch = db.batch()
+                chunk.forEach { ref ->
+                    batch.update(
+                        ref,
+                        mapOf(
+                            "allowedMemberUids" to approvedUids,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().await()
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/* (allowedMemberUids)")
+        }
+    }
+
+    suspend fun updateWorkspaceActivationSettings(
+        paused: Boolean? = null,
+        requireApproval: Boolean? = null,
+        expiresAtMillis: Long? = null,
+        maxMembers: Int? = null,
+        workspaceTitle: String? = null
+    ): Result<WorkspaceActivationConfig> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        val adminUid = authUser.uid
+        val base = _workspaceConfig.value
+            ?: ensureAdminWorkspaceInitialized(db, adminUid, authUser.email.orEmpty())
+            ?: return Result.failure(IllegalStateException("Workspace config unavailable"))
+
+        val updated = base.copy(
+            paused = paused ?: base.paused,
+            requireApproval = requireApproval ?: base.requireApproval,
+            expiresAtMillis = expiresAtMillis ?: base.expiresAtMillis,
+            maxMembers = (maxMembers ?: base.maxMembers).coerceIn(0, 500),
+            workspaceTitle = (workspaceTitle ?: base.workspaceTitle).take(120)
+        )
+        return try {
+            val payload = FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false)
+            db.collection("users").document(adminUid).collection("workspace").document("activation")
+                .update(payload).await()
+            val regRef = db.collection("activation_keys").document(updated.keyCode)
+            val regExists = runCatching { regRef.get().await().exists() }.getOrDefault(false)
+            if (regExists) {
+                regRef.update(payload).await()
+            } else {
+                regRef.set(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = true)).await()
+            }
+            _workspaceConfig.value = updated
+            Result.success(updated)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/workspace/activation")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun rotateActivationKey(revokeExistingSessions: Boolean): Result<WorkspaceActivationConfig> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        val adminUid = authUser.uid
+        val current = _workspaceConfig.value
+            ?: ensureAdminWorkspaceInitialized(db, adminUid, authUser.email.orEmpty())
+            ?: return Result.failure(IllegalStateException("Workspace config unavailable"))
+
+        var candidateKey: String? = null
+        for (attempt in 0 until 6) {
+            val candidate = WorkspaceActivationCodec.generateRandomKey()
+            if (candidate == current.keyCode) continue
+            val existing = runCatching { db.collection("activation_keys").document(candidate).get().await() }.getOrNull()
+            if (existing == null || !existing.exists()) {
+                candidateKey = candidate
+                break
+            }
+        }
+        val newKey = candidateKey ?: WorkspaceActivationCodec.generateRandomKey()
+        val newEpoch = current.keyEpoch + 1
+        val newMinEpoch = if (revokeExistingSessions) newEpoch else current.minValidEpoch
+        val updated = current.copy(
+            keyCode = newKey,
+            keyEpoch = newEpoch,
+            minValidEpoch = newMinEpoch,
+            activeMembersCount = if (revokeExistingSessions) 0 else current.activeMembersCount
+        )
+
+        return try {
+            // Create new public lookup key first, delete old key, update workspace config
+            db.collection("activation_keys").document(newKey)
+                .set(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = true))
+                .await()
+            db.collection("users").document(adminUid).collection("workspace").document("activation")
+                .update(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false))
+                .await()
+            if (current.keyCode != newKey) {
+                runCatching {
+                    db.collection("activation_keys").document(current.keyCode).delete().await()
+                }
+            }
+            if (revokeExistingSessions) {
+                val membersSnap = db.collection("users").document(adminUid).collection("members").get().await()
+                for (chunk in membersSnap.documents.chunked(400)) {
+                    val batch = db.batch()
+                    chunk.forEach { doc ->
+                        batch.update(
+                            doc.reference,
+                            mapOf(
+                                "status" to WorkspaceMemberStatus.REVOKED.code,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    batch.commit().await()
+                }
+                activeAllowedMemberUids = emptyList()
+                syncAllowedMemberUidsAcrossAdminDocs(db, adminUid, emptyList())
+            }
+            _workspaceConfig.value = updated
+            Result.success(updated)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/workspace/activation")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun approveWorkspaceMember(memberUid: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val adminUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        val currentConfig = _workspaceConfig.value
+        val docRef = db.collection("users").document(adminUid).collection("members").document(memberUid)
+        return try {
+            val targetEpoch = currentConfig?.keyEpoch ?: 1
+            docRef.update(
+                mapOf(
+                    "status" to WorkspaceMemberStatus.APPROVED.code,
+                    "joinedKeyEpoch" to targetEpoch,
+                    "lastActiveAtMillis" to System.currentTimeMillis(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            val refreshedMembers = db.collection("users").document(adminUid).collection("members")
+                .get().await().documents.mapNotNull { FirestoreSyncMapper.workspaceMemberFromSnapshot(it) }
+            _workspaceMembers.value = refreshedMembers.sortedByDescending { it.joinedAtMillis }
+            val cfg = currentConfig ?: _workspaceConfig.value
+            if (cfg != null) {
+                recomputeAndPropagateApprovedMembers(db, adminUid, cfg, refreshedMembers)
+            }
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/members/$memberUid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun revokeWorkspaceMember(memberUid: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val adminUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        val docRef = db.collection("users").document(adminUid).collection("members").document(memberUid)
+        return try {
+            docRef.update(
+                mapOf(
+                    "status" to WorkspaceMemberStatus.REVOKED.code,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            val refreshedMembers = db.collection("users").document(adminUid).collection("members")
+                .get().await().documents.mapNotNull { FirestoreSyncMapper.workspaceMemberFromSnapshot(it) }
+            _workspaceMembers.value = refreshedMembers.sortedByDescending { it.joinedAtMillis }
+            val cfg = _workspaceConfig.value
+            if (cfg != null) {
+                recomputeAndPropagateApprovedMembers(db, adminUid, cfg, refreshedMembers)
+            }
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/members/$memberUid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeWorkspaceMember(memberUid: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val adminUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        return try {
+            db.collection("users").document(adminUid).collection("members").document(memberUid).delete().await()
+            val refreshedMembers = db.collection("users").document(adminUid).collection("members")
+                .get().await().documents.mapNotNull { FirestoreSyncMapper.workspaceMemberFromSnapshot(it) }
+            _workspaceMembers.value = refreshedMembers.sortedByDescending { it.joinedAtMillis }
+            val cfg = _workspaceConfig.value
+            if (cfg != null) {
+                recomputeAndPropagateApprovedMembers(db, adminUid, cfg, refreshedMembers)
+            }
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "users/$adminUid/members/$memberUid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun assignMemberPersonnel(memberUid: String, personnelId: Long): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        val adminUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        return try {
+            db.collection("users").document(adminUid).collection("members").document(memberUid)
+                .update(
+                    mapOf(
+                        "boundPersonnelId" to personnelId.coerceAtLeast(0L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/members/$memberUid")
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun observeUserMembershipAndWorkspace(
+        db: FirebaseFirestore,
+        hostUid: String,
+        memberUid: String
+    ) {
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                db.collection("users").document(hostUid).collection("members").document(memberUid)
+                    .snapshots()
+                    .catch { err ->
+                        if (err is CancellationException) throw err
+                        val fe = err as? FirebaseFirestoreException
+                        if (fe?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            onWorkspaceMembershipInvalidated?.invoke(true)
+                        }
+                    }
+                    .collect { doc ->
+                        if (doc.metadata.hasPendingWrites()) return@collect
+                        if (!doc.exists()) {
+                            if (!doc.metadata.isFromCache) {
+                                onWorkspaceMembershipInvalidated?.invoke(true)
+                            }
+                            return@collect
+                        }
+                        val member = FirestoreSyncMapper.workspaceMemberFromSnapshot(doc) ?: return@collect
+                        val minEpoch = _workspaceConfig.value?.minValidEpoch ?: 1
+                        when {
+                            member.status == WorkspaceMemberStatus.REVOKED ||
+                                member.joinedKeyEpoch < minEpoch -> {
+                                onWorkspaceMembershipInvalidated?.invoke(true)
+                            }
+                            member.status == WorkspaceMemberStatus.PENDING -> {
+                                onWorkspaceMembershipInvalidated?.invoke(false)
+                            }
+                            member.status == WorkspaceMemberStatus.APPROVED -> {
+                                onBoundPersonnelFromCloudSynced?.invoke(
+                                    member.boundPersonnelId,
+                                    member.boundPersonnelId > 0L
+                                )
+                            }
+                        }
+                    }
+            }
+            launch {
+                db.collection("users").document(hostUid).collection("workspace").document("activation")
+                    .snapshots()
+                    .catch { err ->
+                        if (err is CancellationException) throw err
+                    }
+                    .collect { doc ->
+                        val cfg = FirestoreSyncMapper.workspaceActivationFromSnapshot(doc) ?: return@collect
+                        _workspaceConfig.value = cfg
+                        val memberDoc = runCatching {
+                            db.collection("users").document(hostUid).collection("members").document(memberUid)
+                                .get().await()
+                        }.getOrNull()
+                        val member = memberDoc?.let { FirestoreSyncMapper.workspaceMemberFromSnapshot(it) }
+                        if (member != null && member.joinedKeyEpoch < cfg.minValidEpoch) {
+                            onWorkspaceMembershipInvalidated?.invoke(true)
+                        }
+                    }
+            }
+        }
+    }
+
+    suspend fun resolveExistingUserWorkspaceStatus(memberUid: String): UserWorkspaceResolution? {
+        val db = firestore ?: return null
+        return try {
+            val bindingSnap = db.collection("users").document(memberUid)
+                .collection("user_bindings").document("workspace").get().await()
+            val binding = FirestoreSyncMapper.userBindingFromSnapshot(bindingSnap) ?: return null
+            val memberSnap = db.collection("users").document(binding.adminUid)
+                .collection("members").document(memberUid).get().await()
+            val member = FirestoreSyncMapper.workspaceMemberFromSnapshot(memberSnap)
+            val workspaceSnap = if (member != null) {
+                runCatching {
+                    db.collection("users").document(binding.adminUid)
+                        .collection("workspace").document("activation").get().await()
+                }.getOrNull()
+            } else null
+            val config = workspaceSnap?.let { FirestoreSyncMapper.workspaceActivationFromSnapshot(it) }
+            UserWorkspaceResolution(
+                binding = binding,
+                config = config,
+                member = member
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, "users/$memberUid/user_bindings/workspace")
+            null
+        }
+    }
+
+    suspend fun joinWorkspaceByKey(
+        rawKey: String,
+        email: String,
+        displayName: String,
+        deviceInfo: String
+    ): ActivationJoinResult {
+        val normalizedKey = WorkspaceActivationCodec.normalizeActivationKey(rawKey)
+            ?: return ActivationJoinResult.Failed(ActivationKeyJoinError.INVALID_FORMAT)
+        val db = firestore ?: return ActivationJoinResult.Failed(ActivationKeyJoinError.NETWORK_ERROR)
+        val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+            ?: return ActivationJoinResult.Failed(ActivationKeyJoinError.UNKNOWN, "Not signed in")
+
+        return try {
+            val keySnap = db.collection("activation_keys").document(normalizedKey).get().await()
+            val config = FirestoreSyncMapper.workspaceActivationFromSnapshot(keySnap)
+                ?: return ActivationJoinResult.Failed(ActivationKeyJoinError.NOT_FOUND)
+
+            val now = System.currentTimeMillis()
+            if (config.paused) {
+                return ActivationJoinResult.Failed(ActivationKeyJoinError.PAUSED)
+            }
+            if (config.isExpired(now)) {
+                return ActivationJoinResult.Failed(ActivationKeyJoinError.EXPIRED)
+            }
+            if (config.maxMembers > 0 && config.activeMembersCount >= config.maxMembers) {
+                return ActivationJoinResult.Failed(ActivationKeyJoinError.MAX_MEMBERS_REACHED)
+            }
+
+            val memberUid = authUser.uid
+            val enforcedEmail = authUser.email?.takeIf { it.isNotBlank() } ?: email.trim()
+            val memberRef = db.collection("users").document(config.adminUid)
+                .collection("members").document(memberUid)
+            val existingMemberSnap = memberRef.get().await()
+            val existingMember = FirestoreSyncMapper.workspaceMemberFromSnapshot(existingMemberSnap)
+
+            if (existingMember != null && existingMember.status == WorkspaceMemberStatus.REVOKED) {
+                return ActivationJoinResult.Failed(ActivationKeyJoinError.REVOKED)
+            }
+
+            val desiredStatus = if (config.requireApproval) {
+                WorkspaceMemberStatus.PENDING
+            } else {
+                WorkspaceMemberStatus.APPROVED
+            }
+            val nextBoundPersonnel = when {
+                existingMember == null -> 0L
+                existingMember.joinedKeyCode != config.keyCode -> 0L
+                else -> existingMember.boundPersonnelId
+            }
+            val memberObj = WorkspaceMember(
+                memberUid = memberUid,
+                email = enforcedEmail,
+                displayName = displayName.ifBlank { enforcedEmail.substringBefore('@') }.take(160),
+                deviceInfo = deviceInfo.take(160),
+                status = desiredStatus,
+                boundPersonnelId = nextBoundPersonnel,
+                joinedKeyCode = config.keyCode,
+                joinedKeyEpoch = config.keyEpoch,
+                joinedAtMillis = existingMember?.joinedAtMillis?.takeIf { it > 0L } ?: now,
+                lastActiveAtMillis = now
+            )
+
+            if (existingMemberSnap.exists()) {
+                memberRef.update(FirestoreSyncMapper.workspaceMemberToMap(memberObj, includeCreatedAt = false)).await()
+            } else {
+                memberRef.set(FirestoreSyncMapper.workspaceMemberToMap(memberObj, includeCreatedAt = true)).await()
+            }
+
+            val bindingRef = db.collection("users").document(memberUid)
+                .collection("user_bindings").document("workspace")
+            val bindingObj = UserWorkspaceBinding(
+                userId = memberUid,
+                adminUid = config.adminUid,
+                keyCode = config.keyCode,
+                joinedKeyEpoch = config.keyEpoch,
+                updatedAtMillis = now
+            )
+            val existingBindingSnap = bindingRef.get().await()
+            if (existingBindingSnap.exists()) {
+                bindingRef.update(FirestoreSyncMapper.userBindingToMap(bindingObj, includeCreatedAt = false)).await()
+            } else {
+                bindingRef.set(FirestoreSyncMapper.userBindingToMap(bindingObj, includeCreatedAt = true)).await()
+            }
+
+            _workspaceConfig.value = config
+            if (desiredStatus == WorkspaceMemberStatus.APPROVED) {
+                ActivationJoinResult.Approved(config, memberObj)
+            } else {
+                ActivationJoinResult.PendingApproval(config, memberObj)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: FirebaseFirestoreException) {
+            handleFirestoreError(e, OperationType.WRITE, "activation_keys/$normalizedKey")
+            val mapped = when (e.code) {
+                FirebaseFirestoreException.Code.UNAVAILABLE -> ActivationKeyJoinError.NETWORK_ERROR
+                FirebaseFirestoreException.Code.PERMISSION_DENIED -> ActivationKeyJoinError.PAUSED
+                else -> ActivationKeyJoinError.UNKNOWN
+            }
+            ActivationJoinResult.Failed(mapped, e.localizedMessage)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "activation_keys/$normalizedKey")
+            ActivationJoinResult.Failed(ActivationKeyJoinError.UNKNOWN, e.localizedMessage)
+        }
+    }
+
+    suspend fun bindUserPersonaOnce(
+        adminUid: String,
+        memberUid: String,
+        personnelId: Long
+    ): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        if (adminUid.isBlank() || memberUid.isBlank() || personnelId <= 0L) {
+            return Result.failure(IllegalArgumentException("Invalid persona binding args"))
+        }
+        return try {
+            db.collection("users").document(adminUid)
+                .collection("members").document(memberUid)
+                .update(
+                    mapOf(
+                        "boundPersonnelId" to personnelId,
+                        "lastActiveAtMillis" to System.currentTimeMillis(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/members/$memberUid")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun leaveWorkspaceAsUser(memberUid: String): Result<Unit> {
+        val db = firestore ?: return Result.success(Unit)
+        return try {
+            db.collection("users").document(memberUid)
+                .collection("user_bindings").document("workspace")
+                .delete().await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "users/$memberUid/user_bindings/workspace")
+            Result.failure(e)
         }
     }
 }

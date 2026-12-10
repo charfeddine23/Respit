@@ -2,11 +2,18 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.FirestoreCloudSyncManager
 import com.example.cloud.FirestoreSyncMapper
 import com.example.cloud.SyncedAppSettings
+import com.example.cloud.UserWorkspaceBinding
+import com.example.cloud.WorkspaceActivationCodec
+import com.example.cloud.WorkspaceActivationConfig
+import com.example.cloud.WorkspaceMember
+import com.example.cloud.WorkspaceMemberStatus
 import com.example.data.AppDatabase
 import com.example.data.AppThemeMode
 import com.example.data.LeaveRecord
@@ -192,24 +199,37 @@ class CloudSyncUnitAndRobolectricTest {
     }
 
     @Test
-    fun `unauthorized admin emails are blocked and local robolectric mode stays local only`() {
-        val vm = PersonnelViewModel(application)
-        assertFalse(vm.enterAuthenticatedAdministrator(email = "intruder@example.com", saveLogin = true))
-        assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
+    fun `invalid admin emails are blocked multi-admin valid emails succeed and robolectric stays local only`() {
+        val store = ViewModelStore()
+        val vm = ViewModelProvider(
+            store,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(application)
+        )[PersonnelViewModel::class.java]
+        try {
+            assertFalse(vm.enterAuthenticatedAdministrator(email = "not-an-email", saveLogin = true))
+            assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
 
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
-        vm.triggerCloudSyncOnAppEntry()
-        vm.triggerManualCloudSync()
+            assertTrue(vm.enterAuthenticatedAdministrator(email = "second.admin@example.com", saveLogin = false))
+            assertEquals(AppAccessRole.ADMINISTRATOR, vm.currentAccessRole.value)
+            vm.logoutAccessRole()
+            assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
 
-        assertEquals(CloudSyncPhase.LOCAL_ONLY_GUEST, vm.cloudSyncState.value.phase)
+            assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+            vm.triggerCloudSyncOnAppEntry()
+            vm.triggerManualCloudSync()
 
-        vm.setDutyThreshold(60)
-        assertEquals(60, vm.dutyThresholdDays.value)
-        assertTrue(SettingsManager(context).settingsUpdatedAtMillis > 0L)
+            assertEquals(CloudSyncPhase.LOCAL_ONLY_GUEST, vm.cloudSyncState.value.phase)
 
-        vm.logoutAccessRole()
-        assertEquals(CloudSyncPhase.LOCAL_ONLY_GUEST, vm.cloudSyncState.value.phase)
-        assertFalse(vm.isAdminPasswordSaved.value)
+            vm.setDutyThreshold(60)
+            assertEquals(60, vm.dutyThresholdDays.value)
+            assertTrue(SettingsManager(context).settingsUpdatedAtMillis > 0L)
+
+            vm.logoutAccessRole()
+            assertEquals(CloudSyncPhase.LOCAL_ONLY_GUEST, vm.cloudSyncState.value.phase)
+            assertFalse(vm.isAdminPasswordSaved.value)
+        } finally {
+            store.clear()
+        }
     }
 
     @Test
@@ -545,6 +565,129 @@ class CloudSyncUnitAndRobolectricTest {
             assertEquals(777_000L, settingsManager.userSettings.pinnedPersonnelMap[102L])
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `workspace activation codec normalizes manual input and QR URI and enforces expiry rules`() {
+        repeat(15) {
+            val generated = WorkspaceActivationCodec.generateRandomKey()
+            assertTrue("Generated key $generated must match XXXX-XXXX", WorkspaceActivationCodec.isValidKeyFormat(generated))
+        }
+
+        assertEquals("AB12-CD34", WorkspaceActivationCodec.normalizeActivationKey(" ab12cd34 "))
+        assertEquals("X7K9-M2P4", WorkspaceActivationCodec.normalizeActivationKey("respite://activate?key=x7k9-m2p4"))
+        assertEquals("X7K9-M2P4", WorkspaceActivationCodec.normalizeActivationKey("https://example.org/join?foo=1&key=X7K9M2P4"))
+        assertEquals("respite://activate?key=A7K9-M2P4", WorkspaceActivationCodec.toQrUri("a7k9m2p4"))
+        assertEquals(null, WorkspaceActivationCodec.normalizeActivationKey("ABC-12"))
+        assertEquals(null, WorkspaceActivationCodec.normalizeActivationKey("1234-5678-9999"))
+
+        val unlimited = WorkspaceActivationConfig(keyCode = "A7K9-M2P4", expiresAtMillis = 0L)
+        assertFalse(unlimited.isExpired(nowMillis = 2_000_000_000_000L))
+
+        val futureExpiry = WorkspaceActivationConfig(keyCode = "A7K9-M2P4", expiresAtMillis = 5_000_000L)
+        assertFalse(futureExpiry.isExpired(nowMillis = 4_999_999L))
+        assertTrue(futureExpiry.isExpired(nowMillis = 5_000_000L))
+    }
+
+    @Test
+    fun `workspace activation and member mappers include allowedMemberUids and exact rule fields`() {
+        val config = WorkspaceActivationConfig(
+            keyCode = "A7K9-M2P4",
+            adminUid = "admin_1",
+            adminEmail = "admin@example.com",
+            workspaceTitle = "Unit Alpha",
+            paused = false,
+            requireApproval = true,
+            expiresAtMillis = 9_999_999L,
+            maxMembers = 15,
+            activeMembersCount = 2,
+            keyEpoch = 3,
+            minValidEpoch = 2
+        )
+        val keyMap = FirestoreSyncMapper.activationKeyToMap(config, includeCreatedAt = true)
+        assertEquals("A7K9-M2P4", keyMap["keyCode"])
+        assertEquals("admin_1", keyMap["adminUid"])
+        assertEquals(true, keyMap["requireApproval"])
+        assertEquals(15, keyMap["maxMembers"])
+        assertEquals(3, keyMap["keyEpoch"])
+        assertEquals(2, keyMap["minValidEpoch"])
+
+        val member = WorkspaceMember(
+            memberUid = "user_9",
+            email = "member@gmail.com",
+            displayName = "Ali",
+            deviceInfo = "Pixel 8",
+            status = WorkspaceMemberStatus.APPROVED,
+            boundPersonnelId = 14L,
+            joinedKeyCode = "A7K9-M2P4",
+            joinedKeyEpoch = 3,
+            joinedAtMillis = 100L,
+            lastActiveAtMillis = 200L
+        )
+        val memberMap = FirestoreSyncMapper.workspaceMemberToMap(member, includeCreatedAt = true)
+        assertEquals("user_9", memberMap["memberUid"])
+        assertEquals("APPROVED", memberMap["status"])
+        assertEquals(14L, memberMap["boundPersonnelId"])
+
+        val binding = UserWorkspaceBinding(
+            userId = "user_9",
+            adminUid = "admin_1",
+            keyCode = "A7K9-M2P4",
+            joinedKeyEpoch = 3,
+            updatedAtMillis = 300L
+        )
+        val bindingMap = FirestoreSyncMapper.userBindingToMap(binding, includeCreatedAt = true)
+        assertEquals("admin_1", bindingMap["adminUid"])
+        assertEquals("A7K9-M2P4", bindingMap["keyCode"])
+
+        val person = Personnel(
+            id = 1L,
+            fullName = "أحمد",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DZ-1",
+            startDateMillis = 100L,
+            returnDateMillis = 200L
+        )
+        val scopedMap = FirestoreSyncMapper.personnelToMap(
+            p = person,
+            updatedAtMillis = 500L,
+            includeCreatedAt = false,
+            allowedMemberUids = listOf("user_9", "user_10")
+        )
+        assertEquals(listOf("user_9", "user_10"), scopedMap["allowedMemberUids"])
+    }
+
+    @Test
+    fun `user persona binding locks selection after initial pick until admin unlocks`() {
+        val db = AppDatabase.getDatabase(context)
+        runBlocking(Dispatchers.IO) {
+            db.personnelDao().insert(
+                Personnel(id = 11L, fullName = "الأول", rank = "جندي - Djoundi / Soldat", registrationNumber = "DZ-11", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+            db.personnelDao().insert(
+                Personnel(id = 12L, fullName = "الثاني", rank = "عريف - Caporal", registrationNumber = "DZ-12", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+            )
+        }
+        val store = ViewModelStore()
+        val vm = ViewModelProvider(
+            store,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(application)
+        )[PersonnelViewModel::class.java]
+        try {
+            vm.setRobolectricTestRole(AppAccessRole.USER)
+            assertFalse(vm.isUserPersonaLocked.value)
+
+            // First choice succeeds and locks the persona binding
+            vm.updateSelectedUserPersonnel(11L)
+            assertEquals(11L, vm.selectedUserPersonnelId.value)
+            assertTrue(vm.isUserPersonaLocked.value)
+
+            // Attempt to impersonate/switch to another person while locked is ignored
+            vm.updateSelectedUserPersonnel(12L)
+            assertEquals(11L, vm.selectedUserPersonnelId.value)
+        } finally {
+            store.clear()
         }
     }
 }

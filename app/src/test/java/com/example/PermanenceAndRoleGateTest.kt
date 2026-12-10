@@ -35,10 +35,13 @@ import com.example.data.Personnel
 import com.example.data.SettingsManager
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
+import com.example.ui.UserActivationPhase
+import com.example.ui.UserActivationUiState
 import com.example.ui.components.AddNewLeaveDialog
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.PersonnelLeaveHistoryDialog
 import com.example.ui.components.RoleGateScreen
+import com.example.ui.components.UserActivationKeyScreen
 import com.example.ui.components.UserPersonaSelectionScreen
 import com.example.ui.screens.NotificationScreen
 import com.example.ui.screens.PermanenceScreen
@@ -552,34 +555,30 @@ class PermanenceAndRoleGateTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
 
-            // 1. Entry opens at RoleGateScreen -> User card opens UserLoginScreen (password + remember + sign in ONLY)
+            // 1. Entry opens at RoleGateScreen -> User card opens personal Google Sign-In UserLoginScreen (no email/password/forgot/register/guest)
             composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("role_user_enter_btn").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("user_login_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_email_field").assertDoesNotExist()
+            composeRule.onNodeWithTag("user_login_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_forgot_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("user_login_password_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_google_btn").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_remember_checkbox").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("user_login_submit_btn").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_back_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_theme_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_lang_btn").assertIsDisplayed()
 
-            // Strictly verify email box, Forgot password, Register, Continue with Google, and Guest Mode are ABSENT on UserLoginScreen
+            // Strictly verify Forgot password, Register, and Guest Mode are ABSENT on UserLoginScreen
             assertTrue(composeRule.onAllNodesWithText("Forgot password", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("نسيت كلمة", substring = true).fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("Register", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("Continue with Google", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("Guest Mode", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("إنشاء حساب", substring = true).fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithText("وضع الضيف", substring = true).fetchSemanticsNodes().isEmpty())
 
-            // Empty password submit shows inline validation error, then Back returns to RoleGateScreen
-            composeRule.onNodeWithTag("user_login_submit_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("user_login_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            // Back returns cleanly to RoleGateScreen
             composeRule.onNodeWithTag("user_login_back_btn").performClick()
             composeRule.waitForIdle()
 
@@ -610,7 +609,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("admin_welcome_guest_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("admin_welcome_remember_checkbox").performScrollTo().assertIsDisplayed()
 
-            // Open AdminLoginScreen -> verify Register link & Guest Mode are absent, and unauthorized email is rejected
+            // Open AdminLoginScreen -> verify Register link & Guest Mode are absent, and malformed email is rejected
             composeRule.onNodeWithTag("admin_welcome_login_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("admin_login_screen").assertIsDisplayed()
@@ -622,7 +621,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("admin_login_google_btn").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("admin_login_guest_btn").assertDoesNotExist()
 
-            composeRule.onNodeWithTag("admin_login_email_field").performScrollTo().performTextInput("intruder@example.com")
+            composeRule.onNodeWithTag("admin_login_email_field").performScrollTo().performTextInput("invalid-email-format")
             composeRule.onNodeWithTag("admin_login_password_field").performScrollTo().performTextInput("secret123")
             composeRule.onNodeWithTag("admin_login_submit_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
@@ -859,18 +858,18 @@ class PermanenceAndRoleGateTest {
     }
 
     @Test
-    fun `administrator email allowlist and saved state behave strictly`() {
+    fun `administrator email format and multi-admin saved state behave strictly`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
 
-        // 1. Fresh install: starts UNSELECTED and rejects unauthorized admin emails
+        // 1. Fresh install: starts UNSELECTED and rejects malformed admin emails
         val vmFirstLaunch = createTestVm(context)
         assertEquals(AppAccessRole.UNSELECTED, vmFirstLaunch.currentAccessRole.value)
         assertFalse(vmFirstLaunch.isAdminPasswordSaved.value)
-        assertFalse(vmFirstLaunch.enterAuthenticatedAdministrator(email = "unauthorized@example.com", saveLogin = true))
+        assertFalse(vmFirstLaunch.enterAuthenticatedAdministrator(email = "invalid-email", saveLogin = true))
         assertEquals(AppAccessRole.UNSELECTED, vmFirstLaunch.currentAccessRole.value)
 
-        // 2. Authorized admin email or Robolectric access code succeeds and persists across restarts
-        assertTrue(vmFirstLaunch.enterAuthenticatedAdministrator(email = "Charfeddine23aa@gmail.com", saveLogin = true))
+        // 2. Any valid Admin email (after Charfeddine23a portal gate) succeeds and persists across restarts
+        assertTrue(vmFirstLaunch.enterAuthenticatedAdministrator(email = "another.admin@example.com", saveLogin = true))
         assertTrue(vmFirstLaunch.isAdminPasswordSaved.value)
         assertEquals(AppAccessRole.ADMINISTRATOR, vmFirstLaunch.currentAccessRole.value)
 
@@ -1245,19 +1244,20 @@ class PermanenceAndRoleGateTest {
     fun `MainActivity pre-fills remembered User and Admin credentials when saved`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         SettingsManager(context).apply {
-            saveUserLoginCredentials(com.example.ui.components.DEFAULT_USER_LOGIN_EMAIL, "UserPass123")
+            saveUserLoginCredentials("user.saved@example.com", "UserPass123")
             saveAdminLoginCredentials("saved.admin@example.com", "AdminPass123")
         }
 
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
 
-            // Verify UserLoginScreen hides email box & forgot button while showing remembered password + toggle
+            // Verify UserLoginScreen renders Google Sign-In + remember toggle without legacy password/email fields
             composeRule.onNodeWithTag("role_user_enter_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("user_login_email_field").assertDoesNotExist()
+            composeRule.onNodeWithTag("user_login_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_forgot_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("user_login_password_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_google_btn").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_remember_checkbox").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_back_btn").performClick()
             composeRule.waitForIdle()
@@ -1677,8 +1677,16 @@ class PermanenceAndRoleGateTest {
             assertFalse(vm.notifications.value.any { it.personnelId == 102L })
             assertEquals(0, vm.checkUpcomingNotifications())
 
-            // 3. Switch persona to personB (102L) -> notifications switch exclusively to personB
+            // 3. Anti-impersonation lock: direct switch while locked MUST be blocked
+            assertTrue(vm.isUserPersonaLocked.value)
             vm.updateSelectedUserPersonnel(102L)
+            assertEquals(101L, vm.selectedUserPersonnelId.value)
+            assertTrue(vm.notifications.value.all { it.personnelId == 101L })
+
+            // After logout/admin unlock and re-selecting personB (102L), notifications switch strictly to personB
+            vm.logoutAccessRole()
+            vm.prepareUserPersonaSelection(email = "user.personal@gmail.com", saveLogin = true)
+            vm.completeUserPersonaSelection(102L)
             repeat(40) {
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                 if (vm.notifications.value.isNotEmpty() && vm.notifications.value.all { it.personnelId == 102L }) return@repeat
@@ -2075,7 +2083,8 @@ class PermanenceAndRoleGateTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp")
     fun `user mode never exposes administrator gmail in access role button, access role page, or cloud sync card`() {
-        val secretEmail = "charfeddine23aa@gmail.com"
+        val secretAdminEmail = "charfeddine23aa@gmail.com"
+        val userPersonalEmail = "user.personal@gmail.com"
         val persona = Personnel(
             id = 601L,
             fullName = "سامي بن عيسى",
@@ -2105,11 +2114,19 @@ class PermanenceAndRoleGateTest {
                         onOpenDeveloper = {},
                         onResetSampleData = {},
                         isReadOnly = true,
-                        signedInUserEmail = secretEmail,
+                        signedInUserEmail = userPersonalEmail,
                         selectedUserPersonnel = persona,
+                        userWorkspaceKeyCode = "X7K9-M2P4",
+                        isUserPersonaLocked = true,
+                        workspaceConfig = com.example.cloud.WorkspaceActivationConfig(
+                            keyCode = "X7K9-M2P4",
+                            adminUid = "admin_uid_1",
+                            adminEmail = secretAdminEmail,
+                            workspaceTitle = "Alpha Unit"
+                        ),
                         cloudSyncState = com.example.cloud.CloudSyncStatusSnapshot(
                             phase = com.example.cloud.CloudSyncPhase.SYNCED,
-                            signedInEmail = secretEmail,
+                            signedInEmail = userPersonalEmail,
                             isReadOnly = true
                         )
                     )
@@ -2117,33 +2134,34 @@ class PermanenceAndRoleGateTest {
             }
             composeRule.waitForIdle()
 
-            // Access Role & Permissions button must NEVER show Gmail in USER mode
+            // Access Role & Permissions button must NEVER show Admin Gmail in USER mode
             composeRule.onNodeWithTag("settings_nav_switch_role").performScrollTo().assertIsDisplayed()
             assertTrue(
-                composeRule.onAllNodesWithText(secretEmail, substring = true, useUnmergedTree = true)
+                composeRule.onAllNodesWithText(secretAdminEmail, substring = true, useUnmergedTree = true)
                     .fetchSemanticsNodes()
                     .isEmpty()
             )
 
-            // Open Access Role & Permissions sub-page -> still ZERO Gmail displayed
+            // Open Access Role & Permissions sub-page -> shows User's personal Google email & key, ZERO Admin Gmail
             composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
             composeRule.onNodeWithTag("access_role_account_type_text").assertIsDisplayed()
+            composeRule.onNodeWithText(userPersonalEmail, substring = true, useUnmergedTree = true).assertIsDisplayed()
             assertTrue(
-                composeRule.onAllNodesWithText(secretEmail, substring = true, useUnmergedTree = true)
+                composeRule.onAllNodesWithText(secretAdminEmail, substring = true, useUnmergedTree = true)
                     .fetchSemanticsNodes()
                     .isEmpty()
             )
             composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
             composeRule.waitForIdle()
 
-            // Open Backup & Cloud Sync sub-page -> still ZERO Gmail displayed
+            // Open Backup & Cloud Sync sub-page -> ZERO Admin Gmail displayed
             composeRule.onNodeWithTag("settings_nav_backup_restore").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("cloud_sync_status_card").assertIsDisplayed()
             assertTrue(
-                composeRule.onAllNodesWithText(secretEmail, substring = true, useUnmergedTree = true)
+                composeRule.onAllNodesWithText(secretAdminEmail, substring = true, useUnmergedTree = true)
                     .fetchSemanticsNodes()
                     .isEmpty()
             )
@@ -3283,6 +3301,76 @@ class PermanenceAndRoleGateTest {
             1L,
             resolvedWhenAllAbsent.first { it.dayOfMonth == 3 }.personnelId
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `UserActivationKeyScreen renders entry and pending approval states and submits normalized key`() {
+        var submittedKey: String? = null
+        var switchKeyClicked = false
+
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    UserActivationKeyScreen(
+                        currentLang = AppLanguage.ARABIC,
+                        isDarkMode = false,
+                        signedInEmail = "member@gmail.com",
+                        activationState = UserActivationUiState(
+                            phase = UserActivationPhase.NEED_KEY
+                        ),
+                        onBack = {},
+                        onToggleTheme = {},
+                        onLanguageChange = {},
+                        onActivateKey = { submittedKey = it },
+                        onRefreshPending = {},
+                        onSwitchKey = {},
+                        onSignOut = {}
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("user_activation_key_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("user_activation_key_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_activation_scan_qr_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_activation_signout_btn").performScrollTo().assertIsDisplayed()
+
+            composeRule.onNodeWithTag("user_activation_key_field").performTextInput("ab12-cd34")
+            composeRule.onNodeWithTag("user_activation_submit_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("AB12-CD34", submittedKey)
+
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    UserActivationKeyScreen(
+                        currentLang = AppLanguage.ARABIC,
+                        isDarkMode = false,
+                        signedInEmail = "member@gmail.com",
+                        activationState = UserActivationUiState(
+                            phase = UserActivationPhase.PENDING_APPROVAL,
+                            keyCode = "AB12-CD34",
+                            adminUid = "admin_1"
+                        ),
+                        onBack = {},
+                        onToggleTheme = {},
+                        onLanguageChange = {},
+                        onActivateKey = {},
+                        onRefreshPending = {},
+                        onSwitchKey = { switchKeyClicked = true },
+                        onSignOut = {}
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("user_activation_key_field").assertDoesNotExist()
+            composeRule.onNodeWithTag("user_activation_refresh_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_activation_switch_key_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertTrue(switchKeyClicked)
+        } finally {
+            scenario.close()
+        }
     }
 }
 

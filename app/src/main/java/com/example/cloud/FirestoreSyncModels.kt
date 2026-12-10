@@ -65,6 +65,114 @@ data class UserAccessLogEntry(
     val timestampMillis: Long = 0L
 )
 
+enum class WorkspaceMemberStatus(val code: String) {
+    PENDING("PENDING"),
+    APPROVED("APPROVED"),
+    REVOKED("REVOKED");
+
+    companion object {
+        fun fromCode(raw: String?): WorkspaceMemberStatus =
+            entries.firstOrNull { it.code.equals(raw?.trim(), ignoreCase = true) } ?: PENDING
+    }
+}
+
+enum class ActivationKeyJoinError {
+    INVALID_FORMAT,
+    NOT_FOUND,
+    PAUSED,
+    EXPIRED,
+    MAX_MEMBERS_REACHED,
+    REVOKED,
+    NETWORK_ERROR,
+    UNKNOWN
+}
+
+data class WorkspaceActivationConfig(
+    val keyCode: String = "",
+    val adminUid: String = "",
+    val adminEmail: String = "",
+    val workspaceTitle: String = "",
+    val paused: Boolean = false,
+    val requireApproval: Boolean = false,
+    val expiresAtMillis: Long = 0L,
+    val maxMembers: Int = 0,
+    val activeMembersCount: Int = 0,
+    val keyEpoch: Int = 1,
+    val minValidEpoch: Int = 1
+) {
+    fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean =
+        expiresAtMillis > 0L && expiresAtMillis <= nowMillis
+}
+
+data class WorkspaceMember(
+    val memberUid: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val deviceInfo: String = "",
+    val status: WorkspaceMemberStatus = WorkspaceMemberStatus.PENDING,
+    val boundPersonnelId: Long = 0L,
+    val joinedKeyCode: String = "",
+    val joinedKeyEpoch: Int = 1,
+    val joinedAtMillis: Long = 0L,
+    val lastActiveAtMillis: Long = 0L
+)
+
+data class UserWorkspaceBinding(
+    val userId: String = "",
+    val adminUid: String = "",
+    val keyCode: String = "",
+    val joinedKeyEpoch: Int = 1,
+    val updatedAtMillis: Long = 0L
+)
+
+sealed class ActivationJoinResult {
+    data class Approved(
+        val config: WorkspaceActivationConfig,
+        val member: WorkspaceMember
+    ) : ActivationJoinResult()
+
+    data class PendingApproval(
+        val config: WorkspaceActivationConfig,
+        val member: WorkspaceMember
+    ) : ActivationJoinResult()
+
+    data class Failed(
+        val error: ActivationKeyJoinError,
+        val details: String? = null
+    ) : ActivationJoinResult()
+}
+
+object WorkspaceActivationCodec {
+    private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    private val KEY_REGEX = Regex("^[A-Z0-9]{4}-[A-Z0-9]{4}$")
+    private val URI_KEY_PARAM_REGEX = Regex("(?:[?&]key=)([A-Za-z0-9-]+)", RegexOption.IGNORE_CASE)
+    private val random = java.security.SecureRandom()
+
+    fun generateRandomKey(): String {
+        val left = CharArray(4) { ALPHABET[random.nextInt(ALPHABET.length)] }.concatToString()
+        val right = CharArray(4) { ALPHABET[random.nextInt(ALPHABET.length)] }.concatToString()
+        return "$left-$right"
+    }
+
+    fun normalizeActivationKey(rawInput: String): String? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return null
+        val uriCandidate = URI_KEY_PARAM_REGEX.find(trimmed)?.groupValues?.getOrNull(1) ?: trimmed
+        val cleanAlphaNum = uriCandidate.uppercase(java.util.Locale.ROOT)
+            .filter { it in 'A'..'Z' || it in '0'..'9' }
+        if (cleanAlphaNum.length != 8) return null
+        val formatted = "${cleanAlphaNum.substring(0, 4)}-${cleanAlphaNum.substring(4, 8)}"
+        return formatted.takeIf { KEY_REGEX.matches(it) }
+    }
+
+    fun isValidKeyFormat(key: String): Boolean = KEY_REGEX.matches(key)
+
+    fun toQrUri(keyCode: String): String {
+        val normalized = normalizeActivationKey(keyCode) ?: keyCode.trim().uppercase(java.util.Locale.ROOT)
+        return "respite://activate?key=$normalized"
+    }
+}
+
 object FirestoreSyncMapper {
 
     fun personnelDocId(personnel: Personnel): String = personnel.id.toString()
@@ -143,7 +251,8 @@ object FirestoreSyncMapper {
     fun personnelToMap(
         p: Personnel,
         updatedAtMillis: Long,
-        includeCreatedAt: Boolean
+        includeCreatedAt: Boolean,
+        allowedMemberUids: List<String>? = null
     ): Map<String, Any> {
         val safeLatin = p.fullNameLatin.take(200)
         val safeArabic = p.fullName.take(200).ifBlank { if (safeLatin.isBlank()) "غير محدد" else "" }
@@ -170,6 +279,9 @@ object FirestoreSyncMapper {
             "updatedAtMillis" to updatedAtMillis.coerceAtLeast(0L),
             "updatedAt" to FieldValue.serverTimestamp()
         )
+        if (allowedMemberUids != null) {
+            map["allowedMemberUids"] = allowedMemberUids.distinct().take(100)
+        }
         if (includeCreatedAt) {
             map["createdAt"] = FieldValue.serverTimestamp()
         }
@@ -208,7 +320,8 @@ object FirestoreSyncMapper {
     fun leaveToMap(
         leave: LeaveRecord,
         updatedAtMillis: Long,
-        includeCreatedAt: Boolean
+        includeCreatedAt: Boolean,
+        allowedMemberUids: List<String>? = null
     ): Map<String, Any> {
         val safeLatin = leave.personnelNameLatin.take(200)
         val safeName = leave.personnelName.ifBlank { safeLatin }.ifBlank { "غير محدد" }.take(200)
@@ -234,6 +347,9 @@ object FirestoreSyncMapper {
             "updatedAtMillis" to updatedAtMillis.coerceAtLeast(0L),
             "updatedAt" to FieldValue.serverTimestamp()
         )
+        if (allowedMemberUids != null) {
+            map["allowedMemberUids"] = allowedMemberUids.distinct().take(100)
+        }
         if (includeCreatedAt) {
             map["createdAt"] = FieldValue.serverTimestamp()
         }
@@ -266,7 +382,8 @@ object FirestoreSyncMapper {
     fun permanenceToMap(
         pa: PermanenceAssignment,
         updatedAtMillis: Long,
-        includeCreatedAt: Boolean
+        includeCreatedAt: Boolean,
+        allowedMemberUids: List<String>? = null
     ): Map<String, Any> {
         val map = linkedMapOf<String, Any>(
             "roomId" to pa.id.coerceAtLeast(0L),
@@ -281,6 +398,9 @@ object FirestoreSyncMapper {
             "updatedAtMillis" to updatedAtMillis.coerceAtLeast(pa.updatedAtMillis).coerceAtLeast(0L),
             "updatedAt" to FieldValue.serverTimestamp()
         )
+        if (allowedMemberUids != null) {
+            map["allowedMemberUids"] = allowedMemberUids.distinct().take(100)
+        }
         if (includeCreatedAt) {
             map["createdAt"] = FieldValue.serverTimestamp()
         }
@@ -308,7 +428,8 @@ object FirestoreSyncMapper {
     fun settingsToMap(
         s: SyncedAppSettings,
         updatedAtMillis: Long,
-        includeCreatedAt: Boolean
+        includeCreatedAt: Boolean,
+        allowedMemberUids: List<String>? = null
     ): Map<String, Any> {
         val safeThemeMode = if (s.themeMode == "dark") "dark" else "light"
         val safeLang = if (s.language in setOf("ar", "fr", "en", "tzm")) s.language else "ar"
@@ -335,6 +456,9 @@ object FirestoreSyncMapper {
             "updatedAtMillis" to updatedAtMillis.coerceAtLeast(0L),
             "updatedAt" to FieldValue.serverTimestamp()
         )
+        if (allowedMemberUids != null) {
+            map["allowedMemberUids"] = allowedMemberUids.distinct().take(100)
+        }
         if (includeCreatedAt) {
             map["createdAt"] = FieldValue.serverTimestamp()
         }
@@ -418,6 +542,126 @@ object FirestoreSyncMapper {
             email = doc.getString("email") ?: "",
             deviceInfo = doc.getString("deviceInfo") ?: "",
             timestampMillis = (doc.getLong("timestampMillis") ?: 0L).coerceAtLeast(0L)
+        )
+    }
+
+    fun activationKeyToMap(
+        config: WorkspaceActivationConfig,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val safeEpoch = config.keyEpoch.coerceAtLeast(1)
+        val safeMinEpoch = config.minValidEpoch.coerceIn(1, safeEpoch)
+        val map = linkedMapOf<String, Any>(
+            "keyCode" to config.keyCode,
+            "adminUid" to config.adminUid.take(128),
+            "adminEmail" to config.adminEmail.take(200),
+            "workspaceTitle" to config.workspaceTitle.take(120),
+            "paused" to config.paused,
+            "requireApproval" to config.requireApproval,
+            "expiresAtMillis" to config.expiresAtMillis.coerceAtLeast(0L),
+            "maxMembers" to config.maxMembers.coerceIn(0, 500),
+            "activeMembersCount" to config.activeMembersCount.coerceIn(0, 500),
+            "keyEpoch" to safeEpoch,
+            "minValidEpoch" to safeMinEpoch,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun workspaceActivationFromSnapshot(doc: DocumentSnapshot): WorkspaceActivationConfig? {
+        if (!doc.exists()) return null
+        val keyCode = doc.getString("keyCode")?.takeIf { WorkspaceActivationCodec.isValidKeyFormat(it) } ?: return null
+        val adminUid = doc.getString("adminUid")?.takeIf { it.isNotBlank() } ?: return null
+        val keyEpoch = (doc.getLong("keyEpoch") ?: 1L).toInt().coerceAtLeast(1)
+        val minValidEpoch = (doc.getLong("minValidEpoch") ?: 1L).toInt().coerceIn(1, keyEpoch)
+        return WorkspaceActivationConfig(
+            keyCode = keyCode,
+            adminUid = adminUid,
+            adminEmail = doc.getString("adminEmail") ?: "",
+            workspaceTitle = doc.getString("workspaceTitle") ?: "",
+            paused = doc.getBoolean("paused") ?: false,
+            requireApproval = doc.getBoolean("requireApproval") ?: false,
+            expiresAtMillis = (doc.getLong("expiresAtMillis") ?: 0L).coerceAtLeast(0L),
+            maxMembers = (doc.getLong("maxMembers") ?: 0L).toInt().coerceIn(0, 500),
+            activeMembersCount = (doc.getLong("activeMembersCount") ?: 0L).toInt().coerceIn(0, 500),
+            keyEpoch = keyEpoch,
+            minValidEpoch = minValidEpoch
+        )
+    }
+
+    fun workspaceMemberToMap(
+        member: WorkspaceMember,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val map = linkedMapOf<String, Any>(
+            "memberUid" to member.memberUid.take(128),
+            "email" to member.email.take(200),
+            "displayName" to member.displayName.take(160),
+            "deviceInfo" to member.deviceInfo.take(160),
+            "status" to member.status.code,
+            "boundPersonnelId" to member.boundPersonnelId.coerceAtLeast(0L),
+            "joinedKeyCode" to member.joinedKeyCode,
+            "joinedKeyEpoch" to member.joinedKeyEpoch.coerceAtLeast(1),
+            "joinedAtMillis" to member.joinedAtMillis.coerceAtLeast(0L),
+            "lastActiveAtMillis" to member.lastActiveAtMillis.coerceAtLeast(0L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun workspaceMemberFromSnapshot(doc: DocumentSnapshot): WorkspaceMember? {
+        if (!doc.exists()) return null
+        val memberUid = doc.getString("memberUid")?.takeIf { it.isNotBlank() } ?: doc.id
+        val joinedKeyCode = doc.getString("joinedKeyCode") ?: return null
+        return WorkspaceMember(
+            memberUid = memberUid,
+            email = doc.getString("email") ?: "",
+            displayName = doc.getString("displayName") ?: "",
+            deviceInfo = doc.getString("deviceInfo") ?: "",
+            status = WorkspaceMemberStatus.fromCode(doc.getString("status")),
+            boundPersonnelId = (doc.getLong("boundPersonnelId") ?: 0L).coerceAtLeast(0L),
+            joinedKeyCode = joinedKeyCode,
+            joinedKeyEpoch = (doc.getLong("joinedKeyEpoch") ?: 1L).toInt().coerceAtLeast(1),
+            joinedAtMillis = (doc.getLong("joinedAtMillis") ?: 0L).coerceAtLeast(0L),
+            lastActiveAtMillis = (doc.getLong("lastActiveAtMillis") ?: 0L).coerceAtLeast(0L)
+        )
+    }
+
+    fun userBindingToMap(
+        binding: UserWorkspaceBinding,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val map = linkedMapOf<String, Any>(
+            "userId" to binding.userId.take(128),
+            "adminUid" to binding.adminUid.take(128),
+            "keyCode" to binding.keyCode,
+            "joinedKeyEpoch" to binding.joinedKeyEpoch.coerceAtLeast(1),
+            "updatedAtMillis" to binding.updatedAtMillis.coerceAtLeast(0L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun userBindingFromSnapshot(doc: DocumentSnapshot): UserWorkspaceBinding? {
+        if (!doc.exists()) return null
+        val userId = doc.getString("userId")?.takeIf { it.isNotBlank() } ?: return null
+        val adminUid = doc.getString("adminUid")?.takeIf { it.isNotBlank() } ?: return null
+        val keyCode = doc.getString("keyCode")?.takeIf { WorkspaceActivationCodec.isValidKeyFormat(it) } ?: return null
+        return UserWorkspaceBinding(
+            userId = userId,
+            adminUid = adminUid,
+            keyCode = keyCode,
+            joinedKeyEpoch = (doc.getLong("joinedKeyEpoch") ?: 1L).toInt().coerceAtLeast(1),
+            updatedAtMillis = (doc.getLong("updatedAtMillis") ?: 0L).coerceAtLeast(0L)
         )
     }
 }

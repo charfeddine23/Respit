@@ -397,6 +397,10 @@ class SettingsManager(context: Context) {
         private const val KEY_VIEWED_NOTIF_KEYS = "pref_viewed_notif_keys"
         private const val KEY_LIQUID_GLASS_OPTICS = "pref_liquid_glass_optics"
         private const val KEY_PERSONNEL_VIEW_MODE = "pref_personnel_view_mode"
+        private const val KEY_USER_WORKSPACE_ADMIN_UID = "pref_user_workspace_admin_uid"
+        private const val KEY_USER_ACTIVATION_KEY_CODE = "pref_user_activation_key_code"
+        private const val KEY_USER_JOINED_KEY_EPOCH = "pref_user_joined_key_epoch"
+        private const val KEY_USER_PERSONA_LOCKED = "pref_user_persona_locked"
         private const val MAX_TRACKED_NOTIF_KEYS = 400
         const val DEFAULT_DUTY_THRESHOLD = 45
         const val DEFAULT_USER_NOTIF_HOUR = 20
@@ -605,5 +609,34 @@ class SettingsManager(context: Context) {
     var personnelViewMode: PersonnelViewMode
         get() = activeStore.personnelViewMode
         set(value) { activeStore.personnelViewMode = value }
+
+    var userWorkspaceAdminUid: String
+        get() = safeGetAdminString(KEY_USER_WORKSPACE_ADMIN_UID, "") ?: ""
+        set(value) = adminPrefs.edit { putString(KEY_USER_WORKSPACE_ADMIN_UID, value.trim()) }
+
+    var userActivationKeyCode: String
+        get() = safeGetAdminString(KEY_USER_ACTIVATION_KEY_CODE, "") ?: ""
+        set(value) = adminPrefs.edit { putString(KEY_USER_ACTIVATION_KEY_CODE, value.trim()) }
+
+    var userJoinedKeyEpoch: Int
+        get() = try {
+            adminPrefs.getInt(KEY_USER_JOINED_KEY_EPOCH, 0)
+        } catch (_: ClassCastException) {
+            0
+        }
+        set(value) = adminPrefs.edit { putInt(KEY_USER_JOINED_KEY_EPOCH, value.coerceAtLeast(0)) }
+
+    var isUserPersonaLocked: Boolean
+        get() = safeGetAdminBoolean(KEY_USER_PERSONA_LOCKED, false)
+        set(value) = adminPrefs.edit { putBoolean(KEY_USER_PERSONA_LOCKED, value) }
+
+    fun clearUserWorkspaceBinding() {
+        adminPrefs.edit {
+            remove(KEY_USER_WORKSPACE_ADMIN_UID)
+                .remove(KEY_USER_ACTIVATION_KEY_CODE)
+                .remove(KEY_USER_JOINED_KEY_EPOCH)
+                .remove(KEY_USER_PERSONA_LOCKED)
+        }
+    }
 }
 

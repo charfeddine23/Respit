@@ -474,6 +474,20 @@ fun LeaveTrackerMainApp(
     val personnelViewMode by viewModel.personnelViewMode.collectAsState()
     val userAccessLogs by viewModel.userAccessLogs.collectAsState()
     val isUserAccessLogsLoading by viewModel.isUserAccessLogsLoading.collectAsState()
+    val workspaceConfig by viewModel.workspaceConfig.collectAsState()
+    val workspaceMembers by viewModel.workspaceMembers.collectAsState()
+    val isWorkspaceActionLoading by viewModel.isWorkspaceActionLoading.collectAsState()
+    val workspaceActionMessage by viewModel.workspaceActionMessage.collectAsState()
+    val userActivationKeyCode by viewModel.userActivationKeyCode.collectAsState()
+    val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsState()
+
+    LaunchedEffect(workspaceActionMessage) {
+        val message = workspaceActionMessage
+        if (!message.isNullOrBlank()) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearWorkspaceActionMessage()
+        }
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -583,6 +597,7 @@ fun LeaveTrackerMainApp(
     var swipeUndoTicket by remember { mutableIntStateOf(0) }
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
     var previousNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
+    var openWorkspaceSignal by rememberSaveable { mutableIntStateOf(0) }
     var isRecordsSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedDetailPersonnelId by rememberSaveable { mutableStateOf<Long?>(null) }
     val selectedDetailPerson = remember(selectedDetailPersonnelId, allPersonnelList) {
@@ -595,12 +610,12 @@ fun LeaveTrackerMainApp(
             selectedDetailPersonnelId = null
         }
     }
-    LaunchedEffect(isReadOnlyUser, allPersonnelList, selectedUserPersonnelIdState) {
+    LaunchedEffect(isReadOnlyUser, allPersonnelList, selectedUserPersonnelIdState, isUserPersonaLockedState) {
         if (isReadOnlyUser) {
             if (selectedNavPage == AppNavPage.DATABASE) {
                 selectedNavPage = AppNavPage.DASHBOARD
             }
-            if (allPersonnelList.isNotEmpty() && !viewModel.ensureValidSelectedUserPersonnel(allPersonnelList)) {
+            if (!isUserPersonaLockedState && allPersonnelList.isNotEmpty() && !viewModel.ensureValidSelectedUserPersonnel(allPersonnelList)) {
                 showUserPersonaPickerDialog = true
             }
         }
@@ -970,7 +985,7 @@ fun LeaveTrackerMainApp(
                             AccountProfileScreen(
                                 isReadOnly = isReadOnlyUser,
                                 displayName = accountDisplayName,
-                                signedInEmail = if (isReadOnlyUser) null else (firebaseUserEmail ?: signedInUserEmail),
+                                signedInEmail = firebaseUserEmail ?: signedInUserEmail,
                                 selectedPersonnel = selectedUserPersonnel,
                                 effectiveDaysSinceDuty = accountDaysSinceDuty,
                                 leaveRecordsCount = accountLeavesCount,
@@ -983,10 +998,25 @@ fun LeaveTrackerMainApp(
                                 currentLang = currentLang,
                                 isDarkMode = isDarkMode,
                                 animationsEnabled = isDynamicAnimationsEnabled,
+                                workspaceKeyCode = if (isReadOnlyUser) userActivationKeyCode else workspaceConfig?.keyCode.orEmpty(),
+                                isPersonaLocked = isUserPersonaLockedState,
+                                onOpenWorkspaceManagement = if (!isReadOnlyUser) {
+                                    {
+                                        showAccountProfileScreen = false
+                                        selectedNavPage = AppNavPage.SETTINGS
+                                        openWorkspaceSignal++
+                                    }
+                                } else null,
+                                onLeaveWorkspace = if (isReadOnlyUser) {
+                                    {
+                                        showAccountProfileScreen = false
+                                        viewModel.leaveCurrentWorkspaceAsUser()
+                                    }
+                                } else null,
                                 topClearance = if (isFitToScreenEnabled) 24.dp else 0.dp,
                                 onBack = { showAccountProfileScreen = false },
                                 onTriggerSync = { viewModel.triggerManualCloudSync() },
-                                onChangeUserPersona = if (isReadOnlyUser) {
+                                onChangeUserPersona = if (isReadOnlyUser && !isUserPersonaLockedState) {
                                     {
                                         viewModel.refreshCloudPersonnelForSelection()
                                         showUserPersonaPickerDialog = true
@@ -1219,9 +1249,9 @@ fun LeaveTrackerMainApp(
                                                                 availableUpdateVersion = (appUpdateState as? AppUpdateState.UpdateAvailable)?.versionName,
                                                                 isFullScreenPage = true,
                                                                 isReadOnly = isReadOnlyUser,
-                                                                signedInUserEmail = if (isReadOnlyUser) null else (firebaseUserEmail ?: signedInUserEmail),
+                                                                signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
                                                                 selectedUserPersonnel = selectedUserPersonnel,
-                                                                onChangeUserPersona = if (isReadOnlyUser) {
+                                                                onChangeUserPersona = if (isReadOnlyUser && !isUserPersonaLockedState) {
                                                                     {
                                                                         viewModel.refreshCloudPersonnelForSelection()
                                                                         showUserPersonaPickerDialog = true
@@ -1250,6 +1280,26 @@ fun LeaveTrackerMainApp(
                                                                 onResetLiquidGlassOptics = {
                                                                     viewModel.resetLiquidGlassOptics()
                                                                 },
+                                                                openWorkspaceSignal = openWorkspaceSignal,
+                                                                workspaceConfig = workspaceConfig,
+                                                                workspaceMembers = workspaceMembers,
+                                                                workspacePersonnelList = allPersonnelList,
+                                                                isWorkspaceActionLoading = isWorkspaceActionLoading,
+                                                                userWorkspaceKeyCode = userActivationKeyCode,
+                                                                isUserPersonaLocked = isUserPersonaLockedState,
+                                                                onEnsureWorkspaceInitialized = { viewModel.ensureWorkspaceInitializedNow() },
+                                                                onToggleWorkspacePaused = { viewModel.toggleWorkspaceKeyPaused() },
+                                                                onToggleWorkspaceRequireApproval = { viewModel.toggleWorkspaceRequireApproval() },
+                                                                onSetWorkspaceExpiryHours = { hours -> viewModel.setWorkspaceKeyExpiryHours(hours) },
+                                                                onSetWorkspaceMaxMembers = { cap -> viewModel.setWorkspaceMaxMembers(cap) },
+                                                                onRotateWorkspaceKey = { revokeAll -> viewModel.rotateWorkspaceActivationKey(revokeAll) },
+                                                                onApproveWorkspaceMember = { uid -> viewModel.approveWorkspaceMember(uid) },
+                                                                onRevokeWorkspaceMember = { uid -> viewModel.revokeWorkspaceMember(uid) },
+                                                                onRemoveWorkspaceMember = { uid -> viewModel.removeWorkspaceMember(uid) },
+                                                                onAssignWorkspaceMemberPersonnel = { uid, pid -> viewModel.assignWorkspaceMemberPersonnel(uid, pid) },
+                                                                onLeaveWorkspace = if (isReadOnlyUser) {
+                                                                    { viewModel.leaveCurrentWorkspaceAsUser() }
+                                                                } else null,
                                                                 topBarClearance = topBarClearance,
                                                                 bottomDockClearance = bottomDockClearance
                                                             )

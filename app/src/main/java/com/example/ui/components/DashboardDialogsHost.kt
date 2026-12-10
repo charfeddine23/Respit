@@ -6,6 +6,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.example.data.LeaveRecord
 import com.example.data.PermanenceAssignment
@@ -417,7 +419,8 @@ fun DashboardDialogsHost(
         )
     }
 
-    if (isReadOnlyUser && showUserPersonaPickerDialog) {
+    val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsState()
+    if (isReadOnlyUser && showUserPersonaPickerDialog && !isUserPersonaLockedState) {
         val dialogCandidates = remember(cloudSelectionPersonnel, allPersonnelList) {
             if (cloudSelectionPersonnel.isNotEmpty()) cloudSelectionPersonnel
             else allPersonnelList.filter { !it.isDeleted }.sortedBy { it.fullName }

@@ -394,3 +394,251 @@ test("owner can create, list, and delete user_access_logs but cannot update or f
   // Owner delete succeeds (clear logs)
   await assertSucceeds(docRef.delete());
 });
+
+function makeActivationKeyPayload(overrides = {}) {
+  const ts = nowServerTs();
+  return {
+    keyCode: "RP7K-9M2X",
+    adminUid: "admin-1",
+    adminEmail: "admin@example.com",
+    workspaceTitle: "السرية الأولى",
+    paused: false,
+    requireApproval: false,
+    expiresAtMillis: 0,
+    maxMembers: 0,
+    activeMembersCount: 0,
+    keyEpoch: 1,
+    minValidEpoch: 1,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+function makeWorkspaceMemberPayload(overrides = {}) {
+  const ts = nowServerTs();
+  return {
+    memberUid: "member-1",
+    email: "member1@example.com",
+    displayName: "عضو 1",
+    deviceInfo: "Pixel 8 (Android 15)",
+    status: "APPROVED",
+    boundPersonnelId: 0,
+    joinedKeyCode: "RP7K-9M2X",
+    joinedKeyEpoch: 1,
+    joinedAtMillis: 1732000000000,
+    lastActiveAtMillis: 1732000000000,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+test("activation keys support single-key get, forbid listing/scraping, and restrict writes to admin owner", async () => {
+  const adminDb = testEnv.authenticatedContext("admin-1", { email: "admin@example.com" }).firestore(DATABASE_ID);
+  const memberDb = testEnv.authenticatedContext("member-1", { email: "member1@example.com" }).firestore(DATABASE_ID);
+  const otherAdminDb = testEnv.authenticatedContext("admin-2", { email: "admin2@example.com" }).firestore(DATABASE_ID);
+
+  await assertSucceeds(
+    adminDb.collection("activation_keys").doc("RP7K-9M2X").set(makeActivationKeyPayload())
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("workspace").doc("activation").set(makeActivationKeyPayload())
+  );
+
+  // Single key lookup allowed for signed-in member
+  await assertSucceeds(memberDb.collection("activation_keys").doc("RP7K-9M2X").get());
+  // Collection enumeration (anti-scraping) strictly denied
+  await assertFails(memberDb.collection("activation_keys").get());
+  await assertFails(adminDb.collection("activation_keys").get());
+
+  // Hijacking or deleting another admin's key denied
+  await assertFails(
+    otherAdminDb.collection("activation_keys").doc("RP7K-9M2X").update({ paused: true, updatedAt: nowServerTs() })
+  );
+  await assertFails(otherAdminDb.collection("activation_keys").doc("RP7K-9M2X").delete());
+  await assertFails(
+    otherAdminDb.collection("activation_keys").doc("AB12-CD34").set(makeActivationKeyPayload({ keyCode: "AB12-CD34", adminUid: "admin-1" }))
+  );
+});
+
+test("enforces auto-join vs manual approval, pause, expiry, max cap, persona lock, and revocation", async () => {
+  const adminDb = testEnv.authenticatedContext("admin-1", { email: "admin@example.com" }).firestore(DATABASE_ID);
+  const m1Db = testEnv.authenticatedContext("member-1", { email: "member1@example.com" }).firestore(DATABASE_ID);
+  const m2Db = testEnv.authenticatedContext("member-2", { email: "member2@example.com" }).firestore(DATABASE_ID);
+
+  // Require manual approval + maxMembers = 1
+  await assertSucceeds(
+    adminDb.collection("activation_keys").doc("RP7K-9M2X").set(
+      makeActivationKeyPayload({ requireApproval: true, maxMembers: 1, activeMembersCount: 0 })
+    )
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("workspace").doc("activation").set(
+      makeActivationKeyPayload({ requireApproval: true, maxMembers: 1, activeMembersCount: 0 })
+    )
+  );
+
+  const m1Ref = m1Db.collection("users").doc("admin-1").collection("members").doc("member-1");
+  // Cannot self-approve when requireApproval = true
+  await assertFails(m1Ref.set(makeWorkspaceMemberPayload({ status: "APPROVED" })));
+  // Cannot pre-claim a persona during join
+  await assertFails(m1Ref.set(makeWorkspaceMemberPayload({ status: "PENDING", boundPersonnelId: 1 })));
+  // Cannot spoof another email
+  await assertFails(m1Ref.set(makeWorkspaceMemberPayload({ status: "PENDING", email: "fake@example.com" })));
+  // Valid PENDING join succeeds
+  await assertSucceeds(m1Ref.set(makeWorkspaceMemberPayload({ status: "PENDING" })));
+
+  // Admin approves member-1 and bumps activeMembersCount = 1
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("members").doc("member-1").update({
+      status: "APPROVED",
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("activation_keys").doc("RP7K-9M2X").update({
+      activeMembersCount: 1,
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Max members reached -> member-2 blocked
+  await assertFails(
+    m2Db.collection("users").doc("admin-1").collection("members").doc("member-2").set(
+      makeWorkspaceMemberPayload({
+        memberUid: "member-2",
+        email: "member2@example.com",
+        status: "PENDING",
+      })
+    )
+  );
+
+  // One-time persona binding lock: member-1 binds once (0 -> 1), then cannot switch (1 -> 2)
+  await assertSucceeds(m1Ref.update({ boundPersonnelId: 1, updatedAt: nowServerTs() }));
+  await assertFails(m1Ref.update({ boundPersonnelId: 2, updatedAt: nowServerTs() }));
+
+  // Admin revokes member-1 -> member-1 cannot self-restore or update anymore
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("members").doc("member-1").update({
+      status: "REVOKED",
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(m1Ref.update({ lastActiveAtMillis: 1732999999000, updatedAt: nowServerTs() }));
+
+  // Paused key blocks new joins
+  await assertSucceeds(
+    adminDb.collection("activation_keys").doc("RP7K-9M2X").update({
+      maxMembers: 10,
+      paused: true,
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    m2Db.collection("users").doc("admin-1").collection("members").doc("member-2").set(
+      makeWorkspaceMemberPayload({
+        memberUid: "member-2",
+        email: "member2@example.com",
+        status: "PENDING",
+      })
+    )
+  );
+});
+
+test("approved workspace members read shared operational data and write own audit logs only", async () => {
+  const adminDb = testEnv.authenticatedContext("admin-1", { email: "admin@example.com" }).firestore(DATABASE_ID);
+  const memberDb = testEnv.authenticatedContext("member-1", { email: "member1@example.com" }).firestore(DATABASE_ID);
+  const outsiderDb = testEnv.authenticatedContext("outsider", { email: "outsider@example.com" }).firestore(DATABASE_ID);
+
+  await assertSucceeds(
+    adminDb.collection("activation_keys").doc("RP7K-9M2X").set(makeActivationKeyPayload())
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("workspace").doc("activation").set(makeActivationKeyPayload())
+  );
+  await assertSucceeds(
+    memberDb.collection("users").doc("admin-1").collection("members").doc("member-1").set(makeWorkspaceMemberPayload())
+  );
+
+  // Admin writes personnel & settings with allowedMemberUids
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("personnel").doc("1").set(
+      makePersonnelPayload({ allowedMemberUids: ["member-1"] })
+    )
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").set(
+      makeSettingsPayload({ allowedMemberUids: ["member-1"] })
+    )
+  );
+
+  // Approved member reads via whereArrayContains query & app_settings get
+  await assertSucceeds(
+    memberDb.collection("users").doc("admin-1").collection("personnel")
+      .where("allowedMemberUids", "array-contains", "member-1")
+      .get()
+  );
+  await assertSucceeds(
+    memberDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").get()
+  );
+
+  // Member CANNOT write to Admin's personnel or unfiltered list
+  await assertFails(memberDb.collection("users").doc("admin-1").collection("personnel").get());
+  await assertFails(
+    memberDb.collection("users").doc("admin-1").collection("personnel").doc("1").update({
+      fullName: "Tampered",
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Outsider CANNOT read Admin's shared docs unfiltered or with member-1's UID
+  await assertFails(
+    outsiderDb.collection("users").doc("admin-1").collection("personnel").get()
+  );
+  await assertFails(
+    outsiderDb.collection("users").doc("admin-1").collection("personnel")
+      .where("allowedMemberUids", "array-contains", "member-1")
+      .get()
+  );
+  const outsiderOwnSnap = await assertSucceeds(
+    outsiderDb.collection("users").doc("admin-1").collection("personnel")
+      .where("allowedMemberUids", "array-contains", "outsider")
+      .get()
+  );
+  assert.equal(outsiderOwnSnap.size, 0);
+  await assertFails(
+    outsiderDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").get()
+  );
+
+  // Approved member CAN log their own access event (with verified email), outsider cannot
+  await assertSucceeds(
+    memberDb.collection("users").doc("admin-1").collection("user_access_logs").doc("log_member_1").set(
+      makeAccessLogPayload({ email: "member1@example.com" })
+    )
+  );
+  await assertFails(
+    memberDb.collection("users").doc("admin-1").collection("user_access_logs").doc("log_member_2").set(
+      makeAccessLogPayload({ email: "forged@example.com" })
+    )
+  );
+  await assertFails(
+    outsiderDb.collection("users").doc("admin-1").collection("user_access_logs").doc("log_outsider").set(
+      makeAccessLogPayload({ email: "outsider@example.com" })
+    )
+  );
+
+  // Member can manage their own user_bindings doc
+  await assertSucceeds(
+    memberDb.collection("users").doc("member-1").collection("user_bindings").doc("workspace").set({
+      userId: "member-1",
+      adminUid: "admin-1",
+      keyCode: "RP7K-9M2X",
+      joinedKeyEpoch: 1,
+      updatedAtMillis: 1732000000000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+});
+

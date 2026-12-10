@@ -2,7 +2,7 @@
   "entities": {
     "Personnel": {
       "title": "Personnel",
-      "description": "Synced unit personnel record including leave status, dates, pin state, and trash state.",
+      "description": "Synced unit personnel record including leave status, dates, pin state, trash state, and optional workspace reader UIDs.",
       "type": "object",
       "properties": {
         "roomId": { "type": "integer", "description": "Stable Room primary key ID (> 0)" },
@@ -22,6 +22,7 @@
         "isDeleted": { "type": "boolean", "description": "Soft-deleted in trash bin" },
         "deletedAtMillis": { "type": "integer", "description": "Epoch millis when moved to trash" },
         "updatedAtMillis": { "type": "integer", "description": "Client update timestamp millis" },
+        "allowedMemberUids": { "type": "array", "items": { "type": "string" }, "description": "Approved read-only member UIDs" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -67,6 +68,7 @@
         "notes": { "type": "string", "description": "Optional notes" },
         "createdAtMillis": { "type": "integer", "description": "Original leave creation millis" },
         "updatedAtMillis": { "type": "integer", "description": "Client update timestamp millis" },
+        "allowedMemberUids": { "type": "array", "items": { "type": "string" }, "description": "Approved read-only member UIDs" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -105,6 +107,7 @@
         "personnelId": { "type": "integer" },
         "isLocked": { "type": "boolean" },
         "updatedAtMillis": { "type": "integer" },
+        "allowedMemberUids": { "type": "array", "items": { "type": "string" }, "description": "Approved read-only member UIDs" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -148,6 +151,7 @@
         "userNotificationHour": { "type": "integer", "description": "Daily hour (0-23) when USER alerts trigger" },
         "userNotificationMinute": { "type": "integer", "description": "Daily minute (0-59) when USER alerts trigger" },
         "updatedAtMillis": { "type": "integer" },
+        "allowedMemberUids": { "type": "array", "items": { "type": "string" }, "description": "Approved read-only member UIDs" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -204,28 +208,135 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ActivationKey": {
+      "title": "ActivationKey",
+      "description": "Per-admin activation key lookup entry governing join policy, expiry, max cap, and epoch.",
+      "type": "object",
+      "properties": {
+        "keyCode": { "type": "string" },
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "workspaceTitle": { "type": "string" },
+        "paused": { "type": "boolean" },
+        "requireApproval": { "type": "boolean" },
+        "expiresAtMillis": { "type": "integer" },
+        "maxMembers": { "type": "integer" },
+        "activeMembersCount": { "type": "integer" },
+        "keyEpoch": { "type": "integer" },
+        "minValidEpoch": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "keyCode",
+        "adminUid",
+        "adminEmail",
+        "workspaceTitle",
+        "paused",
+        "requireApproval",
+        "expiresAtMillis",
+        "maxMembers",
+        "activeMembersCount",
+        "keyEpoch",
+        "minValidEpoch",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Personal Google user membership linked to an admin workspace and optionally bound to a personnel persona.",
+      "type": "object",
+      "properties": {
+        "memberUid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "deviceInfo": { "type": "string" },
+        "status": { "type": "string", "description": "PENDING, APPROVED, or REVOKED" },
+        "boundPersonnelId": { "type": "integer" },
+        "joinedKeyCode": { "type": "string" },
+        "joinedKeyEpoch": { "type": "integer" },
+        "joinedAtMillis": { "type": "integer" },
+        "lastActiveAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberUid",
+        "email",
+        "displayName",
+        "deviceInfo",
+        "status",
+        "boundPersonnelId",
+        "joinedKeyCode",
+        "joinedKeyEpoch",
+        "joinedAtMillis",
+        "lastActiveAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserWorkspaceBinding": {
+      "title": "UserWorkspaceBinding",
+      "description": "Signed-in user pointer resolving their linked host admin UID and activation key.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "adminUid": { "type": "string" },
+        "keyCode": { "type": "string" },
+        "joinedKeyEpoch": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "adminUid",
+        "keyCode",
+        "joinedKeyEpoch",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
+    "/activation_keys/{keyCode}": {
+      "schema": { "$ref": "#/entities/ActivationKey" },
+      "description": "Unique per-admin activation keys allowing direct get lookup without list enumeration."
+    },
+    "/users/{userId}/workspace/{docId}": {
+      "schema": { "$ref": "#/entities/ActivationKey" },
+      "description": "Admin authoritative workspace activation config (docId = activation)."
+    },
+    "/users/{userId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Linked user accounts, approval status, device metadata, and persona binding lock."
+    },
+    "/users/{userId}/user_bindings/{bindingId}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceBinding" },
+      "description": "Signed-in user's active workspace host pointer (bindingId = workspace)."
+    },
     "/users/{userId}/personnel/{personnelId}": {
       "schema": { "$ref": "#/entities/Personnel" },
-      "description": "User-scoped personnel records (active and trashed)."
+      "description": "Admin-owned personnel records readable by approved workspace members."
     },
     "/users/{userId}/leaves/{leaveId}": {
       "schema": { "$ref": "#/entities/LeaveRecord" },
-      "description": "User-scoped permanent leave history records."
+      "description": "Admin-owned leave history records readable by approved workspace members."
     },
     "/users/{userId}/permanence/{assignmentId}": {
       "schema": { "$ref": "#/entities/PermanenceAssignment" },
-      "description": "User-scoped permanence schedule slots keyed by YYYY-MM_day."
+      "description": "Admin-owned permanence schedule slots readable by approved workspace members."
     },
     "/users/{userId}/preferences/{preferenceId}": {
       "schema": { "$ref": "#/entities/AppSettings" },
-      "description": "User-scoped synchronized application settings (app_settings)."
+      "description": "Admin-owned synchronized application settings (app_settings)."
     },
     "/users/{userId}/user_access_logs/{logId}": {
       "schema": { "$ref": "#/entities/UserAccessLog" },
-      "description": "Append-only user session access audit logs visible to the administrator."
+      "description": "Append-only user session access audit logs visible to the workspace administrator."
     }
   }
 }

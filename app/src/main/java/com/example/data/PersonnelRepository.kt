@@ -144,6 +144,16 @@ class PersonnelRepository(
         permanenceDao?.clearAll()
     }
 
+    suspend fun clearAllLeaves() {
+        leaveRecordDao.clearAll()
+    }
+
+    suspend fun clearAllCachedOperationalData() {
+        personnelDao.clearAll()
+        leaveRecordDao.clearAll()
+        permanenceDao?.clearAll()
+    }
+
     suspend fun sealPastPermanenceMonths(currentYearMonth: String) {
         permanenceDao?.sealPastMonths(currentYearMonth)
     }

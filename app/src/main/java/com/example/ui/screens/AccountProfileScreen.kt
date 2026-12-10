@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MilitaryTech
@@ -111,6 +113,10 @@ fun AccountProfileScreen(
     currentLang: AppLanguage,
     isDarkMode: Boolean,
     animationsEnabled: Boolean = LocalAnimationsEnabled.current,
+    workspaceKeyCode: String = "",
+    isPersonaLocked: Boolean = false,
+    onOpenWorkspaceManagement: (() -> Unit)? = null,
+    onLeaveWorkspace: (() -> Unit)? = null,
     topClearance: Dp = 0.dp,
     bottomClearance: Dp = 0.dp,
     onBack: () -> Unit,
@@ -355,9 +361,9 @@ fun AccountProfileScreen(
                                     textSecondary = textSecondary
                                 )
 
-                                if (!isReadOnly) {
-                                    val resolvedEmail = signedInEmail?.takeIf { it.isNotBlank() }
-                                        ?: AppStrings.get("access_role_local_guest_account", currentLang)
+                                val resolvedEmail = signedInEmail?.takeIf { it.isNotBlank() }
+                                    ?: if (!isReadOnly) AppStrings.get("access_role_local_guest_account", currentLang) else null
+                                if (resolvedEmail != null) {
                                     AccountInfoRow(
                                         icon = Icons.Default.Email,
                                         label = AppStrings.get("account_email_label", currentLang),
@@ -366,6 +372,18 @@ fun AccountProfileScreen(
                                         textPrimary = textPrimary,
                                         textSecondary = textSecondary,
                                         valueTestTag = "account_email_value"
+                                    )
+                                }
+
+                                if (workspaceKeyCode.isNotBlank()) {
+                                    AccountInfoRow(
+                                        icon = Icons.Default.Key,
+                                        label = AppStrings.get("account_workspace_key_label", currentLang),
+                                        value = workspaceKeyCode,
+                                        accent = roleAccent,
+                                        textPrimary = textPrimary,
+                                        textSecondary = textSecondary,
+                                        valueTestTag = "account_workspace_key_value"
                                     )
                                 }
 
@@ -393,6 +411,20 @@ fun AccountProfileScreen(
                                     textSecondary = textSecondary,
                                     valueMaxLines = 3
                                 )
+
+                                if (!isReadOnly && onOpenWorkspaceManagement != null) {
+                                    LiquidGlassActionButton(
+                                        text = AppStrings.get("workspace_manage_btn", currentLang),
+                                        onClick = onOpenWorkspaceManagement,
+                                        isDark = effectiveDark,
+                                        primaryAccent = EmeraldSuccess,
+                                        icon = Icons.Default.Key,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("account_manage_workspace_btn")
+                                    )
+                                }
                             }
                         }
                     }
@@ -504,11 +536,39 @@ fun AccountProfileScreen(
                                     )
                                 }
 
+                                if (isReadOnly && isPersonaLocked) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("account_persona_locked_badge"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = primaryAccent.copy(alpha = if (effectiveDark) 0.14f else 0.08f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Lock,
+                                                contentDescription = null,
+                                                tint = primaryAccent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = AppStrings.get("account_persona_locked_badge", currentLang),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = primaryAccent
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    if (isReadOnly && onChangeUserPersona != null) {
+                    if (isReadOnly && !isPersonaLocked && onChangeUserPersona != null) {
                         item {
                             LiquidGlassActionButton(
                                 text = AppStrings.get("account_switch_persona_btn", currentLang),
@@ -690,7 +750,24 @@ fun AccountProfileScreen(
                     }
                 }
 
-                // Bottom Switch Role / Sign Out Action
+                // Bottom Leave Workspace / Switch Role / Sign Out Actions
+                if (isReadOnly && onLeaveWorkspace != null) {
+                    item {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        LiquidGlassActionButton(
+                            text = AppStrings.get("account_leave_workspace_btn", currentLang),
+                            onClick = onLeaveWorkspace,
+                            isDark = effectiveDark,
+                            primaryAccent = AmberWarning,
+                            icon = Icons.Default.LinkOff,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("account_leave_workspace_btn")
+                        )
+                    }
+                }
+
                 item {
                     Spacer(modifier = Modifier.height(2.dp))
                     LiquidGlassActionButton(

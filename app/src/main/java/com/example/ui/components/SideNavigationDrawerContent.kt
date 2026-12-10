@@ -61,8 +61,10 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
@@ -130,6 +132,9 @@ import com.example.R
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.cloud.UserAccessLogEntry
+import com.example.cloud.WorkspaceActivationConfig
+import com.example.cloud.WorkspaceMember
+import com.example.cloud.WorkspaceMemberStatus
 import com.example.data.AppThemeMode
 import com.example.data.LiquidGlassOpticsConfig
 import com.example.data.Personnel
@@ -167,6 +172,7 @@ private enum class SettingsRoute {
     LIQUID_GLASS_LAB,
     SECURITY,
     NOTIFICATIONS,
+    WORKSPACE_ACCESS,
     USER_ACCESS_LOG,
     BACKUP_RESTORE
 }
@@ -232,6 +238,24 @@ fun SideNavigationDrawerContent(
     liquidGlassOptics: LiquidGlassOpticsConfig = LiquidGlassOpticsConfig.Default,
     onUpdateLiquidGlassOptics: ((LiquidGlassOpticsConfig) -> LiquidGlassOpticsConfig) -> Unit = {},
     onResetLiquidGlassOptics: () -> Unit = {},
+    openWorkspaceSignal: Int = 0,
+    workspaceConfig: WorkspaceActivationConfig? = null,
+    workspaceMembers: List<WorkspaceMember> = emptyList(),
+    workspacePersonnelList: List<Personnel> = emptyList(),
+    isWorkspaceActionLoading: Boolean = false,
+    userWorkspaceKeyCode: String = "",
+    isUserPersonaLocked: Boolean = false,
+    onEnsureWorkspaceInitialized: () -> Unit = {},
+    onToggleWorkspacePaused: () -> Unit = {},
+    onToggleWorkspaceRequireApproval: () -> Unit = {},
+    onSetWorkspaceExpiryHours: (Long) -> Unit = {},
+    onSetWorkspaceMaxMembers: (Int) -> Unit = {},
+    onRotateWorkspaceKey: (Boolean) -> Unit = {},
+    onApproveWorkspaceMember: (String) -> Unit = {},
+    onRevokeWorkspaceMember: (String) -> Unit = {},
+    onRemoveWorkspaceMember: (String) -> Unit = {},
+    onAssignWorkspaceMemberPersonnel: (String, Long) -> Unit = { _, _ -> },
+    onLeaveWorkspace: (() -> Unit)? = null,
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -289,8 +313,15 @@ fun SideNavigationDrawerContent(
         }
     }
 
+    LaunchedEffect(openWorkspaceSignal, isReadOnly) {
+        if (openWorkspaceSignal > 0 && !isReadOnly) {
+            onEnsureWorkspaceInitialized()
+            currentRoute = SettingsRoute.WORKSPACE_ACCESS
+        }
+    }
+
     LaunchedEffect(isReadOnly, currentRoute) {
-        if (isReadOnly && currentRoute == SettingsRoute.USER_ACCESS_LOG) {
+        if (isReadOnly && (currentRoute == SettingsRoute.USER_ACCESS_LOG || currentRoute == SettingsRoute.WORKSPACE_ACCESS)) {
             currentRoute = SettingsRoute.HOME
         }
     }
@@ -451,7 +482,7 @@ fun SideNavigationDrawerContent(
                         testTag = "settings_nav_switch_role"
                     )
 
-                    if (isReadOnly && onChangeUserPersona != null) {
+                    if (isReadOnly && !isUserPersonaLocked && onChangeUserPersona != null) {
                         val personaSubtitle = if (selectedUserPersonnel != null) {
                             "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}"
                         } else {
@@ -659,6 +690,58 @@ fun SideNavigationDrawerContent(
                         },
                         testTag = "settings_nav_notifications"
                     )
+
+                    if (!isReadOnly) {
+                        val pendingJoinCount = remember(workspaceMembers) {
+                            workspaceMembers.count { it.status == WorkspaceMemberStatus.PENDING }
+                        }
+                        val workspaceKeySummary = workspaceConfig?.keyCode?.takeIf { it.isNotBlank() }
+                            ?: AppStrings.get("workspace_key_management_sub", currentLang)
+                        DrawerNavigationItem(
+                            icon = Icons.Default.Key,
+                            iconTint = EmeraldSuccess,
+                            title = AppStrings.get("workspace_key_management_title", currentLang),
+                            subtitle = if (pendingJoinCount > 0) {
+                                "$workspaceKeySummary • ${String.format(Locale.getDefault(), AppStrings.get("workspace_drawer_pending_fmt", currentLang), pendingJoinCount)}"
+                            } else {
+                                workspaceKeySummary
+                            },
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = {
+                                onEnsureWorkspaceInitialized()
+                                currentRoute = SettingsRoute.WORKSPACE_ACCESS
+                            },
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (pendingJoinCount > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = AmberWarning
+                                        ) {
+                                            Text(
+                                                text = if (pendingJoinCount > 99) "99+" else "$pendingJoinCount",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            testTag = "settings_nav_workspace_access"
+                        )
+                    }
 
                     if (!isReadOnly) {
                         DrawerNavigationItem(
@@ -2038,6 +2121,36 @@ fun SideNavigationDrawerContent(
                 }
             }
 
+            SettingsRoute.WORKSPACE_ACCESS -> {
+                if (isReadOnly) {
+                    Box(modifier = Modifier.fillMaxWidth())
+                } else {
+                    WorkspaceKeyManagementContent(
+                        workspaceConfig = workspaceConfig,
+                        members = workspaceMembers,
+                        allPersonnel = workspacePersonnelList,
+                        isLoading = isWorkspaceActionLoading,
+                        currentLang = currentLang,
+                        isDarkMode = isDarkMode,
+                        isNoScreenshotEnabled = isNoScreenshotEnabled,
+                        topBarClearance = topBarClearance,
+                        bottomDockClearance = bottomDockClearance,
+                        isFullScreenPage = isFullScreenPage,
+                        onBack = { currentRoute = SettingsRoute.HOME },
+                        onEnsureInitialized = onEnsureWorkspaceInitialized,
+                        onTogglePaused = onToggleWorkspacePaused,
+                        onToggleRequireApproval = onToggleWorkspaceRequireApproval,
+                        onSetExpiryHours = onSetWorkspaceExpiryHours,
+                        onSetMaxMembers = onSetWorkspaceMaxMembers,
+                        onRotateKey = onRotateWorkspaceKey,
+                        onApproveMember = onApproveWorkspaceMember,
+                        onRevokeMember = onRevokeWorkspaceMember,
+                        onRemoveMember = onRemoveWorkspaceMember,
+                        onAssignMemberPersonnel = onAssignWorkspaceMemberPersonnel
+                    )
+                }
+            }
+
             SettingsRoute.USER_ACCESS_LOG -> {
                 if (isReadOnly) {
                     Box(modifier = Modifier.fillMaxWidth())
@@ -2258,21 +2371,17 @@ fun SideNavigationDrawerContent(
                 val roleAccent = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent
                 val textPrimary = activeThemePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
                 val textSecondary = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-                val adminEmailDisplay = if (!isReadOnly) {
-                    signedInUserEmail?.takeIf { it.isNotBlank() }
-                        ?: cloudSyncState.signedInEmail?.takeIf { it.isNotBlank() }
-                        ?: AppStrings.get("access_role_local_guest_account", currentLang)
-                } else {
-                    null
-                }
+                val resolvedEmailDisplay = signedInUserEmail?.takeIf { it.isNotBlank() }
+                    ?: cloudSyncState.signedInEmail?.takeIf { it.isNotBlank() }
+                    ?: if (!isReadOnly) AppStrings.get("access_role_local_guest_account", currentLang) else null
                 val accountIdentityDisplay = if (isReadOnly) {
                     if (selectedUserPersonnel != null) {
                         "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}"
                     } else {
-                        AppStrings.get("role_user_title", currentLang)
+                        resolvedEmailDisplay ?: AppStrings.get("role_user_title", currentLang)
                     }
                 } else {
-                    adminEmailDisplay ?: AppStrings.get("access_role_local_guest_account", currentLang)
+                    resolvedEmailDisplay ?: AppStrings.get("access_role_local_guest_account", currentLang)
                 }
                 val accountTypeTitle = AppStrings.get(
                     if (isReadOnly) "role_user_title" else "role_admin_title",
@@ -2387,8 +2496,8 @@ fun SideNavigationDrawerContent(
 
                             HorizontalDivider(color = dividerColor)
 
-                            // Account Email row (Administrator only; never expose shared service email in USER mode)
-                            if (!isReadOnly && adminEmailDisplay != null) {
+                            // Personal Google Email / Admin Email row
+                            if (!resolvedEmailDisplay.isNullOrBlank()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2407,10 +2516,38 @@ fun SideNavigationDrawerContent(
                                             color = textSecondary
                                         )
                                         Text(
-                                            text = adminEmailDisplay,
+                                            text = resolvedEmailDisplay,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = textPrimary
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (isReadOnly && userWorkspaceKeyCode.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Key,
+                                        contentDescription = null,
+                                        tint = EmeraldSuccess,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = AppStrings.get("account_workspace_key_label", currentLang),
+                                            fontSize = 11.sp,
+                                            color = textSecondary
+                                        )
+                                        Text(
+                                            text = userWorkspaceKeyCode,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = EmeraldSuccess
                                         )
                                     }
                                 }
@@ -2505,6 +2642,22 @@ fun SideNavigationDrawerContent(
                                 }
                             }
                         }
+                    }
+
+                    if (isReadOnly && onLeaveWorkspace != null) {
+                        TactileActionPillButton(
+                            text = AppStrings.get("account_leave_workspace_btn", currentLang),
+                            icon = Icons.Default.LinkOff,
+                            accentColor = AmberWarning,
+                            isFilled = false,
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onLeaveWorkspace,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("access_role_leave_workspace_btn")
+                        )
                     }
 
                     // Prominent Log Out Button ("تسجيل الخروج")
@@ -2678,11 +2831,8 @@ fun SideNavigationDrawerContent(
                             )
 
                             if (cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
-                                val syncAccountEmail = if (isReadOnly) {
-                                    null
-                                } else {
-                                    cloudSyncState.signedInEmail ?: signedInUserEmail
-                                }
+                                val syncAccountEmail = cloudSyncState.signedInEmail?.takeIf { it.isNotBlank() }
+                                    ?: signedInUserEmail?.takeIf { it.isNotBlank() }
                                 if (!syncAccountEmail.isNullOrBlank()) {
                                     Text(
                                         text = syncAccountEmail,
