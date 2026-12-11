@@ -299,9 +299,110 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AdminAccessRequest": {
+      "title": "AdminAccessRequest",
+      "description": "Google-authenticated administrator account request awaiting or holding Super Admin review.",
+      "type": "object",
+      "properties": {
+        "applicantUid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "workspaceTitle": { "type": "string" },
+        "deviceInfo": { "type": "string" },
+        "status": { "type": "string", "description": "PENDING, APPROVED, or REVOKED" },
+        "assignedCode": { "type": "string", "description": "Issued XXXX-XXXX-XXXX-XXXX code once approved" },
+        "requestedAtMillis": { "type": "integer" },
+        "reviewedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "applicantUid",
+        "email",
+        "displayName",
+        "workspaceTitle",
+        "deviceInfo",
+        "status",
+        "assignedCode",
+        "requestedAtMillis",
+        "reviewedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminActivationCode": {
+      "title": "AdminActivationCode",
+      "description": "16-character Super Admin issued activation code (XXXX-XXXX-XXXX-XXXX) bound to a sub-administrator email.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "targetEmail": { "type": "string" },
+        "assignedAdminUid": { "type": "string" },
+        "workspaceTitle": { "type": "string" },
+        "paused": { "type": "boolean" },
+        "revoked": { "type": "boolean" },
+        "claimedAtMillis": { "type": "integer" },
+        "createdByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "targetEmail",
+        "assignedAdminUid",
+        "workspaceTitle",
+        "paused",
+        "revoked",
+        "claimedAtMillis",
+        "createdByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApprovedAdmin": {
+      "title": "ApprovedAdmin",
+      "description": "Active, paused, or revoked sub-administrator authorization registry record.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "workspaceTitle": { "type": "string" },
+        "activationCode": { "type": "string" },
+        "status": { "type": "string", "description": "ACTIVE, PAUSED, or REVOKED" },
+        "approvedAtMillis": { "type": "integer" },
+        "lastActiveAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "adminUid",
+        "email",
+        "displayName",
+        "workspaceTitle",
+        "activationCode",
+        "status",
+        "approvedAtMillis",
+        "lastActiveAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
+    "/admin_access_requests/{applicantUid}": {
+      "schema": { "$ref": "#/entities/AdminAccessRequest" },
+      "description": "Pending and reviewed sub-administrator access requests."
+    },
+    "/admin_activation_codes/{code}": {
+      "schema": { "$ref": "#/entities/AdminActivationCode" },
+      "description": "Super Admin generated 16-char administrator activation codes."
+    },
+    "/approved_admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/ApprovedAdmin" },
+      "description": "Authorized sub-administrator accounts managed by Super Admin."
+    },
     "/activation_keys/{keyCode}": {
       "schema": { "$ref": "#/entities/ActivationKey" },
       "description": "Unique per-admin activation keys allowing direct get lookup without list enumeration."

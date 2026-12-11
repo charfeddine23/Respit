@@ -68,9 +68,29 @@ service cloud.firestore {
         || (data.allowedMemberUids is list && data.allowedMemberUids.size() <= 100);
     }
 
+    function isSuperAdmin() {
+      return isSignedIn()
+        && ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
+        && authEmail().lower() == 'charfeddine23aa@gmail.com';
+    }
+
+    function approvedAdminPath(uid) {
+      return /databases/$(database)/documents/approved_admins/$(uid);
+    }
+
+    function adminCodePath(code) {
+      return /databases/$(database)/documents/admin_activation_codes/$(code);
+    }
+
+    function isAuthorizedAdmin(uid) {
+      return isOwner(uid) && (
+        isSuperAdmin()
+        || (exists(approvedAdminPath(uid)) && get(approvedAdminPath(uid)).data.status == 'ACTIVE')
+      );
+    }
+
     function canReadSharedDoc(userId) {
-      return isOwner(userId)
-        || (isSignedIn() && request.auth.uid in existing().allowedMemberUids);
+      return isAuthorizedAdmin(userId) || isActiveApprovedMember(userId);
     }
 
     function workspaceDocPath(adminUid) {
@@ -91,6 +111,88 @@ service cloud.firestore {
         && exists(memberDocPath(adminUid, request.auth.uid))
         && get(memberDocPath(adminUid, request.auth.uid)).data.status == 'APPROVED'
         && get(memberDocPath(adminUid, request.auth.uid)).data.joinedKeyEpoch >= get(workspaceDocPath(adminUid)).data.minValidEpoch;
+    }
+
+    function isValidAdminActivationCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$');
+    }
+
+    function isValidAdminAccessRequest(data, applicantUid) {
+      return data.keys().hasAll([
+          'applicantUid', 'email', 'displayName', 'workspaceTitle', 'deviceInfo',
+          'status', 'assignedCode', 'requestedAtMillis', 'reviewedAtMillis',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'applicantUid', 'email', 'displayName', 'workspaceTitle', 'deviceInfo',
+          'status', 'assignedCode', 'requestedAtMillis', 'reviewedAtMillis',
+          'createdAt', 'updatedAt'
+        ])
+        && data.applicantUid is string && data.applicantUid == applicantUid
+        && data.applicantUid.size() >= 1 && data.applicantUid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 160
+        && data.workspaceTitle is string && data.workspaceTitle.size() <= 120
+        && data.deviceInfo is string && data.deviceInfo.size() <= 160
+        && data.status is string && (data.status in ['PENDING', 'APPROVED', 'REVOKED'])
+        && data.assignedCode is string
+        && (data.assignedCode == '' || isValidAdminActivationCode(data.assignedCode))
+        && data.requestedAtMillis is int && data.requestedAtMillis >= 0
+        && data.reviewedAtMillis is int && data.reviewedAtMillis >= 0;
+    }
+
+    function isValidAdminActivationCodeDoc(data) {
+      return data.keys().hasAll([
+          'code', 'targetEmail', 'assignedAdminUid', 'workspaceTitle',
+          'paused', 'revoked', 'claimedAtMillis', 'createdByEmail',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'targetEmail', 'assignedAdminUid', 'workspaceTitle',
+          'paused', 'revoked', 'claimedAtMillis', 'createdByEmail',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidAdminActivationCode(data.code)
+        && data.targetEmail is string && data.targetEmail.size() >= 3 && data.targetEmail.size() <= 200
+        && data.assignedAdminUid is string && data.assignedAdminUid.size() <= 128
+        && data.workspaceTitle is string && data.workspaceTitle.size() <= 120
+        && data.paused is bool
+        && data.revoked is bool
+        && data.claimedAtMillis is int && data.claimedAtMillis >= 0
+        && data.createdByEmail is string && data.createdByEmail.size() <= 200;
+    }
+
+    function isValidApprovedAdmin(data, adminUid) {
+      return data.keys().hasAll([
+          'adminUid', 'email', 'displayName', 'workspaceTitle', 'activationCode',
+          'status', 'approvedAtMillis', 'lastActiveAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'adminUid', 'email', 'displayName', 'workspaceTitle', 'activationCode',
+          'status', 'approvedAtMillis', 'lastActiveAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.adminUid is string && data.adminUid == adminUid
+        && data.adminUid.size() >= 1 && data.adminUid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 160
+        && data.workspaceTitle is string && data.workspaceTitle.size() <= 120
+        && isValidAdminActivationCode(data.activationCode)
+        && data.status is string && (data.status in ['ACTIVE', 'PAUSED', 'REVOKED'])
+        && data.approvedAtMillis is int && data.approvedAtMillis >= 0
+        && data.lastActiveAtMillis is int && data.lastActiveAtMillis >= 0;
+    }
+
+    function canClaimAdminCode(code, adminUid) {
+      return isValidAdminActivationCode(code)
+        && exists(adminCodePath(code))
+        && !get(adminCodePath(code)).data.paused
+        && !get(adminCodePath(code)).data.revoked
+        && authEmail() != ''
+        && get(adminCodePath(code)).data.targetEmail.lower() == authEmail().lower()
+        && (
+          get(adminCodePath(code)).data.assignedAdminUid == ''
+          || get(adminCodePath(code)).data.assignedAdminUid == adminUid
+        );
     }
 
     function isValidActivationKey(data) {
@@ -317,53 +419,161 @@ service cloud.firestore {
         && data.timestampMillis is int && data.timestampMillis >= 0;
     }
 
+    // Super Admin managed sub-admin access requests
+    match /admin_access_requests/{applicantUid} {
+      allow get: if isOwner(applicantUid) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidAdminAccessRequest(incoming(), applicantUid)
+        && hasValidCreateTimestamps(incoming())
+        && (
+          isSuperAdmin()
+          || (
+            isOwner(applicantUid)
+            && authEmail() != ''
+            && incoming().email.lower() == authEmail().lower()
+            && incoming().status == 'PENDING'
+            && incoming().assignedCode == ''
+            && incoming().reviewedAtMillis == 0
+          )
+        );
+      allow update: if isValidAdminAccessRequest(incoming(), applicantUid)
+        && hasValidUpdateTimestamps(incoming(), existing())
+        && incoming().applicantUid == existing().applicantUid
+        && (
+          isSuperAdmin()
+          || (
+            isOwner(applicantUid)
+            && existing().status == 'PENDING'
+            && incoming().status == 'PENDING'
+            && incoming().assignedCode == ''
+            && incoming().reviewedAtMillis == 0
+            && authEmail() != ''
+            && incoming().email.lower() == authEmail().lower()
+          )
+        );
+      allow delete: if isSuperAdmin() || (isOwner(applicantUid) && existing().status == 'PENDING');
+    }
+
+    // Super Admin issued 16-character activation codes (single-code get, no list for non-super-admins)
+    match /admin_activation_codes/{code} {
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidAdminActivationCode(code));
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && isValidAdminActivationCode(code)
+        && incoming().code == code
+        && isValidAdminActivationCodeDoc(incoming())
+        && hasValidCreateTimestamps(incoming());
+      allow update: if isValidAdminActivationCodeDoc(incoming())
+        && hasValidUpdateTimestamps(incoming(), existing())
+        && incoming().code == existing().code
+        && (
+          isSuperAdmin()
+          || (
+            isSignedIn()
+            && !existing().paused
+            && !existing().revoked
+            && authEmail() != ''
+            && authEmail().lower() == existing().targetEmail.lower()
+            && (existing().assignedAdminUid == '' || existing().assignedAdminUid == request.auth.uid)
+            && incoming().assignedAdminUid == request.auth.uid
+            && incoming().targetEmail == existing().targetEmail
+            && incoming().workspaceTitle == existing().workspaceTitle
+            && incoming().paused == existing().paused
+            && incoming().revoked == existing().revoked
+            && incoming().createdByEmail == existing().createdByEmail
+          )
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Authorized sub-administrators registry
+    match /approved_admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidApprovedAdmin(incoming(), adminUid)
+        && hasValidCreateTimestamps(incoming())
+        && (
+          isSuperAdmin()
+          || (
+            isOwner(adminUid)
+            && authEmail() != ''
+            && incoming().email.lower() == authEmail().lower()
+            && incoming().status == 'ACTIVE'
+            && canClaimAdminCode(incoming().activationCode, adminUid)
+          )
+        );
+      allow update: if isValidApprovedAdmin(incoming(), adminUid)
+        && hasValidUpdateTimestamps(incoming(), existing())
+        && incoming().adminUid == existing().adminUid
+        && (
+          isSuperAdmin()
+          || (
+            isOwner(adminUid)
+            && existing().status == 'ACTIVE'
+            && incoming().status == 'ACTIVE'
+            && authEmail() != ''
+            && incoming().email.lower() == authEmail().lower()
+            && (
+              (
+                incoming().activationCode == existing().activationCode
+                && exists(adminCodePath(existing().activationCode))
+                && !get(adminCodePath(existing().activationCode)).data.paused
+                && !get(adminCodePath(existing().activationCode)).data.revoked
+              )
+              || canClaimAdminCode(incoming().activationCode, adminUid)
+            )
+          )
+        );
+      allow delete: if isSuperAdmin();
+    }
+
     // Top-level activation key registry: single-key lookup only (no collection listing)
     match /activation_keys/{keyCode} {
       allow get: if isSignedIn() && isValidActivationKeyCode(keyCode);
       allow list: if false;
-      allow create: if isSignedIn()
+      allow create: if isAuthorizedAdmin(request.auth.uid)
         && isValidActivationKeyCode(keyCode)
         && incoming().adminUid == request.auth.uid
         && incoming().keyCode == keyCode
         && isValidActivationKey(incoming())
         && hasValidCreateTimestamps(incoming());
-      allow update: if isSignedIn()
+      allow update: if isAuthorizedAdmin(request.auth.uid)
         && existing().adminUid == request.auth.uid
         && incoming().adminUid == existing().adminUid
         && incoming().keyCode == existing().keyCode
         && isValidActivationKey(incoming())
         && hasValidUpdateTimestamps(incoming(), existing());
-      allow delete: if isSignedIn() && existing().adminUid == request.auth.uid;
+      allow delete: if isAuthorizedAdmin(request.auth.uid) && existing().adminUid == request.auth.uid;
     }
 
     match /users/{userId} {
       match /workspace/{docId} {
         allow get: if docId == 'activation'
           && (isOwner(userId) || (isSignedIn() && exists(memberDocPath(userId, request.auth.uid))));
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
+        allow list: if isAuthorizedAdmin(userId);
+        allow create: if isAuthorizedAdmin(userId)
           && docId == 'activation'
           && incoming().adminUid == userId
           && isValidActivationKey(incoming())
           && hasValidCreateTimestamps(incoming());
-        allow update: if isOwner(userId)
+        allow update: if isAuthorizedAdmin(userId)
           && docId == 'activation'
           && incoming().adminUid == userId
           && isValidActivationKey(incoming())
           && hasValidUpdateTimestamps(incoming(), existing());
-        allow delete: if isOwner(userId) && docId == 'activation';
+        allow delete: if isAuthorizedAdmin(userId) && docId == 'activation';
       }
 
       match /members/{memberUid} {
-        allow get: if isOwner(userId) || isOwner(memberUid);
-        allow list: if isOwner(userId);
+        allow get: if isAuthorizedAdmin(userId) || isOwner(memberUid);
+        allow list: if isAuthorizedAdmin(userId);
         allow create: if isValidWorkspaceMember(incoming(), memberUid)
           && hasValidCreateTimestamps(incoming())
           && (
-            isOwner(userId)
+            isAuthorizedAdmin(userId)
             || (
               isOwner(memberUid)
-              && (authEmail() == '' || incoming().email == authEmail())
+              && (authEmail() == '' || incoming().email.lower() == authEmail().lower())
               && incoming().boundPersonnelId == 0
               && exists(activationKeyPath(incoming().joinedKeyCode))
               && isValidJoinForKey(
@@ -377,11 +587,11 @@ service cloud.firestore {
           && hasValidUpdateTimestamps(incoming(), existing())
           && incoming().memberUid == existing().memberUid
           && (
-            isOwner(userId)
+            isAuthorizedAdmin(userId)
             || (
               isOwner(memberUid)
               && existing().status != 'REVOKED'
-              && (authEmail() == '' || incoming().email == authEmail())
+              && (authEmail() == '' || incoming().email.lower() == authEmail().lower())
               && (
                 (
                   incoming().joinedKeyCode == existing().joinedKeyCode
@@ -408,7 +618,7 @@ service cloud.firestore {
               )
             )
           );
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedAdmin(userId);
       }
 
       match /user_bindings/{bindingId} {
@@ -426,52 +636,52 @@ service cloud.firestore {
 
       match /personnel/{personnelId} {
         allow get, list: if canReadSharedDoc(userId);
-        allow create: if isOwner(userId)
+        allow create: if isAuthorizedAdmin(userId)
           && isValidPersonnelId(personnelId)
           && isValidPersonnel(incoming())
           && hasValidCreateTimestamps(incoming());
-        allow update: if isOwner(userId)
+        allow update: if isAuthorizedAdmin(userId)
           && isValidPersonnelId(personnelId)
           && isValidPersonnel(incoming())
           && hasValidUpdateTimestamps(incoming(), existing());
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedAdmin(userId);
       }
 
       match /leaves/{leaveId} {
         allow get, list: if canReadSharedDoc(userId);
-        allow create: if isOwner(userId)
+        allow create: if isAuthorizedAdmin(userId)
           && isValidLeaveId(leaveId)
           && isValidLeaveRecord(incoming())
           && hasValidCreateTimestamps(incoming());
-        allow update: if isOwner(userId)
+        allow update: if isAuthorizedAdmin(userId)
           && isValidLeaveId(leaveId)
           && isValidLeaveRecord(incoming())
           && hasValidUpdateTimestamps(incoming(), existing());
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedAdmin(userId);
       }
 
       match /permanence/{assignmentId} {
         allow get, list: if canReadSharedDoc(userId);
-        allow create: if isOwner(userId)
+        allow create: if isAuthorizedAdmin(userId)
           && isValidPermanenceId(assignmentId)
           && isValidPermanenceAssignment(incoming())
           && hasValidCreateTimestamps(incoming());
-        allow update: if isOwner(userId)
+        allow update: if isAuthorizedAdmin(userId)
           && isValidPermanenceId(assignmentId)
           && isValidPermanenceAssignment(incoming())
           && hasValidUpdateTimestamps(incoming(), existing());
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedAdmin(userId);
       }
 
       match /preferences/{preferenceId} {
-        allow get: if isOwner(userId)
-          || (preferenceId == 'app_settings' && (canReadSharedDoc(userId) || isActiveApprovedMember(userId)));
-        allow list: if isOwner(userId);
-        allow create: if isOwner(userId)
+        allow get: if isAuthorizedAdmin(userId)
+          || (preferenceId == 'app_settings' && canReadSharedDoc(userId));
+        allow list: if isAuthorizedAdmin(userId);
+        allow create: if isAuthorizedAdmin(userId)
           && preferenceId == 'app_settings'
           && isValidAppSettings(incoming())
           && hasValidCreateTimestamps(incoming());
-        allow update: if isOwner(userId)
+        allow update: if isAuthorizedAdmin(userId)
           && preferenceId == 'app_settings'
           && isValidAppSettings(incoming())
           && hasValidUpdateTimestamps(incoming(), existing());
@@ -479,19 +689,19 @@ service cloud.firestore {
       }
 
       match /user_access_logs/{logId} {
-        allow get, list: if isOwner(userId);
+        allow get, list: if isAuthorizedAdmin(userId);
         allow create: if (
-            isOwner(userId)
+            isAuthorizedAdmin(userId)
             || (
               isActiveApprovedMember(userId)
-              && (authEmail() == '' || incoming().email == authEmail())
+              && (authEmail() == '' || incoming().email.lower() == authEmail().lower())
             )
           )
           && isValidAccessLogId(logId)
           && isValidUserAccessLog(incoming())
           && hasValidCreateTimestamps(incoming());
         allow update: if false;
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedAdmin(userId);
       }
     }
   }

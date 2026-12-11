@@ -401,6 +401,8 @@ class SettingsManager(context: Context) {
         private const val KEY_USER_ACTIVATION_KEY_CODE = "pref_user_activation_key_code"
         private const val KEY_USER_JOINED_KEY_EPOCH = "pref_user_joined_key_epoch"
         private const val KEY_USER_PERSONA_LOCKED = "pref_user_persona_locked"
+        private const val KEY_SAVED_ADMIN_ACTIVATION_CODE = "pref_saved_admin_activation_code"
+        private const val KEY_ADMIN_IS_SUPER = "pref_admin_is_super"
         private const val MAX_TRACKED_NOTIF_KEYS = 400
         const val DEFAULT_DUTY_THRESHOLD = 45
         const val DEFAULT_USER_NOTIF_HOUR = 20
@@ -631,11 +633,28 @@ class SettingsManager(context: Context) {
         set(value) = adminPrefs.edit { putBoolean(KEY_USER_PERSONA_LOCKED, value) }
 
     fun clearUserWorkspaceBinding() {
-        adminPrefs.edit {
+        adminPrefs.edit(commit = true) {
             remove(KEY_USER_WORKSPACE_ADMIN_UID)
                 .remove(KEY_USER_ACTIVATION_KEY_CODE)
                 .remove(KEY_USER_JOINED_KEY_EPOCH)
                 .remove(KEY_USER_PERSONA_LOCKED)
+        }
+    }
+
+    var savedAdminActivationCode: String
+        get() = safeGetAdminString(KEY_SAVED_ADMIN_ACTIVATION_CODE, "") ?: ""
+        set(value) = adminPrefs.edit { putString(KEY_SAVED_ADMIN_ACTIVATION_CODE, value.trim()) }
+
+    var isSavedSuperAdmin: Boolean
+        get() = safeGetAdminBoolean(KEY_ADMIN_IS_SUPER, false)
+        set(value) = adminPrefs.edit { putBoolean(KEY_ADMIN_IS_SUPER, value) }
+
+    fun clearAdminActivationState() {
+        adminPrefs.edit(commit = true) {
+            remove(KEY_SAVED_ADMIN_ACTIVATION_CODE)
+                .remove(KEY_ADMIN_IS_SUPER)
+                .putBoolean(KEY_ADMIN_PASSWORD_VERIFIED, false)
+                .putBoolean(KEY_ADMIN_LOGIN_SAVED, false)
         }
     }
 }

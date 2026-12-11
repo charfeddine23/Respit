@@ -173,6 +173,126 @@ object WorkspaceActivationCodec {
     }
 }
 
+enum class AdminAccountStatus(val code: String) {
+    PENDING("PENDING"),
+    APPROVED("APPROVED"),
+    ACTIVE("ACTIVE"),
+    PAUSED("PAUSED"),
+    REVOKED("REVOKED");
+
+    companion object {
+        fun fromCode(raw: String?): AdminAccountStatus =
+            entries.firstOrNull { it.code.equals(raw?.trim(), ignoreCase = true) } ?: PENDING
+    }
+}
+
+enum class AdminActivationError {
+    INVALID_FORMAT,
+    NOT_FOUND,
+    EMAIL_MISMATCH,
+    PAUSED,
+    REVOKED,
+    ALREADY_CLAIMED,
+    NETWORK_ERROR,
+    UNKNOWN
+}
+
+data class AdminAccessRequest(
+    val applicantUid: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val workspaceTitle: String = "",
+    val deviceInfo: String = "",
+    val status: AdminAccountStatus = AdminAccountStatus.PENDING,
+    val assignedCode: String = "",
+    val requestedAtMillis: Long = 0L,
+    val reviewedAtMillis: Long = 0L
+)
+
+data class AdminActivationCodeEntry(
+    val code: String = "",
+    val targetEmail: String = "",
+    val assignedAdminUid: String = "",
+    val workspaceTitle: String = "",
+    val paused: Boolean = false,
+    val revoked: Boolean = false,
+    val claimedAtMillis: Long = 0L,
+    val createdByEmail: String = ""
+)
+
+data class ApprovedAdminRecord(
+    val adminUid: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val workspaceTitle: String = "",
+    val activationCode: String = "",
+    val status: AdminAccountStatus = AdminAccountStatus.ACTIVE,
+    val approvedAtMillis: Long = 0L,
+    val lastActiveAtMillis: Long = 0L
+)
+
+sealed class AdminAccessResolution {
+    data class AuthorizedSuperAdmin(val email: String) : AdminAccessResolution()
+    data class AuthorizedSubAdmin(val record: ApprovedAdminRecord) : AdminAccessResolution()
+    data class NeedsActivationOrRequest(
+        val existingRequest: AdminAccessRequest? = null,
+        val suggestedCode: String? = null
+    ) : AdminAccessResolution()
+    data class BlockedStatus(
+        val status: AdminAccountStatus,
+        val errorKey: String
+    ) : AdminAccessResolution()
+    data class Failed(
+        val error: AdminActivationError,
+        val details: String? = null
+    ) : AdminAccessResolution()
+}
+
+sealed class AdminCodeRedeemResult {
+    data class Activated(val record: ApprovedAdminRecord) : AdminCodeRedeemResult()
+    data class Failed(
+        val error: AdminActivationError,
+        val details: String? = null
+    ) : AdminCodeRedeemResult()
+}
+
+object AdminActivationCodec {
+    private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    private val CODE_REGEX = Regex("^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$")
+    private val URI_PARAM_REGEX = Regex("(?:[?&](?:code|key)=)([A-Za-z0-9-]+)", RegexOption.IGNORE_CASE)
+    private val random = java.security.SecureRandom()
+
+    fun generateRandomCode(): String {
+        val groups = Array(4) {
+            CharArray(4) { ALPHABET[random.nextInt(ALPHABET.length)] }.concatToString()
+        }
+        return groups.joinToString("-")
+    }
+
+    fun normalizeActivationCode(rawInput: String): String? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return null
+        val candidate = URI_PARAM_REGEX.find(trimmed)?.groupValues?.getOrNull(1) ?: trimmed
+        val cleanAlphaNum = candidate.uppercase(java.util.Locale.ROOT)
+            .filter { it in 'A'..'Z' || it in '0'..'9' }
+        if (cleanAlphaNum.length != 16) return null
+        val formatted = buildString {
+            append(cleanAlphaNum.substring(0, 4)).append('-')
+            append(cleanAlphaNum.substring(4, 8)).append('-')
+            append(cleanAlphaNum.substring(8, 12)).append('-')
+            append(cleanAlphaNum.substring(12, 16))
+        }
+        return formatted.takeIf { CODE_REGEX.matches(it) }
+    }
+
+    fun isValidCodeFormat(code: String): Boolean = CODE_REGEX.matches(code)
+
+    fun toQrUri(code: String): String {
+        val normalized = normalizeActivationCode(code) ?: code.trim().uppercase(java.util.Locale.ROOT)
+        return "respite://admin-activate?code=$normalized"
+    }
+}
+
 object FirestoreSyncMapper {
 
     fun personnelDocId(personnel: Personnel): String = personnel.id.toString()
@@ -662,6 +782,120 @@ object FirestoreSyncMapper {
             keyCode = keyCode,
             joinedKeyEpoch = (doc.getLong("joinedKeyEpoch") ?: 1L).toInt().coerceAtLeast(1),
             updatedAtMillis = (doc.getLong("updatedAtMillis") ?: 0L).coerceAtLeast(0L)
+        )
+    }
+
+    fun adminAccessRequestToMap(
+        request: AdminAccessRequest,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val map = linkedMapOf<String, Any>(
+            "applicantUid" to request.applicantUid.take(128),
+            "email" to request.email.take(200),
+            "displayName" to request.displayName.take(160),
+            "workspaceTitle" to request.workspaceTitle.take(120),
+            "deviceInfo" to request.deviceInfo.take(160),
+            "status" to request.status.code,
+            "assignedCode" to request.assignedCode,
+            "requestedAtMillis" to request.requestedAtMillis.coerceAtLeast(0L),
+            "reviewedAtMillis" to request.reviewedAtMillis.coerceAtLeast(0L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun adminAccessRequestFromSnapshot(doc: DocumentSnapshot): AdminAccessRequest? {
+        if (!doc.exists()) return null
+        val applicantUid = doc.getString("applicantUid")?.takeIf { it.isNotBlank() } ?: doc.id
+        val email = doc.getString("email")?.takeIf { it.isNotBlank() } ?: return null
+        return AdminAccessRequest(
+            applicantUid = applicantUid,
+            email = email,
+            displayName = doc.getString("displayName") ?: "",
+            workspaceTitle = doc.getString("workspaceTitle") ?: "",
+            deviceInfo = doc.getString("deviceInfo") ?: "",
+            status = AdminAccountStatus.fromCode(doc.getString("status")),
+            assignedCode = doc.getString("assignedCode") ?: "",
+            requestedAtMillis = (doc.getLong("requestedAtMillis") ?: 0L).coerceAtLeast(0L),
+            reviewedAtMillis = (doc.getLong("reviewedAtMillis") ?: 0L).coerceAtLeast(0L)
+        )
+    }
+
+    fun adminActivationCodeToMap(
+        entry: AdminActivationCodeEntry,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val map = linkedMapOf<String, Any>(
+            "code" to entry.code,
+            "targetEmail" to entry.targetEmail.take(200),
+            "assignedAdminUid" to entry.assignedAdminUid.take(128),
+            "workspaceTitle" to entry.workspaceTitle.take(120),
+            "paused" to entry.paused,
+            "revoked" to entry.revoked,
+            "claimedAtMillis" to entry.claimedAtMillis.coerceAtLeast(0L),
+            "createdByEmail" to entry.createdByEmail.take(200),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun adminActivationCodeFromSnapshot(doc: DocumentSnapshot): AdminActivationCodeEntry? {
+        if (!doc.exists()) return null
+        val code = doc.getString("code")?.takeIf { AdminActivationCodec.isValidCodeFormat(it) } ?: return null
+        val targetEmail = doc.getString("targetEmail")?.takeIf { it.isNotBlank() } ?: return null
+        return AdminActivationCodeEntry(
+            code = code,
+            targetEmail = targetEmail,
+            assignedAdminUid = doc.getString("assignedAdminUid") ?: "",
+            workspaceTitle = doc.getString("workspaceTitle") ?: "",
+            paused = doc.getBoolean("paused") ?: false,
+            revoked = doc.getBoolean("revoked") ?: false,
+            claimedAtMillis = (doc.getLong("claimedAtMillis") ?: 0L).coerceAtLeast(0L),
+            createdByEmail = doc.getString("createdByEmail") ?: ""
+        )
+    }
+
+    fun approvedAdminToMap(
+        record: ApprovedAdminRecord,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val map = linkedMapOf<String, Any>(
+            "adminUid" to record.adminUid.take(128),
+            "email" to record.email.take(200),
+            "displayName" to record.displayName.take(160),
+            "workspaceTitle" to record.workspaceTitle.take(120),
+            "activationCode" to record.activationCode,
+            "status" to record.status.code,
+            "approvedAtMillis" to record.approvedAtMillis.coerceAtLeast(0L),
+            "lastActiveAtMillis" to record.lastActiveAtMillis.coerceAtLeast(0L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun approvedAdminFromSnapshot(doc: DocumentSnapshot): ApprovedAdminRecord? {
+        if (!doc.exists()) return null
+        val adminUid = doc.getString("adminUid")?.takeIf { it.isNotBlank() } ?: doc.id
+        val email = doc.getString("email")?.takeIf { it.isNotBlank() } ?: return null
+        val activationCode = doc.getString("activationCode")?.takeIf { AdminActivationCodec.isValidCodeFormat(it) } ?: return null
+        return ApprovedAdminRecord(
+            adminUid = adminUid,
+            email = email,
+            displayName = doc.getString("displayName") ?: "",
+            workspaceTitle = doc.getString("workspaceTitle") ?: "",
+            activationCode = activationCode,
+            status = AdminAccountStatus.fromCode(doc.getString("status")),
+            approvedAtMillis = (doc.getLong("approvedAtMillis") ?: 0L).coerceAtLeast(0L),
+            lastActiveAtMillis = (doc.getLong("lastActiveAtMillis") ?: 0L).coerceAtLeast(0L)
         )
     }
 }

@@ -127,10 +127,13 @@ fun ActivationQrCodeImage(
     keyCode: String,
     size: Dp = 180.dp,
     contentDescription: String? = null,
+    qrUri: String? = null,
     modifier: Modifier = Modifier
 ) {
-    val qrUri = remember(keyCode) { WorkspaceActivationCodec.toQrUri(keyCode) }
-    val qrBitmap = remember(qrUri) { generateQrBitmap(qrUri, 512) }
+    val resolvedQrUri = remember(keyCode, qrUri) {
+        qrUri?.takeIf { it.isNotBlank() } ?: WorkspaceActivationCodec.toQrUri(keyCode)
+    }
+    val qrBitmap = remember(resolvedQrUri) { generateQrBitmap(resolvedQrUri, 512) }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -171,6 +174,7 @@ fun QrScannerDialog(
     currentLang: AppLanguage,
     isDarkMode: Boolean,
     isNoScreenshotEnabled: Boolean = false,
+    normalizeScannedCode: (String) -> String? = { WorkspaceActivationCodec.normalizeActivationKey(it) },
     onQrDetected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -357,7 +361,7 @@ fun QrScannerDialog(
                                                         .addOnSuccessListener { barcodes ->
                                                             for (barcode in barcodes) {
                                                                 val raw = barcode.rawValue.orEmpty()
-                                                                val normalized = WorkspaceActivationCodec.normalizeActivationKey(raw)
+                                                                val normalized = normalizeScannedCode(raw)
                                                                 if (normalized != null && scanCompleted.compareAndSet(false, true)) {
                                                                     previewView.post {
                                                                         onQrDetected(normalized)

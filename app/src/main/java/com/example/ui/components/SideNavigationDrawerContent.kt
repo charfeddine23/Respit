@@ -256,6 +256,9 @@ fun SideNavigationDrawerContent(
     onRemoveWorkspaceMember: (String) -> Unit = {},
     onAssignWorkspaceMemberPersonnel: (String, Long) -> Unit = { _, _ -> },
     onLeaveWorkspace: (() -> Unit)? = null,
+    isSuperAdmin: Boolean = false,
+    pendingAdminRequestsCount: Int = 0,
+    onOpenSuperAdminConsole: (() -> Unit)? = null,
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -740,6 +743,46 @@ fun SideNavigationDrawerContent(
                                 }
                             },
                             testTag = "settings_nav_workspace_access"
+                        )
+                    }
+
+                    if (!isReadOnly && isSuperAdmin && onOpenSuperAdminConsole != null) {
+                        DrawerNavigationItem(
+                            icon = Icons.Default.AdminPanelSettings,
+                            iconTint = Color(0xFF7C3AED),
+                            title = AppStrings.get("super_admin_manage_btn", currentLang),
+                            subtitle = AppStrings.get("super_admin_console_sub", currentLang),
+                            isDarkMode = isDarkMode,
+                            haptic = haptic,
+                            onClick = onOpenSuperAdminConsole,
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (pendingAdminRequestsCount > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = AmberWarning
+                                        ) {
+                                            Text(
+                                                text = if (pendingAdminRequestsCount > 99) "99+" else "$pendingAdminRequestsCount",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            testTag = "settings_nav_super_admin_console"
                         )
                     }
 

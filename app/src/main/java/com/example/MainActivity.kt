@@ -148,7 +148,9 @@ import com.example.ui.components.PersonnelLuxuryGlassCard
 import com.example.ui.components.PersonnelTimelineReadinessCard
 import com.example.ui.components.PersonnelViewModeHeaderButton
 import com.example.ui.components.PersonnelViewModeSelectorBar
+import com.example.cloud.AdminAccountStatus
 import com.example.ui.components.SideNavigationDrawerContent
+import com.example.ui.components.SuperAdminConsoleDialog
 import com.example.ui.components.heroAtmosphericGlow
 import com.example.ui.components.rememberPersonnelHeroBrush
 import com.example.ui.components.stripLeadingEmojiPrefix
@@ -480,12 +482,31 @@ fun LeaveTrackerMainApp(
     val workspaceActionMessage by viewModel.workspaceActionMessage.collectAsState()
     val userActivationKeyCode by viewModel.userActivationKeyCode.collectAsState()
     val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsState()
+    val isSuperAdmin by viewModel.isSuperAdmin.collectAsState()
+    val adminAccessRequests by viewModel.adminAccessRequests.collectAsState()
+    val adminActivationCodes by viewModel.adminActivationCodes.collectAsState()
+    val approvedAdmins by viewModel.approvedAdmins.collectAsState()
+    val isSuperAdminConsoleLoading by viewModel.isSuperAdminConsoleLoading.collectAsState()
+    val isSuperAdminActionLoading by viewModel.isSuperAdminActionLoading.collectAsState()
+    val superAdminActionMessage by viewModel.superAdminActionMessage.collectAsState()
+    val pendingAdminRequestsCount = remember(adminAccessRequests) {
+        adminAccessRequests.count { it.status == AdminAccountStatus.PENDING }
+    }
+    var showSuperAdminConsoleDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(workspaceActionMessage) {
         val message = workspaceActionMessage
         if (!message.isNullOrBlank()) {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             viewModel.clearWorkspaceActionMessage()
+        }
+    }
+
+    LaunchedEffect(superAdminActionMessage) {
+        val message = superAdminActionMessage
+        if (!message.isNullOrBlank()) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearSuperAdminActionMessage()
         }
     }
 
@@ -1013,6 +1034,14 @@ fun LeaveTrackerMainApp(
                                         viewModel.leaveCurrentWorkspaceAsUser()
                                     }
                                 } else null,
+                                isSuperAdmin = isSuperAdmin,
+                                pendingAdminRequestsCount = pendingAdminRequestsCount,
+                                onOpenSuperAdminConsole = if (!isReadOnlyUser && isSuperAdmin) {
+                                    {
+                                        showAccountProfileScreen = false
+                                        showSuperAdminConsoleDialog = true
+                                    }
+                                } else null,
                                 topClearance = if (isFitToScreenEnabled) 24.dp else 0.dp,
                                 onBack = { showAccountProfileScreen = false },
                                 onTriggerSync = { viewModel.triggerManualCloudSync() },
@@ -1299,6 +1328,11 @@ fun LeaveTrackerMainApp(
                                                                 onAssignWorkspaceMemberPersonnel = { uid, pid -> viewModel.assignWorkspaceMemberPersonnel(uid, pid) },
                                                                 onLeaveWorkspace = if (isReadOnlyUser) {
                                                                     { viewModel.leaveCurrentWorkspaceAsUser() }
+                                                                } else null,
+                                                                isSuperAdmin = isSuperAdmin,
+                                                                pendingAdminRequestsCount = pendingAdminRequestsCount,
+                                                                onOpenSuperAdminConsole = if (!isReadOnlyUser && isSuperAdmin) {
+                                                                    { showSuperAdminConsoleDialog = true }
                                                                 } else null,
                                                                 topBarClearance = topBarClearance,
                                                                 bottomDockClearance = bottomDockClearance
@@ -2333,4 +2367,33 @@ fun LeaveTrackerMainApp(
             showAddLeaveDialog = true
         }
     )
+
+    if (showSuperAdminConsoleDialog && isSuperAdmin && !isReadOnlyUser) {
+        SuperAdminConsoleDialog(
+            requests = adminAccessRequests,
+            activationCodes = adminActivationCodes,
+            approvedAdmins = approvedAdmins,
+            isConsoleLoading = isSuperAdminConsoleLoading,
+            isActionLoading = isSuperAdminActionLoading,
+            currentLang = currentLang,
+            isDarkMode = isDarkMode,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
+            onApproveRequest = { uid, onIssued ->
+                viewModel.approveAdminAccessRequest(uid, onIssued)
+            },
+            onRejectOrDeleteRequest = { uid, deleteEntirely ->
+                viewModel.deleteOrRejectAdminRequest(uid, deleteEntirely)
+            },
+            onIssueManualCode = { email, title, onIssued ->
+                viewModel.issueManualAdminCode(email, title, onIssued)
+            },
+            onSetSubAdminStatus = { uid, code, status ->
+                viewModel.setSubAdminStatus(uid, code, status)
+            },
+            onRotateCode = { uid, oldCode, email, title, onRotated ->
+                viewModel.rotateSubAdminCode(uid, oldCode, email, title, onRotated)
+            },
+            onDismiss = { showSuperAdminConsoleDialog = false }
+        )
+    }
 }

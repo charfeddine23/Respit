@@ -994,7 +994,7 @@ class ProImprovementsRobolectricTest {
         }
 
         val vm = PersonnelViewModel(context.applicationContext as Application)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.updatePermanenceCustomOrder(listOf(1L), regenerateCurrentMonth = false)
         repeat(20) {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()

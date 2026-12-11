@@ -5,6 +5,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
+import com.example.cloud.AdminAccessRequest
+import com.example.cloud.AdminAccountStatus
+import com.example.cloud.AdminActivationCodeEntry
+import com.example.cloud.AdminActivationCodec
+import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.FirestoreCloudSyncManager
 import com.example.cloud.FirestoreSyncMapper
@@ -61,6 +66,9 @@ class CloudSyncUnitAndRobolectricTest {
             language = "ar"
             dutyThresholdDays = 45
             settingsUpdatedAtMillis = 0L
+            clearUserWorkspaceBinding()
+            isUserPersonaLocked = false
+            userSettings.selectedUserPersonnelId = 0L
         }
     }
 
@@ -214,7 +222,7 @@ class CloudSyncUnitAndRobolectricTest {
             vm.logoutAccessRole()
             assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
 
-            assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+            assertTrue(vm.authenticateAdministratorForTest())
             vm.triggerCloudSyncOnAppEntry()
             vm.triggerManualCloudSync()
 
@@ -689,5 +697,174 @@ class CloudSyncUnitAndRobolectricTest {
         } finally {
             store.clear()
         }
+    }
+
+    @Test
+    fun `completeUserPersonaSelection locks persona and keeps synced workspace data populated`() {
+        val db = AppDatabase.getDatabase(context)
+        val repository = PersonnelRepository(db.personnelDao(), db.leaveRecordDao(), db.permanenceDao())
+        runBlocking(Dispatchers.IO) {
+            repository.insertAll(
+                listOf(
+                    Personnel(
+                        id = 21L,
+                        fullName = "ياسين بن عمر",
+                        rank = "رقيب - Sergent",
+                        registrationNumber = "DZ-21",
+                        startDateMillis = 1_700_000_000_000L,
+                        returnDateMillis = 1_700_864_000_000L,
+                        isReturnedToDuty = false
+                    ),
+                    Personnel(
+                        id = 22L,
+                        fullName = "مراد قاسمي",
+                        rank = "عريف - Caporal",
+                        registrationNumber = "DZ-22",
+                        startDateMillis = 1_700_000_000_000L,
+                        returnDateMillis = 1_700_864_000_000L,
+                        isReturnedToDuty = true
+                    )
+                )
+            )
+            repository.insertAllLeaves(
+                listOf(
+                    LeaveRecord(
+                        id = 301L,
+                        personnelId = 21L,
+                        personnelName = "ياسين بن عمر",
+                        rank = "رقيب - Sergent",
+                        registrationNumber = "DZ-21",
+                        leaveType = "عطلة سنوية",
+                        startDateMillis = 1_700_000_000_000L,
+                        returnDateMillis = 1_700_864_000_000L,
+                        durationDays = 11L,
+                        statusText = "جارية"
+                    )
+                )
+            )
+            repository.upsertPermanenceAll(
+                listOf(
+                    PermanenceAssignment(
+                        id = 0L,
+                        yearMonth = "2026-12",
+                        dayOfMonth = 18,
+                        dateMillis = 1_797_552_000_000L,
+                        dayOfWeek = 6,
+                        isWeekendDay = true,
+                        weekendGroupId = "2026-12-17",
+                        personnelId = 22L
+                    )
+                )
+            )
+        }
+        val store = ViewModelStore()
+        val vm = ViewModelProvider(
+            store,
+            ViewModelProvider.AndroidViewModelFactory.getInstance(application)
+        )[PersonnelViewModel::class.java]
+        try {
+            vm.prepareUserPersonaSelection(email = "yassine@gmail.com", saveLogin = true)
+            vm.completeUserPersonaSelection(21L)
+
+            assertEquals(AppAccessRole.USER, vm.currentAccessRole.value)
+            assertEquals(21L, vm.selectedUserPersonnelId.value)
+            assertTrue(vm.isUserPersonaLocked.value)
+
+            val loadedPersonnel = runBlocking { repository.getAllPersonnelIncludingDeletedOnce() }
+            val loadedLeaves = runBlocking { repository.getAllLeavesOnce() }
+            val loadedPermanence = runBlocking { repository.getAllPermanenceOnce() }
+            assertEquals(2, loadedPersonnel.size)
+            assertEquals(1, loadedLeaves.size)
+            assertEquals(1, loadedPermanence.size)
+            vm.logoutAccessRole()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        } finally {
+            store.clear()
+        }
+    }
+
+    @Test
+    fun `admin 16-char activation codec normalizes codes and QR URIs and rejects invalid formats`() {
+        repeat(15) {
+            val generated = AdminActivationCodec.generateRandomCode()
+            assertTrue(
+                "Generated code $generated must match XXXX-XXXX-XXXX-XXXX",
+                AdminActivationCodec.isValidCodeFormat(generated)
+            )
+        }
+
+        assertEquals("39VN-6X79-87UR-3M79", AdminActivationCodec.normalizeActivationCode(" 39vn6x7987ur3m79 "))
+        assertEquals(
+            "39VN-6X79-87UR-3M79",
+            AdminActivationCodec.normalizeActivationCode("respite://admin-activate?code=39vn-6x79-87ur-3m79")
+        )
+        assertEquals(
+            "respite://admin-activate?code=39VN-6X79-87UR-3M79",
+            AdminActivationCodec.toQrUri("39vn6x7987ur3m79")
+        )
+        assertEquals(null, AdminActivationCodec.normalizeActivationCode("AB12-CD34"))
+        assertEquals(null, AdminActivationCodec.normalizeActivationCode("39VN-6X79-87UR"))
+    }
+
+    @Test
+    fun `super admin email detection is fixed and immune to casing or spoofed domains`() {
+        assertTrue(FirestoreCloudSyncManager.isSuperAdminEmail("charfeddine23aa@gmail.com"))
+        assertTrue(FirestoreCloudSyncManager.isSuperAdminEmail("  Charfeddine23aa@Gmail.com "))
+        assertFalse(FirestoreCloudSyncManager.isSuperAdminEmail("charfeddine23aa@gmail.com.evil.org"))
+        assertFalse(FirestoreCloudSyncManager.isSuperAdminEmail("other.admin@gmail.com"))
+        assertFalse(FirestoreCloudSyncManager.isSuperAdminEmail(null))
+        assertFalse(FirestoreCloudSyncManager.isSuperAdminEmail(""))
+    }
+
+    @Test
+    fun `admin request code and approved admin mappers emit exact Firestore schema fields`() {
+        val req = AdminAccessRequest(
+            applicantUid = "sub_uid_1",
+            email = "sub.admin@gmail.com",
+            displayName = "Karim",
+            workspaceTitle = "Bureau Nord",
+            deviceInfo = "Pixel 8",
+            status = AdminAccountStatus.PENDING,
+            assignedCode = "",
+            requestedAtMillis = 1000L,
+            reviewedAtMillis = 0L
+        )
+        val reqMap = FirestoreSyncMapper.adminAccessRequestToMap(req, includeCreatedAt = true)
+        assertEquals("sub_uid_1", reqMap["applicantUid"])
+        assertEquals("sub.admin@gmail.com", reqMap["email"])
+        assertEquals("PENDING", reqMap["status"])
+        assertTrue(reqMap.containsKey("createdAt"))
+
+        val codeEntry = AdminActivationCodeEntry(
+            code = "39VN-6X79-87UR-3M79",
+            targetEmail = "sub.admin@gmail.com",
+            assignedAdminUid = "sub_uid_1",
+            workspaceTitle = "Bureau Nord",
+            paused = false,
+            revoked = false,
+            claimedAtMillis = 2000L,
+            createdByEmail = FirestoreCloudSyncManager.SUPER_ADMIN_EMAIL
+        )
+        val codeMap = FirestoreSyncMapper.adminActivationCodeToMap(codeEntry, includeCreatedAt = true)
+        assertEquals("39VN-6X79-87UR-3M79", codeMap["code"])
+        assertEquals("sub.admin@gmail.com", codeMap["targetEmail"])
+        assertEquals(false, codeMap["paused"])
+        assertEquals(false, codeMap["revoked"])
+
+        val approved = ApprovedAdminRecord(
+            adminUid = "sub_uid_1",
+            email = "sub.admin@gmail.com",
+            displayName = "Karim",
+            workspaceTitle = "Bureau Nord",
+            activationCode = "39VN-6X79-87UR-3M79",
+            status = AdminAccountStatus.ACTIVE,
+            approvedAtMillis = 1500L,
+            lastActiveAtMillis = 2000L
+        )
+        val approvedMap = FirestoreSyncMapper.approvedAdminToMap(approved, includeCreatedAt = false)
+        assertEquals("sub_uid_1", approvedMap["adminUid"])
+        assertEquals("39VN-6X79-87UR-3M79", approvedMap["activationCode"])
+        assertEquals("ACTIVE", approvedMap["status"])
+        assertFalse(approvedMap.containsKey("createdAt"))
     }
 }

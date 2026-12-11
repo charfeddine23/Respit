@@ -33,11 +33,14 @@ import com.example.data.PermanenceAssignment
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
 import com.example.data.SettingsManager
+import com.example.ui.AdminActivationPhase
+import com.example.ui.AdminActivationUiState
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.UserActivationPhase
 import com.example.ui.UserActivationUiState
 import com.example.ui.components.AddNewLeaveDialog
+import com.example.ui.components.AdminActivationGateScreen
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.PersonnelLeaveHistoryDialog
 import com.example.ui.components.RoleGateScreen
@@ -404,7 +407,7 @@ class PermanenceAndRoleGateTest {
         }
 
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.selectPermanenceMonth("2026-12")
 
         var genOk = false
@@ -462,7 +465,7 @@ class PermanenceAndRoleGateTest {
     }
 
     @Test
-    fun `role gate enforces read-only user mode and unlocks admin only with Charfeddine23a`() {
+    fun `role gate enforces read-only user mode and unlocks admin only with valid activation`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val db = AppDatabase.getDatabase(context)
         runBlocking(Dispatchers.IO) {
@@ -475,8 +478,8 @@ class PermanenceAndRoleGateTest {
         val vm = createTestVm(context)
         assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
 
-        // 1. Wrong password must fail
-        assertFalse(vm.authenticateAdministrator("wrong_pass"))
+        // 1. Malformed email must fail Admin entry
+        assertFalse(vm.enterAuthenticatedAdministrator(email = "invalid-email"))
         assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
 
         // 2. Select User -> read-only, all mutations blocked
@@ -509,10 +512,10 @@ class PermanenceAndRoleGateTest {
         assertFalse(afterUserAttempts.first().isPinned)
         assertFalse(afterUserAttempts.first().isDeleted)
 
-        // 3. Switch to Administrator with exact password Charfeddine23a -> full mutation rights unlocked
+        // 3. Switch to Administrator via authorized test session -> full mutation rights unlocked
         vm.switchAccessRole()
         assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         assertEquals(AppAccessRole.ADMINISTRATOR, vm.currentAccessRole.value)
         assertFalse(vm.isReadOnlyUser)
 
@@ -555,7 +558,7 @@ class PermanenceAndRoleGateTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
 
-            // 1. Entry opens at RoleGateScreen -> User card opens personal Google Sign-In UserLoginScreen (no email/password/forgot/register/guest)
+            // 1. Entry opens at RoleGateScreen -> User card opens pre-key gated Google Sign-In UserLoginScreen
             composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("role_user_enter_btn").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
@@ -564,7 +567,14 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("user_login_email_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_forgot_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("user_login_google_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_prekey_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_scan_qr_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_returning_toggle").performScrollTo().assertIsDisplayed()
+            // Google Sign-In button stays disabled until valid 8-char workspace key or returning toggle is active
+            composeRule.onNodeWithTag("user_login_google_btn").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+            composeRule.onNodeWithTag("user_login_prekey_field").performTextInput("ab12-cd34")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("user_login_google_btn").performScrollTo().assertIsEnabled()
             composeRule.onNodeWithTag("user_login_remember_checkbox").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_back_btn").assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_theme_btn").assertIsDisplayed()
@@ -582,26 +592,12 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("user_login_back_btn").performClick()
             composeRule.waitForIdle()
 
-            // 2. RoleGateScreen -> Administrator prompts EVERY TIME for access code "Charfeddine23a" before opening AdminWelcomeScreen
+            // 2. RoleGateScreen -> Administrator opens AdminWelcomeScreen directly without static access code prompt
             composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
 
-            composeRule.onNodeWithTag("role_admin_password_field").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_welcome_screen").assertDoesNotExist()
-
-            // Wrong access code is rejected
-            composeRule.onNodeWithTag("role_admin_password_field").performTextInput("wrong_code")
-            composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("role_admin_error_text", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_welcome_screen").assertDoesNotExist()
-
-            // Exact code "Charfeddine23a" unlocks AdminWelcomeScreen
-            composeRule.onNodeWithTag("role_admin_password_field").performTextReplacement("Charfeddine23a")
-            composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
-
+            composeRule.onNodeWithTag("role_admin_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("admin_welcome_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("admin_welcome_register_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("admin_welcome_login_btn").performScrollTo().assertIsDisplayed()
@@ -662,7 +658,7 @@ class PermanenceAndRoleGateTest {
             val savedOrder = SettingsManager(context).permanenceCustomOrderIds
             assertEquals(listOf(2L, 1L), savedOrder)
 
-            // 4b. Clicking Access Role & Permissions opens Account/Role page; clicking Log Out returns to RoleGate and prompts for "Charfeddine23a" again!
+            // 4b. Clicking Access Role & Permissions opens Account/Role page; clicking Log Out returns to RoleGate and opens AdminWelcomeScreen directly
             SettingsManager(context).isAdminPasswordVerified = true
             composeRule.onNodeWithTag("bottom_nav_settings").performClick()
             composeRule.waitForIdle()
@@ -676,11 +672,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("role_admin_saved_badge", useUnmergedTree = true).assertDoesNotExist()
             composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("role_admin_password_field").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("admin_welcome_screen").assertDoesNotExist()
-            composeRule.onNodeWithTag("role_admin_password_field").performTextInput("Charfeddine23a")
-            composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("role_admin_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("admin_welcome_screen").assertIsDisplayed()
         }
 
@@ -778,7 +770,7 @@ class PermanenceAndRoleGateTest {
         assertEquals("2026-12", PermanenceScheduler.defaultActiveYearMonth(dateMillis(2026, Calendar.NOVEMBER, 28)))
 
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         // Navigating earlier than Dec 2026 clamps cleanly at 2026-12
         vm.selectPermanenceMonth("2026-10")
         assertEquals("2026-12", vm.selectedPermanenceYearMonth.value)
@@ -1058,7 +1050,7 @@ class PermanenceAndRoleGateTest {
 
         SettingsManager(context).permanenceCustomOrderIds = listOf(1L, 2L, 3L)
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.selectPermanenceMonth("2026-12")
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
 
@@ -1251,22 +1243,22 @@ class PermanenceAndRoleGateTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
 
-            // Verify UserLoginScreen renders Google Sign-In + remember toggle without legacy password/email fields
+            // Verify UserLoginScreen renders pre-key field, returning toggle & Google Sign-In without legacy email/password fields
             composeRule.onNodeWithTag("role_user_enter_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("user_login_email_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_forgot_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("user_login_google_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_prekey_field").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("user_login_returning_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("user_login_google_btn").performScrollTo().assertIsDisplayed().assertIsEnabled()
             composeRule.onNodeWithTag("user_login_remember_checkbox").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("user_login_back_btn").performClick()
             composeRule.waitForIdle()
 
-            // Verify Administrator gate still asks for Charfeddine23a, then pre-fills remembered Admin credentials
+            // Verify Administrator portal opens directly and pre-fills remembered Admin credentials
             composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("role_admin_password_field").performTextInput("Charfeddine23a")
-            composeRule.onNodeWithTag("role_admin_submit_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("admin_welcome_login_btn").performScrollTo().performClick()
@@ -1283,7 +1275,7 @@ class PermanenceAndRoleGateTest {
         val vm = createTestVm(context)
 
         // 1. Configure distinct Administrator settings first
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.setLanguage(AppLanguage.ARABIC)
         vm.setThemeMode(AppThemeMode.DARK)
         vm.setThemeEngine("obsidian_liquid_glass")
@@ -1340,7 +1332,7 @@ class PermanenceAndRoleGateTest {
 
         // 3. Switch back to Administrator -> Admin settings are 100% untouched by User
         vm.logoutAccessRole()
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         assertEquals(AppLanguage.ARABIC, vm.currentLanguage.value)
         assertEquals("obsidian_liquid_glass", vm.selectedThemeEngineId.value)
         assertTrue(vm.isDynamicAnimationsEnabled.value)
@@ -1379,7 +1371,7 @@ class PermanenceAndRoleGateTest {
         }
 
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.updatePermanenceCustomOrder(customOrder, regenerateCurrentMonth = false)
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
         vm.selectPermanenceMonth("2026-12")
@@ -1511,7 +1503,7 @@ class PermanenceAndRoleGateTest {
             vm.allPersonnel.collect {}
         }
         try {
-            assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+            assertTrue(vm.authenticateAdministratorForTest())
             repeat(30) {
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                 if (vm.allPersonnel.value.size == 2) return@repeat
@@ -1551,7 +1543,7 @@ class PermanenceAndRoleGateTest {
 
             // Switch back to Admin -> p1 stays pinned, p2 stays unpinned!
             vm.logoutAccessRole()
-            assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+            assertTrue(vm.authenticateAdministratorForTest())
             repeat(30) {
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                 if (vm.allPersonnel.value.first { it.id == 71L }.isPinned && !vm.allPersonnel.value.first { it.id == 72L }.isPinned) return@repeat
@@ -1699,7 +1691,7 @@ class PermanenceAndRoleGateTest {
             // 4. Switch to Administrator -> receives ALL personnel notifications!
             vm.logoutAccessRole()
             assertEquals(0L, vm.selectedUserPersonnelId.value)
-            assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+            assertTrue(vm.authenticateAdministratorForTest())
             repeat(40) {
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
                 if (vm.notifications.value.size >= 2) return@repeat
@@ -2051,9 +2043,11 @@ class PermanenceAndRoleGateTest {
     }
 
     @Test
-    fun `role gate admin password field uses Access Code label without Administrator prefix`() {
-        assertEquals("Access Code", AppStrings.get("role_admin_password_label", AppLanguage.ENGLISH))
-        assertEquals("كود الولوج", AppStrings.get("role_admin_password_label", AppLanguage.ARABIC))
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `role gate opens admin portal directly and AdminActivationGateScreen validates 16-char codes and requests`() {
+        var openedAdminPortal = false
+        var submittedAdminCode: String? = null
+        var submittedWorkspaceRequest: String? = null
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -2064,19 +2058,47 @@ class PermanenceAndRoleGateTest {
                         animationsEnabled = false,
                         onLanguageChange = {},
                         onSelectUser = {},
-                        onAttemptAdminUnlock = { true }
+                        onOpenAdminPortal = { openedAdminPortal = true }
                     )
                 }
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("role_admin_expand_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Access Code", useUnmergedTree = true).assertIsDisplayed()
-            assertTrue(
-                composeRule.onAllNodesWithText("Administrator Access Code", useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-                    .isEmpty()
-            )
+            assertTrue("Clicking Administrator card button must open Admin Portal directly", openedAdminPortal)
+            composeRule.onNodeWithTag("role_admin_password_field").assertDoesNotExist()
+
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    AdminActivationGateScreen(
+                        currentLang = AppLanguage.ARABIC,
+                        isDarkMode = false,
+                        animationsEnabled = false,
+                        signedInEmail = "sub.admin@gmail.com",
+                        activationState = AdminActivationUiState(
+                            phase = AdminActivationPhase.NEED_CODE_OR_REQUEST
+                        ),
+                        onBack = {},
+                        onToggleTheme = {},
+                        onLanguageChange = {},
+                        onActivateCode = { submittedAdminCode = it },
+                        onSubmitRequest = { submittedWorkspaceRequest = it },
+                        onRefreshStatus = {},
+                        onSignOut = {}
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("admin_activation_gate_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("admin_gate_code_field").performScrollTo().performTextInput("39vn6x7987ur3m79")
+            composeRule.onNodeWithTag("admin_gate_activate_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("39VN-6X79-87UR-3M79", submittedAdminCode)
+
+            composeRule.onNodeWithTag("admin_gate_workspace_field").performScrollTo().performTextInput("مكتب الوادي")
+            composeRule.onNodeWithTag("admin_gate_request_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("مكتب الوادي", submittedWorkspaceRequest)
         }
     }
 
@@ -2283,7 +2305,7 @@ class PermanenceAndRoleGateTest {
         }
 
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         val collectorJob = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             launch { vm.upcomingScheduledLeavesMap.collect {} }
             launch { vm.filteredPersonnel.collect {} }
@@ -2399,7 +2421,8 @@ class PermanenceAndRoleGateTest {
             monthAssignments = assignments,
             allPersonnel = roster,
             allLeaves = leaves,
-            historicalAssignments = emptyList()
+            historicalAssignments = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1)
         )
 
         val eval8 = summary.dayEvaluations.first { it.dayOfMonth == 8 }
@@ -2643,7 +2666,7 @@ class PermanenceAndRoleGateTest {
         }
 
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.updatePermanenceCustomOrder(listOf(1L, 2L, 3L, 4L), regenerateCurrentMonth = false)
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
         vm.selectPermanenceMonth("2026-12")
@@ -2850,7 +2873,7 @@ class PermanenceAndRoleGateTest {
         }
 
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.updatePermanenceCustomOrder(customOrder, regenerateCurrentMonth = false)
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
         vm.selectPermanenceMonth("2026-12")
@@ -3169,7 +3192,7 @@ class PermanenceAndRoleGateTest {
 
         SettingsManager(context).permanenceCustomOrderIds = listOf(1L, 2L, 3L)
         val vm = createTestVm(context)
-        assertTrue(vm.authenticateAdministrator("Charfeddine23a"))
+        assertTrue(vm.authenticateAdministratorForTest())
         vm.selectPermanenceMonth("2026-12")
         vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
 

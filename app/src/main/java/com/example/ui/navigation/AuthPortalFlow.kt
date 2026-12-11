@@ -14,9 +14,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import com.example.auth.UserAuthHelper
 import com.example.data.SettingsProfile
+import com.example.ui.AdminPostAuthRoute
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.UserPostAuthRoute
+import com.example.ui.components.AdminActivationGateScreen
 import com.example.ui.components.AdminLoginScreen
 import com.example.ui.components.AdminWelcomeScreen
 import com.example.ui.components.RoleGateScreen
@@ -32,7 +34,8 @@ private enum class AuthPortalStep {
     USER_ACTIVATION_KEY,
     USER_SELECT_PERSONNEL,
     ADMIN_WELCOME,
-    ADMIN_LOGIN
+    ADMIN_LOGIN,
+    ADMIN_ACCESS_GATE
 }
 
 @Composable
@@ -61,6 +64,8 @@ fun AuthPortalFlow(
     val signedInUserEmailState by viewModel.signedInUserEmail.collectAsState()
     val userActivationState by viewModel.userActivationState.collectAsState()
     val userRevokedNotice by viewModel.userRevokedNotice.collectAsState()
+    val adminActivationState by viewModel.adminActivationState.collectAsState()
+    val adminRevokedNoticeKey by viewModel.adminRevokedNoticeKey.collectAsState()
     val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
 
     fun clearAuthFeedback() {
@@ -106,26 +111,32 @@ fun AuthPortalFlow(
         return null
     }
 
+    fun routeAdminPostAuth(route: AdminPostAuthRoute) {
+        when (route) {
+            AdminPostAuthRoute.ENTER_DASHBOARD -> Unit
+            AdminPostAuthRoute.ACTIVATION_GATE -> {
+                authStep = AuthPortalStep.ADMIN_ACCESS_GATE
+            }
+        }
+    }
+
     fun launchAdminGoogleSignIn(rememberLogin: Boolean) {
         isGoogleAuthLoading = true
         authErrorMessage = null
         authInfoMessage = null
+        viewModel.clearAdminRevokedNotice()
         UserAuthHelper.attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             scope = authScope,
             onAuthSuccess = { email ->
                 isGoogleAuthLoading = false
-                if (viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = rememberLogin)) {
-                    onFirebaseUserEmailChanged(email)
-                } else {
-                    UserAuthHelper.signOut(
-                        credentialManager = credentialManager,
-                        scope = authScope,
-                        onSignOutComplete = { onFirebaseUserEmailChanged(null) }
-                    )
-                    authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
-                }
+                onFirebaseUserEmailChanged(email)
+                viewModel.resolveAdminAccessAfterAuth(
+                    email = email,
+                    saveLogin = rememberLogin,
+                    onOutcome = ::routeAdminPostAuth
+                )
             },
             onUnauthenticated = {
                 UserAuthHelper.onGoogleSignInClicked(
@@ -134,16 +145,12 @@ fun AuthPortalFlow(
                     scope = authScope,
                     onAuthSuccess = { email ->
                         isGoogleAuthLoading = false
-                        if (viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = rememberLogin)) {
-                            onFirebaseUserEmailChanged(email)
-                        } else {
-                            UserAuthHelper.signOut(
-                                credentialManager = credentialManager,
-                                scope = authScope,
-                                onSignOutComplete = { onFirebaseUserEmailChanged(null) }
-                            )
-                            authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
-                        }
+                        onFirebaseUserEmailChanged(email)
+                        viewModel.resolveAdminAccessAfterAuth(
+                            email = email,
+                            saveLogin = rememberLogin,
+                            onOutcome = ::routeAdminPostAuth
+                        )
                     },
                     onAuthError = { msg ->
                         isGoogleAuthLoading = false
@@ -174,7 +181,7 @@ fun AuthPortalFlow(
         }
     }
 
-    fun launchUserGoogleSignIn(rememberLogin: Boolean) {
+    fun launchUserGoogleSignIn(preEnteredKey: String?, rememberLogin: Boolean) {
         rememberUserSession = rememberLogin
         isGoogleAuthLoading = true
         authErrorMessage = null
@@ -187,11 +194,20 @@ fun AuthPortalFlow(
             onAuthSuccess = { email ->
                 isGoogleAuthLoading = false
                 onFirebaseUserEmailChanged(email)
-                viewModel.resolveUserWorkspaceAfterGoogleSignIn(
-                    email = email,
-                    saveLogin = rememberLogin,
-                    onOutcome = ::routeUserPostAuth
-                )
+                if (!preEnteredKey.isNullOrBlank()) {
+                    viewModel.submitUserGoogleLoginWithPreKey(
+                        preEnteredKey = preEnteredKey,
+                        email = email,
+                        saveLogin = rememberLogin,
+                        onOutcome = ::routeUserPostAuth
+                    )
+                } else {
+                    viewModel.resolveUserWorkspaceAfterGoogleSignIn(
+                        email = email,
+                        saveLogin = rememberLogin,
+                        onOutcome = ::routeUserPostAuth
+                    )
+                }
             },
             onUnauthenticated = {
                 UserAuthHelper.onGoogleSignInClicked(
@@ -201,11 +217,20 @@ fun AuthPortalFlow(
                     onAuthSuccess = { email ->
                         isGoogleAuthLoading = false
                         onFirebaseUserEmailChanged(email)
-                        viewModel.resolveUserWorkspaceAfterGoogleSignIn(
-                            email = email,
-                            saveLogin = rememberLogin,
-                            onOutcome = ::routeUserPostAuth
-                        )
+                        if (!preEnteredKey.isNullOrBlank()) {
+                            viewModel.submitUserGoogleLoginWithPreKey(
+                                preEnteredKey = preEnteredKey,
+                                email = email,
+                                saveLogin = rememberLogin,
+                                onOutcome = ::routeUserPostAuth
+                            )
+                        } else {
+                            viewModel.resolveUserWorkspaceAfterGoogleSignIn(
+                                email = email,
+                                saveLogin = rememberLogin,
+                                onOutcome = ::routeUserPostAuth
+                            )
+                        }
                     },
                     onAuthError = { msg ->
                         isGoogleAuthLoading = false
@@ -237,13 +262,11 @@ fun AuthPortalFlow(
                     )
                 }
                 viewModel.wasAdminRoleSaved && isAdminLoginSavedState -> {
-                    if (!viewModel.enterAuthenticatedAdministrator(email = email, saveLogin = true)) {
-                        UserAuthHelper.signOut(
-                            credentialManager = credentialManager,
-                            scope = authScope,
-                            onSignOutComplete = { onFirebaseUserEmailChanged(null) }
-                        )
-                    }
+                    viewModel.resolveAdminAccessAfterAuth(
+                        email = email,
+                        saveLogin = true,
+                        onOutcome = ::routeAdminPostAuth
+                    )
                 }
                 else -> {
                     UserAuthHelper.signOut(
@@ -259,6 +282,12 @@ fun AuthPortalFlow(
     LaunchedEffect(userRevokedNotice) {
         if (userRevokedNotice && currentAccessRole == AppAccessRole.UNSELECTED) {
             authStep = AuthPortalStep.USER_LOGIN
+        }
+    }
+
+    LaunchedEffect(adminRevokedNoticeKey) {
+        if (!adminRevokedNoticeKey.isNullOrBlank() && currentAccessRole == AppAccessRole.UNSELECTED) {
+            authStep = AuthPortalStep.ADMIN_ACCESS_GATE
         }
     }
 
@@ -302,8 +331,7 @@ fun AuthPortalFlow(
                 onOpenAdminPortal = {
                     clearAuthFeedback()
                     authStep = AuthPortalStep.ADMIN_WELCOME
-                },
-                onAttemptAdminUnlock = { code -> viewModel.verifyAdminPortalAccessCode(code) }
+                }
             )
         }
         AuthPortalStep.USER_LOGIN -> {
@@ -311,6 +339,7 @@ fun AuthPortalFlow(
                 currentLang = currentLang,
                 isDarkMode = isDarkMode,
                 animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled,
                 isSigningIn = isGoogleAuthLoading,
                 initialRememberLogin = rememberUserSession,
                 errorMessage = authErrorMessage,
@@ -322,8 +351,8 @@ fun AuthPortalFlow(
                 },
                 onToggleTheme = { viewModel.toggleTheme() },
                 onLanguageChange = { viewModel.setLanguage(it) },
-                onContinueWithGoogle = { rememberLogin ->
-                    launchUserGoogleSignIn(rememberLogin)
+                onContinueWithGoogle = { preEnteredKey, rememberLogin ->
+                    launchUserGoogleSignIn(preEnteredKey, rememberLogin)
                 }
             )
         }
@@ -465,21 +494,13 @@ fun AuthPortalFlow(
                                 scope = authScope,
                                 onSuccess = { signedEmail ->
                                     isEmailAuthLoading = false
-                                    if (viewModel.enterAuthenticatedAdministrator(
-                                            email = signedEmail,
-                                            passwordForSave = if (rememberLogin) password else null,
-                                            saveLogin = rememberLogin
-                                        )
-                                    ) {
-                                        onFirebaseUserEmailChanged(signedEmail)
-                                    } else {
-                                        UserAuthHelper.signOut(
-                                            credentialManager = credentialManager,
-                                            scope = authScope,
-                                            onSignOutComplete = { onFirebaseUserEmailChanged(null) }
-                                        )
-                                        authErrorMessage = AppStrings.get("admin_unauthorized_email_error", currentLang)
-                                    }
+                                    onFirebaseUserEmailChanged(signedEmail)
+                                    viewModel.resolveAdminAccessAfterAuth(
+                                        email = signedEmail,
+                                        saveLogin = rememberLogin,
+                                        passwordForSave = if (rememberLogin) password else null,
+                                        onOutcome = ::routeAdminPostAuth
+                                    )
                                 },
                                 onError = { code, msg ->
                                     isEmailAuthLoading = false
@@ -527,5 +548,51 @@ fun AuthPortalFlow(
                 onContinueWithGoogle = { rememberLogin -> launchAdminGoogleSignIn(rememberLogin) }
             )
         }
+        AuthPortalStep.ADMIN_ACCESS_GATE -> {
+            val activeEmail = signedInUserEmailState ?: UserAuthHelper.currentSignedInEmail()
+            AdminActivationGateScreen(
+                currentLang = currentLang,
+                isDarkMode = isDarkMode,
+                animationsEnabled = isDynamicAnimationsEnabled,
+                isNoScreenshotEnabled = isNoScreenshotEnabled,
+                signedInEmail = activeEmail,
+                activationState = adminActivationState,
+                onBack = {
+                    clearAuthFeedback()
+                    viewModel.clearAdminRevokedNotice()
+                    authStep = AuthPortalStep.ADMIN_WELCOME
+                },
+                onToggleTheme = { viewModel.toggleTheme() },
+                onLanguageChange = { viewModel.setLanguage(it) },
+                onActivateCode = { enteredCode ->
+                    viewModel.submitAdminActivationCode(
+                        rawCode = enteredCode,
+                        onOutcome = ::routeAdminPostAuth
+                    )
+                },
+                onSubmitRequest = { workspaceTitle ->
+                    viewModel.submitAdminAccessRequest(workspaceTitle)
+                },
+                onRefreshStatus = {
+                    viewModel.resolveAdminAccessAfterAuth(
+                        email = activeEmail,
+                        saveLogin = isAdminLoginSavedState,
+                        onOutcome = ::routeAdminPostAuth
+                    )
+                },
+                onSignOut = {
+                    clearAuthFeedback()
+                    viewModel.clearAdminRevokedNotice()
+                    UserAuthHelper.signOut(
+                        credentialManager = credentialManager,
+                        scope = authScope,
+                        onSignOutComplete = { onFirebaseUserEmailChanged(null) }
+                    )
+                    viewModel.logoutAccessRole()
+                    authStep = AuthPortalStep.ADMIN_WELCOME
+                }
+            )
+        }
     }
 }
+

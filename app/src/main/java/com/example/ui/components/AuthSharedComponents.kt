@@ -725,6 +725,7 @@ fun AuthGoogleButton(
     text: String,
     isDark: Boolean,
     isLoading: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -734,7 +735,7 @@ fun AuthGoogleButton(
 
     OutlinedButton(
         onClick = onClick,
-        enabled = !isLoading,
+        enabled = enabled && !isLoading,
         shape = RoundedCornerShape(50),
         border = BorderStroke(1.dp, borderColor),
         colors = ButtonDefaults.outlinedButtonColors(

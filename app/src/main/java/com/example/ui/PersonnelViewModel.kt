@@ -9,6 +9,14 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.cloud.ActivationJoinResult
 import com.example.cloud.ActivationKeyJoinError
+import com.example.cloud.AdminAccessRequest
+import com.example.cloud.AdminAccessResolution
+import com.example.cloud.AdminAccountStatus
+import com.example.cloud.AdminActivationCodec
+import com.example.cloud.AdminActivationCodeEntry
+import com.example.cloud.AdminActivationError
+import com.example.cloud.AdminCodeRedeemResult
+import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.cloud.FirestoreCloudSyncManager
 import com.example.cloud.SyncedAppSettings
@@ -102,6 +110,30 @@ enum class UserPostAuthRoute {
     ENTER_DASHBOARD
 }
 
+enum class AdminActivationPhase {
+    IDLE,
+    CHECKING,
+    NEED_CODE_OR_REQUEST,
+    PENDING_APPROVAL,
+    BLOCKED_PAUSED,
+    BLOCKED_REVOKED,
+    ERROR
+}
+
+data class AdminActivationUiState(
+    val phase: AdminActivationPhase = AdminActivationPhase.IDLE,
+    val signedInEmail: String = "",
+    val workspaceTitle: String = "",
+    val issuedCode: String = "",
+    val errorKey: String? = null,
+    val errorDetail: String? = null
+)
+
+enum class AdminPostAuthRoute {
+    ACTIVATION_GATE,
+    ENTER_DASHBOARD
+}
+
 enum class SortOption(val titleAr: String) {
     RETURN_SOON("الأقرب موعد دخول"),
     OVERDUE_FIRST("المتأخرون أولاً"),
@@ -164,6 +196,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private fun isRobolectricRuntime(): Boolean =
         Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
 
+    fun isSuperAdminEmail(email: String?): Boolean =
+        FirestoreCloudSyncManager.isSuperAdminEmail(email)
+
     fun isAuthorizedAdminEmail(email: String?): Boolean {
         val trimmed = email?.trim().orEmpty()
         if (trimmed.isEmpty() || trimmed.length > 200) return false
@@ -172,10 +207,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun resolveInitialAccessRole(settings: SettingsManager): AppAccessRole {
         val currentFirebaseUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val email = currentFirebaseUser?.email
+        val hasAdminCreds = isSuperAdminEmail(email) || settings.savedAdminActivationCode.isNotBlank()
         return if (settings.isAdminPasswordVerified &&
             settings.isAdminLoginSaved &&
             settings.savedAccessRole == AppAccessRole.ADMINISTRATOR.name &&
-            (isRobolectricRuntime() || isAuthorizedAdminEmail(currentFirebaseUser?.email))
+            (isRobolectricRuntime() || (currentFirebaseUser != null && hasAdminCreds && isAuthorizedAdminEmail(email)))
         ) {
             AppAccessRole.ADMINISTRATOR
         } else if (settings.isUserLoginSaved &&
@@ -207,6 +244,22 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val workspaceMembers: StateFlow<List<WorkspaceMember>>
         get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.workspaceMembers else _workspaceMembersFallback
 
+    private val _adminAccessRequestsFallback = MutableStateFlow<List<AdminAccessRequest>>(emptyList())
+    val adminAccessRequests: StateFlow<List<AdminAccessRequest>>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.adminAccessRequests else _adminAccessRequestsFallback
+
+    private val _adminActivationCodesFallback = MutableStateFlow<List<AdminActivationCodeEntry>>(emptyList())
+    val adminActivationCodes: StateFlow<List<AdminActivationCodeEntry>>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.adminActivationCodes else _adminActivationCodesFallback
+
+    private val _approvedAdminsFallback = MutableStateFlow<List<ApprovedAdminRecord>>(emptyList())
+    val approvedAdmins: StateFlow<List<ApprovedAdminRecord>>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.approvedAdmins else _approvedAdminsFallback
+
+    private val _isSuperAdminConsoleLoadingFallback = MutableStateFlow(false)
+    val isSuperAdminConsoleLoading: StateFlow<Boolean>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.isSuperAdminConsoleLoading else _isSuperAdminConsoleLoadingFallback
+
     private fun notifyLocalSettingsModified() {
         settingsManager.settingsUpdatedAtMillis = System.currentTimeMillis()
         if (currentAccessRole.value == AppAccessRole.USER ||
@@ -225,38 +278,57 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun refreshCloudSyncSessionForRole(role: AppAccessRole, email: String? = null) {
+    private fun refreshCloudSyncSessionForRole(
+        role: AppAccessRole,
+        email: String? = null,
+        forceRefresh: Boolean = false
+    ) {
         if (!::cloudSyncManager.isInitialized) return
         val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-        when (role) {
-            AppAccessRole.USER -> {
-                val hostUid = settingsManager.userWorkspaceAdminUid.trim()
-                if (currentUser != null && hostUid.isNotBlank()) {
-                    cloudSyncManager.startOrRefreshSession(
-                        uid = currentUser.uid,
-                        email = email ?: currentUser.email,
-                        isReadOnly = true,
-                        hostUid = hostUid
-                    )
-                } else {
-                    cloudSyncManager.stopSession(reason = "user_role_unauthenticated_or_unbound")
+        val clearJob = pendingClearCacheJob
+        val startBlock: () -> Unit = {
+            when (role) {
+                AppAccessRole.USER -> {
+                    val hostUid = settingsManager.userWorkspaceAdminUid.trim()
+                    if (currentUser != null && hostUid.isNotBlank()) {
+                        cloudSyncManager.startOrRefreshSession(
+                            uid = currentUser.uid,
+                            email = email ?: currentUser.email,
+                            isReadOnly = true,
+                            hostUid = hostUid,
+                            forceRefresh = forceRefresh
+                        )
+                    } else {
+                        cloudSyncManager.stopSession(reason = "user_role_unauthenticated_or_unbound")
+                    }
+                }
+                AppAccessRole.ADMINISTRATOR -> {
+                    if (currentUser != null) {
+                        cloudSyncManager.startOrRefreshSession(
+                            uid = currentUser.uid,
+                            email = email ?: currentUser.email,
+                            isReadOnly = false,
+                            hostUid = currentUser.uid,
+                            forceRefresh = forceRefresh
+                        )
+                    } else {
+                        cloudSyncManager.stopSession(reason = "admin_guest_mode")
+                    }
+                }
+                AppAccessRole.UNSELECTED -> {
+                    cloudSyncManager.stopSession(reason = "role_unselected")
                 }
             }
-            AppAccessRole.ADMINISTRATOR -> {
-                if (currentUser != null) {
-                    cloudSyncManager.startOrRefreshSession(
-                        uid = currentUser.uid,
-                        email = email ?: currentUser.email,
-                        isReadOnly = false,
-                        hostUid = currentUser.uid
-                    )
-                } else {
-                    cloudSyncManager.stopSession(reason = "admin_guest_mode")
+        }
+        if (role != AppAccessRole.UNSELECTED && clearJob?.isActive == true) {
+            viewModelScope.launch {
+                clearJob.join()
+                if (currentAccessRole.value == role) {
+                    startBlock()
                 }
             }
-            AppAccessRole.UNSELECTED -> {
-                cloudSyncManager.stopSession(reason = "role_unselected")
-            }
+        } else {
+            startBlock()
         }
     }
 
@@ -274,7 +346,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     uid = currentUser.uid,
                     email = _signedInUserEmail.value ?: currentUser.email,
                     isReadOnly = isUser,
-                    hostUid = hostUid
+                    hostUid = hostUid,
+                    forceRefresh = true
                 )
             } else {
                 cloudSyncManager.triggerSyncNow("manual")
@@ -377,6 +450,24 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _userRevokedNotice = MutableStateFlow(false)
     val userRevokedNotice: StateFlow<Boolean> = _userRevokedNotice.asStateFlow()
 
+    private val _adminActivationState = MutableStateFlow(AdminActivationUiState())
+    val adminActivationState: StateFlow<AdminActivationUiState> = _adminActivationState.asStateFlow()
+
+    private val _adminRevokedNoticeKey = MutableStateFlow<String?>(null)
+    val adminRevokedNoticeKey: StateFlow<String?> = _adminRevokedNoticeKey.asStateFlow()
+
+    private val _isSuperAdminActionLoading = MutableStateFlow(false)
+    val isSuperAdminActionLoading: StateFlow<Boolean> = _isSuperAdminActionLoading.asStateFlow()
+
+    private val _superAdminActionMessage = MutableStateFlow<String?>(null)
+    val superAdminActionMessage: StateFlow<String?> = _superAdminActionMessage.asStateFlow()
+
+    private val _isSuperAdmin = MutableStateFlow(
+        settingsManager.isSavedSuperAdmin ||
+            isSuperAdminEmail(runCatching { Firebase.auth.currentUser?.email }.getOrNull())
+    )
+    val isSuperAdmin: StateFlow<Boolean> = _isSuperAdmin.asStateFlow()
+
     private val _isWorkspaceActionLoading = MutableStateFlow(false)
     val isWorkspaceActionLoading: StateFlow<Boolean> = _isWorkspaceActionLoading.asStateFlow()
 
@@ -416,9 +507,20 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private var pendingUserEmail: String? = null
     private var pendingUserPassword: String? = null
     private var pendingUserSaveLogin: Boolean = false
+    private var pendingAdminSaveLogin: Boolean = true
+    private var pendingLocalPersonaBindUntilMillis: Long = 0L
+    private var pendingClearCacheJob: Job? = null
 
     fun clearUserRevokedNotice() {
         _userRevokedNotice.value = false
+    }
+
+    fun clearAdminRevokedNotice() {
+        _adminRevokedNoticeKey.value = null
+    }
+
+    fun clearSuperAdminActionMessage() {
+        _superAdminActionMessage.value = null
     }
 
     fun clearWorkspaceActionMessage() {
@@ -499,7 +601,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _isUserLoginSaved.value = saveLogin
         currentAccessRole.value = AppAccessRole.USER
         reloadProfileSettings(SettingsProfile.USER)
-        refreshCloudSyncSessionForRole(AppAccessRole.USER, email)
+        refreshCloudSyncSessionForRole(AppAccessRole.USER, email, forceRefresh = true)
     }
 
     fun prepareUserPersonaSelection(
@@ -640,6 +742,125 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     saveLogin = saveLogin
                 )
                 onOutcome(UserPostAuthRoute.SELECT_PERSONA)
+            }
+        }
+    }
+
+    fun submitUserGoogleLoginWithPreKey(
+        preEnteredKey: String,
+        email: String?,
+        saveLogin: Boolean,
+        onOutcome: (UserPostAuthRoute) -> Unit
+    ) {
+        pendingUserEmail = email
+        pendingUserPassword = null
+        pendingUserSaveLogin = saveLogin
+        _signedInUserEmail.value = email
+        _userRevokedNotice.value = false
+        settingsManager.isUserLoginSaved = saveLogin
+        _isUserLoginSaved.value = saveLogin
+
+        val normalizedPreKey = WorkspaceActivationCodec.normalizeActivationKey(preEnteredKey)
+        if (normalizedPreKey == null) {
+            _userActivationState.value = UserActivationUiState(
+                phase = UserActivationPhase.ERROR,
+                errorKey = "activation_error_invalid_format"
+            )
+            onOutcome(UserPostAuthRoute.ACTIVATE_KEY)
+            return
+        }
+
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val resolvedEmail = email ?: currentUser?.email.orEmpty()
+        val displayName = currentUser?.displayName?.takeIf { it.isNotBlank() } ?: resolvedEmail.substringBefore('@')
+        val deviceInfo = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})".trim().take(150)
+        if (currentUser == null || !::cloudSyncManager.isInitialized) {
+            _userActivationState.value = UserActivationUiState(
+                phase = UserActivationPhase.NEED_KEY,
+                keyCode = normalizedPreKey
+            )
+            onOutcome(UserPostAuthRoute.ACTIVATE_KEY)
+            return
+        }
+
+        _userActivationState.value = UserActivationUiState(
+            phase = UserActivationPhase.CHECKING,
+            keyCode = normalizedPreKey
+        )
+
+        viewModelScope.launch {
+            val result = cloudSyncManager.joinWorkspaceByKey(
+                rawKey = normalizedPreKey,
+                email = resolvedEmail,
+                displayName = displayName,
+                deviceInfo = deviceInfo
+            )
+            when (result) {
+                is ActivationJoinResult.Approved -> {
+                    val locked = result.member.boundPersonnelId > 0L
+                    persistUserWorkspaceBinding(
+                        adminUid = result.config.adminUid,
+                        keyCode = result.config.keyCode,
+                        joinedEpoch = result.member.joinedKeyEpoch,
+                        lockPersona = locked
+                    )
+                    _userActivationState.value = UserActivationUiState(
+                        phase = UserActivationPhase.READY_FOR_PERSONA,
+                        keyCode = result.config.keyCode,
+                        workspaceTitle = result.config.workspaceTitle,
+                        adminUid = result.config.adminUid
+                    )
+                    if (locked) {
+                        selectUserRole(
+                            email = resolvedEmail,
+                            saveLogin = saveLogin,
+                            selectedPersonnelId = result.member.boundPersonnelId
+                        )
+                        sessionAccessLoggedKey = "USER:${result.member.boundPersonnelId}"
+                        recordUserAccessEvent(eventType = "APP_LOGIN", personnelId = result.member.boundPersonnelId)
+                        onOutcome(UserPostAuthRoute.ENTER_DASHBOARD)
+                    } else {
+                        prepareUserPersonaSelection(
+                            email = resolvedEmail,
+                            saveLogin = saveLogin
+                        )
+                        onOutcome(UserPostAuthRoute.SELECT_PERSONA)
+                    }
+                }
+                is ActivationJoinResult.PendingApproval -> {
+                    persistUserWorkspaceBinding(
+                        adminUid = result.config.adminUid,
+                        keyCode = result.config.keyCode,
+                        joinedEpoch = result.member.joinedKeyEpoch,
+                        lockPersona = result.member.boundPersonnelId > 0L
+                    )
+                    _userActivationState.value = UserActivationUiState(
+                        phase = UserActivationPhase.PENDING_APPROVAL,
+                        keyCode = result.config.keyCode,
+                        workspaceTitle = result.config.workspaceTitle,
+                        adminUid = result.config.adminUid
+                    )
+                    onOutcome(UserPostAuthRoute.PENDING_APPROVAL)
+                }
+                is ActivationJoinResult.Failed -> {
+                    val errKey = when (result.error) {
+                        ActivationKeyJoinError.INVALID_FORMAT -> "activation_error_invalid_format"
+                        ActivationKeyJoinError.NOT_FOUND -> "activation_error_not_found"
+                        ActivationKeyJoinError.PAUSED -> "activation_error_paused"
+                        ActivationKeyJoinError.EXPIRED -> "activation_error_expired"
+                        ActivationKeyJoinError.MAX_MEMBERS_REACHED -> "activation_error_max_members"
+                        ActivationKeyJoinError.REVOKED -> "activation_error_revoked"
+                        ActivationKeyJoinError.NETWORK_ERROR -> "auth_network_error"
+                        ActivationKeyJoinError.UNKNOWN -> "activation_error_unknown"
+                    }
+                    _userActivationState.value = UserActivationUiState(
+                        phase = UserActivationPhase.ERROR,
+                        keyCode = normalizedPreKey,
+                        errorKey = errKey,
+                        errorDetail = result.details
+                    )
+                    onOutcome(UserPostAuthRoute.ACTIVATE_KEY)
+                }
             }
         }
     }
@@ -826,7 +1047,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun handleCloudBoundPersonnelSynced(personnelId: Long, locked: Boolean) {
         if (currentAccessRole.value != AppAccessRole.USER) return
+        val bindWindowActive = System.currentTimeMillis() < pendingLocalPersonaBindUntilMillis
+        if (personnelId <= 0L && bindWindowActive && _selectedUserPersonnelId.value > 0L) {
+            return
+        }
         withContext(Dispatchers.Main.immediate) {
+            if (personnelId > 0L) {
+                pendingLocalPersonaBindUntilMillis = 0L
+            }
             settingsManager.isUserPersonaLocked = locked
             _isUserPersonaLocked.value = locked
             if (personnelId > 0L && _selectedUserPersonnelId.value != personnelId) {
@@ -1069,19 +1297,21 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         val email = pendingUserEmail ?: _signedInUserEmail.value ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull()
         val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         val hostAdminUid = settingsManager.userWorkspaceAdminUid.trim()
+        pendingLocalPersonaBindUntilMillis = System.currentTimeMillis() + 15_000L
         settingsManager.isUserPersonaLocked = true
         _isUserPersonaLocked.value = true
-        if (currentUser != null && hostAdminUid.isNotBlank() && ::cloudSyncManager.isInitialized) {
-            viewModelScope.launch(Dispatchers.IO) {
-                cloudSyncManager.bindUserPersonaOnce(hostAdminUid, currentUser.uid, personnelId)
-            }
-        }
         selectUserRole(
             email = email,
             passwordForSave = pendingUserPassword,
             saveLogin = pendingUserSaveLogin,
             selectedPersonnelId = personnelId
         )
+        if (currentUser != null && hostAdminUid.isNotBlank() && ::cloudSyncManager.isInitialized) {
+            viewModelScope.launch(Dispatchers.IO) {
+                cloudSyncManager.bindUserPersonaOnce(hostAdminUid, currentUser.uid, personnelId)
+                cloudSyncManager.triggerSyncNow("persona_bound_refresh")
+            }
+        }
         pendingUserPassword = null
         com.example.worker.DailyAlertScheduler.scheduleDailyCheck(
             context = getApplication(),
@@ -1131,39 +1361,401 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun verifyAdminPortalAccessCode(code: String): Boolean {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(code.trim().toByteArray(Charsets.UTF_8))
-        return MessageDigest.isEqual(digest, ADMIN_PASSWORD_SHA256_BYTES)
+    fun resolveAdminAccessAfterAuth(
+        email: String?,
+        saveLogin: Boolean,
+        passwordForSave: String? = null,
+        onOutcome: (AdminPostAuthRoute) -> Unit
+    ) {
+        val normalizedEmail = email?.trim().orEmpty()
+        pendingAdminSaveLogin = saveLogin
+        _signedInUserEmail.value = normalizedEmail.ifBlank { null }
+        _adminRevokedNoticeKey.value = null
+
+        if (isSuperAdminEmail(normalizedEmail)) {
+            settingsManager.isSavedSuperAdmin = true
+            settingsManager.savedAdminActivationCode = ""
+            _isSuperAdmin.value = true
+            _adminActivationState.value = AdminActivationUiState(
+                phase = AdminActivationPhase.IDLE,
+                signedInEmail = normalizedEmail
+            )
+            if (enterAuthenticatedAdministrator(
+                    email = normalizedEmail,
+                    passwordForSave = passwordForSave,
+                    saveLogin = saveLogin,
+                    activationCode = "",
+                    isSuperAdminAccount = true
+                )
+            ) {
+                onOutcome(AdminPostAuthRoute.ENTER_DASHBOARD)
+            }
+            return
+        }
+
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        if (currentUser == null || !::cloudSyncManager.isInitialized) {
+            if (isRobolectricRuntime() && isAuthorizedAdminEmail(normalizedEmail)) {
+                enterAuthenticatedAdministrator(
+                    email = normalizedEmail,
+                    passwordForSave = passwordForSave,
+                    saveLogin = saveLogin
+                )
+                onOutcome(AdminPostAuthRoute.ENTER_DASHBOARD)
+            } else {
+                _adminActivationState.value = AdminActivationUiState(
+                    phase = AdminActivationPhase.NEED_CODE_OR_REQUEST,
+                    signedInEmail = normalizedEmail
+                )
+                onOutcome(AdminPostAuthRoute.ACTIVATION_GATE)
+            }
+            return
+        }
+
+        _adminActivationState.value = AdminActivationUiState(
+            phase = AdminActivationPhase.CHECKING,
+            signedInEmail = normalizedEmail
+        )
+        viewModelScope.launch {
+            when (val resolution = cloudSyncManager.resolveAdminAccessAfterGoogleSignIn()) {
+                is AdminAccessResolution.AuthorizedSuperAdmin -> {
+                    settingsManager.isSavedSuperAdmin = true
+                    settingsManager.savedAdminActivationCode = ""
+                    _isSuperAdmin.value = true
+                    _adminActivationState.value = AdminActivationUiState(
+                        phase = AdminActivationPhase.IDLE,
+                        signedInEmail = resolution.email
+                    )
+                    enterAuthenticatedAdministrator(
+                        email = resolution.email,
+                        passwordForSave = passwordForSave,
+                        saveLogin = saveLogin,
+                        activationCode = "",
+                        isSuperAdminAccount = true
+                    )
+                    onOutcome(AdminPostAuthRoute.ENTER_DASHBOARD)
+                }
+                is AdminAccessResolution.AuthorizedSubAdmin -> {
+                    settingsManager.isSavedSuperAdmin = false
+                    settingsManager.savedAdminActivationCode = resolution.record.activationCode
+                    _isSuperAdmin.value = false
+                    _adminActivationState.value = AdminActivationUiState(
+                        phase = AdminActivationPhase.IDLE,
+                        signedInEmail = resolution.record.email,
+                        workspaceTitle = resolution.record.workspaceTitle,
+                        issuedCode = resolution.record.activationCode
+                    )
+                    enterAuthenticatedAdministrator(
+                        email = resolution.record.email,
+                        passwordForSave = passwordForSave,
+                        saveLogin = saveLogin,
+                        activationCode = resolution.record.activationCode,
+                        isSuperAdminAccount = false
+                    )
+                    onOutcome(AdminPostAuthRoute.ENTER_DASHBOARD)
+                }
+                is AdminAccessResolution.NeedsActivationOrRequest -> {
+                    val req = resolution.existingRequest
+                    val phase = when {
+                        req?.status == AdminAccountStatus.PENDING -> AdminActivationPhase.PENDING_APPROVAL
+                        else -> AdminActivationPhase.NEED_CODE_OR_REQUEST
+                    }
+                    _isSuperAdmin.value = false
+                    _adminActivationState.value = AdminActivationUiState(
+                        phase = phase,
+                        signedInEmail = normalizedEmail.ifBlank { currentUser.email.orEmpty() },
+                        workspaceTitle = req?.workspaceTitle.orEmpty(),
+                        issuedCode = resolution.suggestedCode.orEmpty(),
+                        errorKey = null
+                    )
+                    onOutcome(AdminPostAuthRoute.ACTIVATION_GATE)
+                }
+                is AdminAccessResolution.BlockedStatus -> {
+                    settingsManager.clearAdminActivationState()
+                    _isSuperAdmin.value = false
+                    _adminActivationState.value = AdminActivationUiState(
+                        phase = if (resolution.status == AdminAccountStatus.PAUSED) {
+                            AdminActivationPhase.BLOCKED_PAUSED
+                        } else {
+                            AdminActivationPhase.BLOCKED_REVOKED
+                        },
+                        signedInEmail = normalizedEmail.ifBlank { currentUser.email.orEmpty() },
+                        errorKey = resolution.errorKey
+                    )
+                    onOutcome(AdminPostAuthRoute.ACTIVATION_GATE)
+                }
+                is AdminAccessResolution.Failed -> {
+                    val errKey = when (resolution.error) {
+                        AdminActivationError.NETWORK_ERROR -> "auth_network_error"
+                        AdminActivationError.EMAIL_MISMATCH -> "admin_unauthorized_email_error"
+                        else -> "activation_error_unknown"
+                    }
+                    _isSuperAdmin.value = false
+                    _adminActivationState.value = AdminActivationUiState(
+                        phase = AdminActivationPhase.ERROR,
+                        signedInEmail = normalizedEmail.ifBlank { currentUser.email.orEmpty() },
+                        errorKey = errKey,
+                        errorDetail = resolution.details
+                    )
+                    onOutcome(AdminPostAuthRoute.ACTIVATION_GATE)
+                }
+            }
+        }
     }
 
-    fun authenticateAdministrator(password: String): Boolean {
-        if (!isRobolectricRuntime()) return false
-        val matches = verifyAdminPortalAccessCode(password)
-        if (matches) {
-            _signedInUserEmail.value = null
-            settingsManager.isAdminPasswordVerified = true
-            settingsManager.isAdminLoginSaved = true
-            settingsManager.savedAccessRole = AppAccessRole.ADMINISTRATOR.name
-            _isAdminPasswordSaved.value = true
-            _isAdminLoginSaved.value = true
-            currentAccessRole.value = AppAccessRole.ADMINISTRATOR
-            reloadProfileSettings(SettingsProfile.ADMIN)
-            triggerAutoPermanenceSync()
-            refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, null)
+    fun submitAdminAccessRequest(workspaceTitle: String) {
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val email = _signedInUserEmail.value ?: currentUser?.email.orEmpty()
+        val deviceInfo = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})".trim().take(150)
+        if (currentUser == null || !::cloudSyncManager.isInitialized) {
+            _adminActivationState.value = _adminActivationState.value.copy(
+                phase = AdminActivationPhase.ERROR,
+                errorKey = "activation_error_unknown"
+            )
+            return
         }
-        return matches
+        _adminActivationState.value = _adminActivationState.value.copy(
+            phase = AdminActivationPhase.CHECKING,
+            signedInEmail = email,
+            workspaceTitle = workspaceTitle.trim(),
+            errorKey = null,
+            errorDetail = null
+        )
+        viewModelScope.launch {
+            cloudSyncManager.submitAdminAccessRequest(workspaceTitle, deviceInfo)
+                .onSuccess { req ->
+                    _adminActivationState.value = AdminActivationUiState(
+                        phase = if (req.status == AdminAccountStatus.APPROVED && req.assignedCode.isNotBlank()) {
+                            AdminActivationPhase.NEED_CODE_OR_REQUEST
+                        } else {
+                            AdminActivationPhase.PENDING_APPROVAL
+                        },
+                        signedInEmail = req.email,
+                        workspaceTitle = req.workspaceTitle,
+                        issuedCode = req.assignedCode,
+                        errorKey = null
+                    )
+                }
+                .onFailure { err ->
+                    val isRevoked = err.message?.contains("REVOKED", ignoreCase = true) == true
+                    _adminActivationState.value = _adminActivationState.value.copy(
+                        phase = if (isRevoked) AdminActivationPhase.BLOCKED_REVOKED else AdminActivationPhase.ERROR,
+                        errorKey = if (isRevoked) "admin_gate_error_revoked" else "activation_error_unknown",
+                        errorDetail = if (isRevoked) null else err.localizedMessage
+                    )
+                }
+        }
+    }
+
+    fun submitAdminActivationCode(
+        rawCode: String,
+        saveLogin: Boolean = pendingAdminSaveLogin,
+        onOutcome: (AdminPostAuthRoute) -> Unit
+    ) {
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val email = _signedInUserEmail.value ?: currentUser?.email.orEmpty()
+        if (currentUser == null || !::cloudSyncManager.isInitialized) {
+            _adminActivationState.value = _adminActivationState.value.copy(
+                phase = AdminActivationPhase.ERROR,
+                errorKey = "activation_error_unknown"
+            )
+            return
+        }
+        val previousPhase = _adminActivationState.value.phase
+        _adminActivationState.value = _adminActivationState.value.copy(
+            phase = AdminActivationPhase.CHECKING,
+            signedInEmail = email,
+            errorKey = null,
+            errorDetail = null
+        )
+        viewModelScope.launch {
+            when (val res = cloudSyncManager.redeemAdminActivationCode(rawCode)) {
+                is AdminCodeRedeemResult.Activated -> {
+                    settingsManager.isSavedSuperAdmin = false
+                    settingsManager.savedAdminActivationCode = res.record.activationCode
+                    _isSuperAdmin.value = false
+                    _adminActivationState.value = AdminActivationUiState(
+                        phase = AdminActivationPhase.IDLE,
+                        signedInEmail = res.record.email,
+                        workspaceTitle = res.record.workspaceTitle,
+                        issuedCode = res.record.activationCode
+                    )
+                    enterAuthenticatedAdministrator(
+                        email = res.record.email,
+                        saveLogin = saveLogin,
+                        activationCode = res.record.activationCode,
+                        isSuperAdminAccount = false
+                    )
+                    onOutcome(AdminPostAuthRoute.ENTER_DASHBOARD)
+                }
+                is AdminCodeRedeemResult.Failed -> {
+                    val errKey = when (res.error) {
+                        AdminActivationError.INVALID_FORMAT -> "admin_gate_error_invalid_format"
+                        AdminActivationError.NOT_FOUND -> "admin_gate_error_not_found"
+                        AdminActivationError.EMAIL_MISMATCH -> "admin_gate_error_email_mismatch"
+                        AdminActivationError.PAUSED -> "admin_gate_error_paused"
+                        AdminActivationError.REVOKED -> "admin_gate_error_revoked"
+                        AdminActivationError.ALREADY_CLAIMED -> "admin_gate_error_already_claimed"
+                        AdminActivationError.NETWORK_ERROR -> "auth_network_error"
+                        AdminActivationError.UNKNOWN -> "activation_error_unknown"
+                    }
+                    val targetPhase = when (res.error) {
+                        AdminActivationError.PAUSED -> AdminActivationPhase.BLOCKED_PAUSED
+                        AdminActivationError.REVOKED -> AdminActivationPhase.BLOCKED_REVOKED
+                        else -> if (previousPhase == AdminActivationPhase.PENDING_APPROVAL) {
+                            AdminActivationPhase.NEED_CODE_OR_REQUEST
+                        } else {
+                            AdminActivationPhase.NEED_CODE_OR_REQUEST
+                        }
+                    }
+                    _adminActivationState.value = _adminActivationState.value.copy(
+                        phase = targetPhase,
+                        errorKey = errKey,
+                        errorDetail = res.details
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun handleAdminAuthorizationInvalidated(status: AdminAccountStatus) {
+        if (currentAccessRole.value != AppAccessRole.ADMINISTRATOR) return
+        if (isSuperAdminEmail(_signedInUserEmail.value ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull())) {
+            return
+        }
+        val errKey = if (status == AdminAccountStatus.PAUSED) {
+            "admin_gate_error_paused"
+        } else {
+            "admin_gate_error_revoked"
+        }
+        settingsManager.clearAdminActivationState()
+        settingsManager.savedAccessRole = ""
+        withContext(Dispatchers.Main.immediate) {
+            _isAdminPasswordSaved.value = false
+            _isAdminLoginSaved.value = false
+            _isSuperAdmin.value = false
+            _adminRevokedNoticeKey.value = errKey
+            _adminActivationState.value = AdminActivationUiState(
+                phase = if (status == AdminAccountStatus.PAUSED) {
+                    AdminActivationPhase.BLOCKED_PAUSED
+                } else {
+                    AdminActivationPhase.BLOCKED_REVOKED
+                },
+                signedInEmail = _signedInUserEmail.value.orEmpty(),
+                errorKey = errKey
+            )
+            currentAccessRole.value = AppAccessRole.UNSELECTED
+            reloadProfileSettings(SettingsProfile.ADMIN)
+            cloudSyncManager.stopSession(reason = "sub_admin_${status.code.lowercase(Locale.ROOT)}")
+        }
+    }
+
+    fun approveAdminAccessRequest(applicantUid: String, onCodeIssued: ((AdminActivationCodeEntry) -> Unit)? = null) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            cloudSyncManager.approveAdminRequest(applicantUid)
+                .onSuccess { entry ->
+                    _superAdminActionMessage.value = AppStrings.get("super_admin_code_issued_toast", currentLanguage.value)
+                    onCodeIssued?.invoke(entry)
+                }
+                .onFailure { err ->
+                    _superAdminActionMessage.value = err.localizedMessage
+                }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun issueManualAdminCode(targetEmail: String, workspaceTitle: String, onCodeIssued: ((AdminActivationCodeEntry) -> Unit)? = null) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            cloudSyncManager.issueManualAdminActivationCode(targetEmail, workspaceTitle)
+                .onSuccess { entry ->
+                    _superAdminActionMessage.value = AppStrings.get("super_admin_code_issued_toast", currentLanguage.value)
+                    onCodeIssued?.invoke(entry)
+                }
+                .onFailure { err ->
+                    _superAdminActionMessage.value = err.localizedMessage
+                }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun deleteOrRejectAdminRequest(applicantUid: String, deleteEntirely: Boolean) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            cloudSyncManager.revokeOrDeleteAdminRequest(applicantUid, deleteEntirely)
+                .onSuccess {
+                    _superAdminActionMessage.value = AppStrings.get("super_admin_request_updated_toast", currentLanguage.value)
+                }
+                .onFailure { err ->
+                    _superAdminActionMessage.value = err.localizedMessage
+                }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun setSubAdminStatus(adminUid: String, activationCode: String, status: AdminAccountStatus) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            cloudSyncManager.setSubAdminAccessStatus(adminUid, activationCode, status)
+                .onSuccess {
+                    val key = when (status) {
+                        AdminAccountStatus.ACTIVE -> "super_admin_resumed_toast"
+                        AdminAccountStatus.PAUSED -> "super_admin_paused_toast"
+                        AdminAccountStatus.REVOKED -> "super_admin_revoked_toast"
+                        else -> "super_admin_request_updated_toast"
+                    }
+                    _superAdminActionMessage.value = AppStrings.get(key, currentLanguage.value)
+                }
+                .onFailure { err ->
+                    _superAdminActionMessage.value = err.localizedMessage
+                }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun rotateSubAdminCode(
+        adminUid: String,
+        oldCode: String,
+        targetEmail: String,
+        workspaceTitle: String,
+        onRotated: ((AdminActivationCodeEntry) -> Unit)? = null
+    ) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            cloudSyncManager.rotateSubAdminActivationCode(adminUid, oldCode, targetEmail, workspaceTitle)
+                .onSuccess { entry ->
+                    _superAdminActionMessage.value = AppStrings.get("super_admin_code_rotated_toast", currentLanguage.value)
+                    onRotated?.invoke(entry)
+                }
+                .onFailure { err ->
+                    _superAdminActionMessage.value = err.localizedMessage
+                }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun authenticateAdministratorForTest(email: String = AUTHORIZED_ADMIN_EMAIL): Boolean {
+        if (!isRobolectricRuntime()) return false
+        return enterAuthenticatedAdministrator(email = email, saveLogin = true)
     }
 
     fun enterAuthenticatedAdministrator(
         email: String? = null,
         passwordForSave: String? = null,
-        saveLogin: Boolean = true
+        saveLogin: Boolean = true,
+        activationCode: String = settingsManager.savedAdminActivationCode,
+        isSuperAdminAccount: Boolean = isSuperAdminEmail(email)
     ): Boolean {
         if (!isAuthorizedAdminEmail(email)) {
             _signedInUserEmail.value = null
-            settingsManager.isAdminPasswordVerified = false
-            settingsManager.isAdminLoginSaved = false
+            _isSuperAdmin.value = false
+            settingsManager.clearAdminActivationState()
             if (settingsManager.savedAccessRole == AppAccessRole.ADMINISTRATOR.name) {
                 settingsManager.savedAccessRole = ""
             }
@@ -1172,7 +1764,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             return false
         }
         val normalizedEmail = email?.trim()
+        val effectiveSuperAdmin = isSuperAdminAccount || isSuperAdminEmail(normalizedEmail)
         _signedInUserEmail.value = normalizedEmail
+        _isSuperAdmin.value = effectiveSuperAdmin
+        settingsManager.isSavedSuperAdmin = effectiveSuperAdmin
+        if (activationCode.isNotBlank()) {
+            settingsManager.savedAdminActivationCode = activationCode
+        }
         if (saveLogin) {
             settingsManager.isAdminPasswordVerified = true
             settingsManager.isAdminLoginSaved = true
@@ -1202,15 +1800,17 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             runCatching { Firebase.auth.currentUser }.getOrNull() != null
         sessionAccessLoggedKey = null
         _signedInUserEmail.value = null
+        _isSuperAdmin.value = false
         settingsManager.savedAccessRole = ""
-        if (wasUser && hadCloudWorkspaceBinding) {
-            viewModelScope.launch(Dispatchers.IO) {
-                repository.clearAllCachedOperationalData()
-            }
-        }
         currentAccessRole.value = AppAccessRole.UNSELECTED
         reloadProfileSettings(SettingsProfile.ADMIN)
         refreshCloudSyncSessionForRole(AppAccessRole.UNSELECTED, null)
+        if (wasUser && hadCloudWorkspaceBinding) {
+            pendingClearCacheJob?.cancel()
+            pendingClearCacheJob = viewModelScope.launch(Dispatchers.IO) {
+                repository.clearAllCachedOperationalData()
+            }
+        }
     }
 
     fun logoutAccessRole() {
@@ -1219,8 +1819,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             runCatching { Firebase.auth.currentUser }.getOrNull() != null
         sessionAccessLoggedKey = null
         _signedInUserEmail.value = null
-        settingsManager.isAdminPasswordVerified = false
-        settingsManager.isAdminLoginSaved = false
+        _isSuperAdmin.value = false
+        settingsManager.clearAdminActivationState()
         settingsManager.isUserLoginSaved = false
         settingsManager.savedAccessRole = ""
         settingsManager.clearUserWorkspaceBinding()
@@ -1229,23 +1829,27 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _userActivationKeyCode.value = ""
         _isUserPersonaLocked.value = false
         _userActivationState.value = UserActivationUiState()
+        _adminActivationState.value = AdminActivationUiState()
+        _adminRevokedNoticeKey.value = null
         _selectedUserPersonnelId.value = 0L
         _cloudSelectionPersonnel.value = emptyList()
         _cloudSelectionError.value = null
         pendingUserEmail = null
         pendingUserPassword = null
         pendingUserSaveLogin = false
+        pendingLocalPersonaBindUntilMillis = 0L
         _isAdminPasswordSaved.value = false
         _isAdminLoginSaved.value = false
         _isUserLoginSaved.value = false
-        if (wasUser && hadCloudWorkspaceBinding) {
-            viewModelScope.launch(Dispatchers.IO) {
-                repository.clearAllCachedOperationalData()
-            }
-        }
         currentAccessRole.value = AppAccessRole.UNSELECTED
         reloadProfileSettings(SettingsProfile.ADMIN)
         refreshCloudSyncSessionForRole(AppAccessRole.UNSELECTED, null)
+        if (wasUser && hadCloudWorkspaceBinding) {
+            pendingClearCacheJob?.cancel()
+            pendingClearCacheJob = viewModelScope.launch(Dispatchers.IO) {
+                repository.clearAllCachedOperationalData()
+            }
+        }
     }
 
     fun setRobolectricTestRole(role: AppAccessRole) {
@@ -1528,6 +2132,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             },
             onBoundPersonnelFromCloudSynced = { personnelId, locked ->
                 handleCloudBoundPersonnelSynced(personnelId, locked)
+            },
+            onAdminAuthorizationInvalidated = { status ->
+                handleAdminAuthorizationInvalidated(status)
             }
         )
 
@@ -2698,18 +3305,8 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     companion object {
-        const val AUTHORIZED_ADMIN_EMAIL = "charfeddine23aa@gmail.com"
+        const val AUTHORIZED_ADMIN_EMAIL = FirestoreCloudSyncManager.SUPER_ADMIN_EMAIL
         private val ADMIN_EMAIL_FORMAT_REGEX = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
-        private val ADMIN_PASSWORD_SHA256_BYTES = byteArrayOf(
-            0x39.toByte(), 0x2d.toByte(), 0x89.toByte(), 0x02.toByte(),
-            0x84.toByte(), 0x8b.toByte(), 0x8b.toByte(), 0xa5.toByte(),
-            0x34.toByte(), 0x9a.toByte(), 0xfb.toByte(), 0x91.toByte(),
-            0xda.toByte(), 0xb9.toByte(), 0x29.toByte(), 0x1b.toByte(),
-            0x36.toByte(), 0xa0.toByte(), 0xf7.toByte(), 0x85.toByte(),
-            0x49.toByte(), 0x0b.toByte(), 0x07.toByte(), 0x7c.toByte(),
-            0x7f.toByte(), 0x9d.toByte(), 0x9d.toByte(), 0xe2.toByte(),
-            0x92.toByte(), 0x24.toByte(), 0x2d.toByte(), 0x2d.toByte()
-        )
         fun sortPersonnelPinnedFirst(
             list: List<Personnel>,
             sort: SortOption,

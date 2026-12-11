@@ -1,10 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,35 +22,21 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,10 +48,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -82,7 +59,6 @@ import com.example.ui.theme.DynamicAuroraBackground
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.VibrantCyan
@@ -99,7 +75,6 @@ fun RoleGateScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onSelectUser: () -> Unit,
     onOpenAdminPortal: (() -> Unit)? = null,
-    onAttemptAdminUnlock: (String) -> Boolean,
     onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -109,28 +84,6 @@ fun RoleGateScreen(
     val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF475569)
-
-    var showAdminPasswordBox by rememberSaveable { mutableStateOf(false) }
-    var passwordInput by rememberSaveable { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    fun submitAdminPassword() {
-        val candidate = passwordInput.trim()
-        if (candidate.isEmpty()) {
-            errorMessage = AppStrings.get("role_admin_empty_password", currentLang)
-            return
-        }
-        val accepted = onAttemptAdminUnlock(candidate)
-        if (!accepted) {
-            errorMessage = AppStrings.get("role_admin_wrong_password", currentLang)
-        } else {
-            errorMessage = null
-            passwordInput = ""
-            showAdminPasswordBox = false
-            onOpenAdminPortal?.invoke()
-        }
-    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -157,7 +110,6 @@ fun RoleGateScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Unified Auth Top Bar with Theme Toggle & Language Selector
                     AuthTopBar(
                         currentLang = currentLang,
                         isDark = effectiveDark,
@@ -168,7 +120,6 @@ fun RoleGateScreen(
                         onLanguageChange = onLanguageChange
                     )
 
-                    // Main Glass Container
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -187,7 +138,6 @@ fun RoleGateScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            // Top Protection Pill + Brand
                             Box(
                                 modifier = Modifier.liquidGlassPanel(
                                     shape = RoundedCornerShape(50.dp),
@@ -262,7 +212,7 @@ fun RoleGateScreen(
 
                             Spacer(modifier = Modifier.height(2.dp))
 
-                            // Option 1: USER (Read-only mode -> opens User Login Screen)
+                            // Option 1: USER (Read-only mode -> opens User Pre-Key + Google Login Screen)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -275,11 +225,7 @@ fun RoleGateScreen(
                                         isSelected = false,
                                         softTintWhenSelected = true
                                     )
-                                    .clickable {
-                                        showAdminPasswordBox = false
-                                        errorMessage = null
-                                        onSelectUser()
-                                    }
+                                    .clickable { onSelectUser() }
                                     .padding(16.dp)
                                     .testTag("role_user_card")
                             ) {
@@ -324,11 +270,7 @@ fun RoleGateScreen(
                                     }
 
                                     OutlinedButton(
-                                        onClick = {
-                                            showAdminPasswordBox = false
-                                            errorMessage = null
-                                            onSelectUser()
-                                        },
+                                        onClick = { onSelectUser() },
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -352,7 +294,7 @@ fun RoleGateScreen(
                                 }
                             }
 
-                            // Option 2: ADMINISTRATOR (Auth Portal)
+                            // Option 2: ADMINISTRATOR (Direct entry to Google/Email Sign-In + Super Admin / Code Gate)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -362,13 +304,10 @@ fun RoleGateScreen(
                                         isDark = effectiveDark,
                                         accent = secondaryAccent,
                                         secondaryAccent = primaryAccent,
-                                        isSelected = showAdminPasswordBox,
+                                        isSelected = false,
                                         softTintWhenSelected = true
                                     )
-                                    .clickable {
-                                        errorMessage = null
-                                        showAdminPasswordBox = true
-                                    }
+                                    .clickable { onOpenAdminPortal?.invoke() }
                                     .padding(16.dp)
                                     .testTag("role_admin_card")
                             ) {
@@ -412,140 +351,29 @@ fun RoleGateScreen(
                                         }
                                     }
 
-                                    if (!showAdminPasswordBox) {
-                                        Button(
-                                            onClick = {
-                                                errorMessage = null
-                                                showAdminPasswordBox = true
-                                            },
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = secondaryAccent,
-                                                contentColor = contrastOnAccent(secondaryAccent)
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 48.dp)
-                                                .testTag("role_admin_expand_btn")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Key,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.size(8.dp))
-                                            Text(
-                                                text = AppStrings.get("role_admin_btn", currentLang),
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.5.sp
-                                            )
-                                        }
-                                    }
-
-                                    AnimatedVisibility(
-                                        visible = showAdminPasswordBox,
-                                        enter = expandVertically() + fadeIn(),
-                                        exit = shrinkVertically() + fadeOut()
+                                    Button(
+                                        onClick = { onOpenAdminPortal?.invoke() },
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = secondaryAccent,
+                                            contentColor = contrastOnAccent(secondaryAccent)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("role_admin_expand_btn")
                                     ) {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            OutlinedTextField(
-                                                value = passwordInput,
-                                                onValueChange = {
-                                                    passwordInput = it
-                                                    if (errorMessage != null) errorMessage = null
-                                                },
-                                                singleLine = true,
-                                                label = {
-                                                    Text(AppStrings.get("role_admin_password_label", currentLang))
-                                                },
-                                                placeholder = {
-                                                    Text(AppStrings.get("role_admin_password_hint", currentLang))
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Key,
-                                                        contentDescription = null,
-                                                        tint = secondaryAccent
-                                                    )
-                                                },
-                                                trailingIcon = {
-                                                    IconButton(
-                                                        onClick = { passwordVisible = !passwordVisible },
-                                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = if (passwordVisible) {
-                                                                Icons.Default.VisibilityOff
-                                                            } else {
-                                                                Icons.Default.Visibility
-                                                            },
-                                                            contentDescription = null,
-                                                            tint = textSecondary
-                                                        )
-                                                    }
-                                                },
-                                                visualTransformation = if (passwordVisible) {
-                                                    VisualTransformation.None
-                                                } else {
-                                                    PasswordVisualTransformation()
-                                                },
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Password,
-                                                    imeAction = ImeAction.Done
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onDone = { submitAdminPassword() }
-                                                ),
-                                                isError = errorMessage != null,
-                                                shape = RoundedCornerShape(14.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(
-                                                    focusedBorderColor = secondaryAccent,
-                                                    unfocusedBorderColor = textSecondary.copy(alpha = 0.35f),
-                                                    errorBorderColor = RedDanger,
-                                                    focusedTextColor = textPrimary,
-                                                    unfocusedTextColor = textPrimary
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("role_admin_password_field")
-                                            )
-
-                                            if (errorMessage != null) {
-                                                AuthFeedbackBanner(
-                                                    message = errorMessage.orEmpty(),
-                                                    isError = true,
-                                                    textTestTag = "role_admin_error_text"
-                                                )
-                                            }
-
-                                            Button(
-                                                onClick = { submitAdminPassword() },
-                                                shape = RoundedCornerShape(14.dp),
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = secondaryAccent,
-                                                    contentColor = contrastOnAccent(secondaryAccent)
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("role_admin_submit_btn")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.LockOpen,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.size(8.dp))
-                                                Text(
-                                                    text = AppStrings.get("role_admin_unlock_btn", currentLang),
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp
-                                                )
-                                            }
-                                        }
+                                        Icon(
+                                            imageVector = Icons.Default.Key,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Text(
+                                            text = AppStrings.get("role_admin_btn", currentLang),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp
+                                        )
                                     }
                                 }
                             }
@@ -564,3 +392,4 @@ fun RoleGateScreen(
         }
     }
 }
+

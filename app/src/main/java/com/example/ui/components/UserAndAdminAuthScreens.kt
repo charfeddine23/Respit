@@ -100,30 +100,42 @@ import com.example.util.SyncDialogSecureWindow
 
 /**
  * User Login Screen:
- * Personal Google Sign-In portal for read-only members prior to entering their Admin's activation key.
+ * Requires entering or QR-scanning the Admin's XXXX-XXXX workspace activation key first
+ * (or toggling Returning User quick sign-in) before continuing with Google Sign-In.
  */
 @Composable
 fun UserLoginScreen(
     currentLang: AppLanguage,
     isDarkMode: Boolean,
     animationsEnabled: Boolean = true,
+    isNoScreenshotEnabled: Boolean = false,
     isSigningIn: Boolean = false,
     initialRememberLogin: Boolean = true,
+    initialPreKey: String = "",
     errorMessage: String? = null,
     infoMessage: String? = null,
     onBack: () -> Unit,
     onToggleTheme: () -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
-    onContinueWithGoogle: (rememberLogin: Boolean) -> Unit,
+    onContinueWithGoogle: (preEnteredKey: String?, rememberLogin: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
 
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
+    val brandAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
 
+    var keyInput by rememberSaveable { mutableStateOf(initialPreKey) }
+    var isReturningUserMode by rememberSaveable { mutableStateOf(false) }
     var rememberLogin by rememberSaveable { mutableStateOf(initialRememberLogin) }
+    var showQrScanner by remember { mutableStateOf(false) }
+
+    val normalizedKey = WorkspaceActivationCodec.normalizeActivationKey(keyInput)
+    val canContinueWithGoogle = !isSigningIn && (isReturningUserMode || normalizedKey != null)
 
     CompositionLocalProvider(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -162,7 +174,7 @@ fun UserLoginScreen(
                     )
 
                     Spacer(modifier = Modifier.weight(1f, fill = true))
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     AuthGlassCard(
                         isDark = effectiveDark,
@@ -171,8 +183,8 @@ fun UserLoginScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 22.dp, vertical = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .padding(horizontal = 22.dp, vertical = 22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             AuthBrandHeader(
                                 badgeText = AppStrings.get("auth_user_portal_badge", currentLang),
@@ -214,6 +226,90 @@ fun UserLoginScreen(
                                 }
                             }
 
+                            if (!isReturningUserMode) {
+                                Text(
+                                    text = AppStrings.get("user_login_prekey_step_title", currentLang),
+                                    color = textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                AuthPillTextField(
+                                    value = keyInput,
+                                    onValueChange = { raw ->
+                                        val normalized = WorkspaceActivationCodec.normalizeActivationKey(raw)
+                                        keyInput = normalized ?: raw.uppercase().take(12)
+                                    },
+                                    placeholder = AppStrings.get("user_login_prekey_hint", currentLang),
+                                    leadingIcon = Icons.Default.Key,
+                                    isDark = effectiveDark,
+                                    keyboardType = KeyboardType.Ascii,
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = {
+                                        if (canContinueWithGoogle) {
+                                            onContinueWithGoogle(normalizedKey, rememberLogin)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("user_login_prekey_field")
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = if (normalizedKey != null) EmeraldSuccess else textSecondary.copy(alpha = 0.6f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = AppStrings.get(
+                                            if (normalizedKey != null) "user_login_prekey_valid" else "user_login_prekey_required_hint",
+                                            currentLang
+                                        ),
+                                        color = if (normalizedKey != null) EmeraldSuccess else textSecondary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (normalizedKey != null) FontWeight.SemiBold else FontWeight.Normal,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showQrScanner = true },
+                                    enabled = !isSigningIn,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.2.dp, secondaryAccent.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("user_login_scan_qr_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.QrCodeScanner,
+                                        contentDescription = null,
+                                        tint = brandAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = AppStrings.get("activation_scan_qr_btn", currentLang),
+                                        color = textPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            AuthRememberLoginToggle(
+                                checked = isReturningUserMode,
+                                onCheckedChange = { isReturningUserMode = it },
+                                label = AppStrings.get("user_login_returning_toggle", currentLang),
+                                isDark = effectiveDark,
+                                enabled = !isSigningIn,
+                                testTag = "user_login_returning_toggle"
+                            )
+
                             AuthRememberLoginToggle(
                                 checked = rememberLogin,
                                 onCheckedChange = { rememberLogin = it },
@@ -246,7 +342,13 @@ fun UserLoginScreen(
                                 ),
                                 isDark = effectiveDark,
                                 isLoading = isSigningIn,
-                                onClick = { onContinueWithGoogle(rememberLogin) },
+                                enabled = canContinueWithGoogle,
+                                onClick = {
+                                    onContinueWithGoogle(
+                                        if (isReturningUserMode) null else normalizedKey,
+                                        rememberLogin
+                                    )
+                                },
                                 modifier = Modifier.testTag("user_login_google_btn")
                             )
                         }
@@ -257,6 +359,21 @@ fun UserLoginScreen(
                 }
             }
         }
+    }
+
+    if (showQrScanner) {
+        QrScannerDialog(
+            currentLang = currentLang,
+            isDarkMode = effectiveDark,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            normalizeScannedCode = { WorkspaceActivationCodec.normalizeActivationKey(it) },
+            onQrDetected = { detectedKey ->
+                showQrScanner = false
+                isReturningUserMode = false
+                keyInput = detectedKey
+            },
+            onDismiss = { showQrScanner = false }
+        )
     }
 }
 

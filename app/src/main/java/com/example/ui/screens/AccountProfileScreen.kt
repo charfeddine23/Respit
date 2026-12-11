@@ -117,6 +117,9 @@ fun AccountProfileScreen(
     isPersonaLocked: Boolean = false,
     onOpenWorkspaceManagement: (() -> Unit)? = null,
     onLeaveWorkspace: (() -> Unit)? = null,
+    isSuperAdmin: Boolean = false,
+    pendingAdminRequestsCount: Int = 0,
+    onOpenSuperAdminConsole: (() -> Unit)? = null,
     topClearance: Dp = 0.dp,
     bottomClearance: Dp = 0.dp,
     onBack: () -> Unit,
@@ -308,6 +311,23 @@ fun AccountProfileScreen(
                                 }
                             }
 
+                            if (!isReadOnly && isSuperAdmin) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF7C3AED).copy(alpha = if (effectiveDark) 0.22f else 0.12f))
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .testTag("account_super_admin_badge")
+                                ) {
+                                    Text(
+                                        text = AppStrings.get("super_admin_badge", currentLang),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (effectiveDark) Color(0xFFD8B4FE) else Color(0xFF7C3AED)
+                                    )
+                                }
+                            }
+
                             if (isReadOnly) {
                                 Surface(
                                     modifier = Modifier
@@ -423,6 +443,25 @@ fun AccountProfileScreen(
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 48.dp)
                                             .testTag("account_manage_workspace_btn")
+                                    )
+                                }
+
+                                if (!isReadOnly && isSuperAdmin && onOpenSuperAdminConsole != null) {
+                                    val buttonText = if (pendingAdminRequestsCount > 0) {
+                                        "${AppStrings.get("super_admin_manage_btn", currentLang)} ($pendingAdminRequestsCount)"
+                                    } else {
+                                        AppStrings.get("super_admin_manage_btn", currentLang)
+                                    }
+                                    LiquidGlassActionButton(
+                                        text = buttonText,
+                                        onClick = onOpenSuperAdminConsole,
+                                        isDark = effectiveDark,
+                                        primaryAccent = Color(0xFF7C3AED),
+                                        icon = Icons.Default.AdminPanelSettings,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("account_super_admin_console_btn")
                                     )
                                 }
                             }

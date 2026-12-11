@@ -235,8 +235,51 @@ test("enforces strict cross-user isolation on all collections", async () => {
   );
 });
 
+async function seedApprovedAdmin(
+  uid,
+  email = `${uid}@example.com`,
+  activationCode = "39VN-6X79-87UR-3M79",
+  status = "ACTIVE"
+) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore(DATABASE_ID);
+    const ts = nowServerTs();
+    await db
+      .collection("admin_activation_codes")
+      .doc(activationCode)
+      .set({
+        code: activationCode,
+        targetEmail: email,
+        assignedAdminUid: uid,
+        workspaceTitle: "Test Workspace",
+        paused: status === "PAUSED",
+        revoked: status === "REVOKED",
+        claimedAtMillis: 1732000000000,
+        createdByEmail: "charfeddine23aa@gmail.com",
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    await db
+      .collection("approved_admins")
+      .doc(uid)
+      .set({
+        adminUid: uid,
+        email,
+        displayName: uid,
+        workspaceTitle: "Test Workspace",
+        activationCode,
+        status,
+        approvedAtMillis: 1732000000000,
+        lastActiveAtMillis: 1732000000000,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+  });
+}
+
 test("owner can create, list, update (preserving createdAt), and delete personnel", async () => {
-  const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  await seedApprovedAdmin("uid-a");
+  const userADb = testEnv.authenticatedContext("uid-a", { email: "uid-a@example.com" }).firestore(DATABASE_ID);
   const col = userADb.collection("users").doc("uid-a").collection("personnel");
   const docRef = col.doc("1");
 
@@ -268,7 +311,8 @@ test("owner can create, list, update (preserving createdAt), and delete personne
 });
 
 test("rejects malformed personnel documents and bad IDs", async () => {
-  const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  await seedApprovedAdmin("uid-a");
+  const userADb = testEnv.authenticatedContext("uid-a", { email: "uid-a@example.com" }).firestore(DATABASE_ID);
   const col = userADb.collection("users").doc("uid-a").collection("personnel");
 
   // Invalid doc ID
@@ -284,7 +328,8 @@ test("rejects malformed personnel documents and bad IDs", async () => {
 });
 
 test("owner can create, list, update, and delete leave records while cross-user delete fails", async () => {
-  const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  await seedApprovedAdmin("uid-a");
+  const userADb = testEnv.authenticatedContext("uid-a", { email: "uid-a@example.com" }).firestore(DATABASE_ID);
   const userBDb = testEnv.authenticatedContext("uid-b").firestore(DATABASE_ID);
   const col = userADb.collection("users").doc("uid-a").collection("leaves");
   const docRef = col.doc("1");
@@ -307,7 +352,8 @@ test("owner can create, list, update, and delete leave records while cross-user 
 });
 
 test("owner can create, update, list, and delete permanence assignments", async () => {
-  const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  await seedApprovedAdmin("uid-a");
+  const userADb = testEnv.authenticatedContext("uid-a", { email: "uid-a@example.com" }).firestore(DATABASE_ID);
   const col = userADb.collection("users").doc("uid-a").collection("permanence");
   const docRef = col.doc("2026-11_15");
 
@@ -325,7 +371,8 @@ test("owner can create, update, list, and delete permanence assignments", async 
 });
 
 test("owner can create, read, and update app_settings preference doc only", async () => {
-  const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  await seedApprovedAdmin("uid-a");
+  const userADb = testEnv.authenticatedContext("uid-a", { email: "uid-a@example.com" }).firestore(DATABASE_ID);
   const col = userADb.collection("users").doc("uid-a").collection("preferences");
   const docRef = col.doc("app_settings");
 
@@ -364,7 +411,8 @@ test("owner can create, read, and update app_settings preference doc only", asyn
 });
 
 test("owner can create, list, and delete user_access_logs but cannot update or forge invalid events", async () => {
-  const userADb = testEnv.authenticatedContext("uid-a").firestore(DATABASE_ID);
+  await seedApprovedAdmin("uid-a");
+  const userADb = testEnv.authenticatedContext("uid-a", { email: "uid-a@example.com" }).firestore(DATABASE_ID);
   const userBDb = testEnv.authenticatedContext("uid-b").firestore(DATABASE_ID);
   const col = userADb.collection("users").doc("uid-a").collection("user_access_logs");
   const docRef = col.doc("log_1732000000000");
@@ -435,6 +483,8 @@ function makeWorkspaceMemberPayload(overrides = {}) {
 }
 
 test("activation keys support single-key get, forbid listing/scraping, and restrict writes to admin owner", async () => {
+  await seedApprovedAdmin("admin-1", "admin@example.com", "39VN-6X79-87UR-3M79");
+  await seedApprovedAdmin("admin-2", "admin2@example.com", "44AA-55BB-66CC-77DD");
   const adminDb = testEnv.authenticatedContext("admin-1", { email: "admin@example.com" }).firestore(DATABASE_ID);
   const memberDb = testEnv.authenticatedContext("member-1", { email: "member1@example.com" }).firestore(DATABASE_ID);
   const otherAdminDb = testEnv.authenticatedContext("admin-2", { email: "admin2@example.com" }).firestore(DATABASE_ID);
@@ -463,6 +513,7 @@ test("activation keys support single-key get, forbid listing/scraping, and restr
 });
 
 test("enforces auto-join vs manual approval, pause, expiry, max cap, persona lock, and revocation", async () => {
+  await seedApprovedAdmin("admin-1", "admin@example.com", "39VN-6X79-87UR-3M79");
   const adminDb = testEnv.authenticatedContext("admin-1", { email: "admin@example.com" }).firestore(DATABASE_ID);
   const m1Db = testEnv.authenticatedContext("member-1", { email: "member1@example.com" }).firestore(DATABASE_ID);
   const m2Db = testEnv.authenticatedContext("member-2", { email: "member2@example.com" }).firestore(DATABASE_ID);
@@ -546,9 +597,11 @@ test("enforces auto-join vs manual approval, pause, expiry, max cap, persona loc
   );
 });
 
-test("approved workspace members read shared operational data and write own audit logs only", async () => {
+test("approved workspace members read shared operational data directly while pending, revoked, stale-epoch, and outsiders are denied", async () => {
+  await seedApprovedAdmin("admin-1", "admin@example.com", "39VN-6X79-87UR-3M79");
   const adminDb = testEnv.authenticatedContext("admin-1", { email: "admin@example.com" }).firestore(DATABASE_ID);
   const memberDb = testEnv.authenticatedContext("member-1", { email: "member1@example.com" }).firestore(DATABASE_ID);
+  const pendingDb = testEnv.authenticatedContext("member-pending", { email: "pending@example.com" }).firestore(DATABASE_ID);
   const outsiderDb = testEnv.authenticatedContext("outsider", { email: "outsider@example.com" }).firestore(DATABASE_ID);
 
   await assertSucceeds(
@@ -557,56 +610,94 @@ test("approved workspace members read shared operational data and write own audi
   await assertSucceeds(
     adminDb.collection("users").doc("admin-1").collection("workspace").doc("activation").set(makeActivationKeyPayload())
   );
+
+  // Admin writes personnel, leaves, permanence, & settings BEFORE member joins (no allowedMemberUids)
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("personnel").doc("1").set(makePersonnelPayload())
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("leaves").doc("1").set(makeLeavePayload())
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("permanence").doc("2026-11_15").set(makePermanencePayload())
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").set(makeSettingsPayload())
+  );
+
+  // Member joins -> approved immediately (auto-join)
   await assertSucceeds(
     memberDb.collection("users").doc("admin-1").collection("members").doc("member-1").set(makeWorkspaceMemberPayload())
   );
 
-  // Admin writes personnel & settings with allowedMemberUids
-  await assertSucceeds(
-    adminDb.collection("users").doc("admin-1").collection("personnel").doc("1").set(
-      makePersonnelPayload({ allowedMemberUids: ["member-1"] })
-    )
+  // Approved member reads personnel, leaves, permanence, and app_settings directly (even when Admin is offline)
+  const personnelSnap = await assertSucceeds(
+    memberDb.collection("users").doc("admin-1").collection("personnel").get()
   );
-  await assertSucceeds(
-    adminDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").set(
-      makeSettingsPayload({ allowedMemberUids: ["member-1"] })
-    )
+  assert.equal(personnelSnap.size, 1);
+  const leavesSnap = await assertSucceeds(
+    memberDb.collection("users").doc("admin-1").collection("leaves").get()
   );
-
-  // Approved member reads via whereArrayContains query & app_settings get
-  await assertSucceeds(
-    memberDb.collection("users").doc("admin-1").collection("personnel")
-      .where("allowedMemberUids", "array-contains", "member-1")
-      .get()
+  assert.equal(leavesSnap.size, 1);
+  const permSnap = await assertSucceeds(
+    memberDb.collection("users").doc("admin-1").collection("permanence").get()
   );
+  assert.equal(permSnap.size, 1);
   await assertSucceeds(
     memberDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").get()
   );
 
-  // Member CANNOT write to Admin's personnel or unfiltered list
-  await assertFails(memberDb.collection("users").doc("admin-1").collection("personnel").get());
+  // Member CANNOT write/delete Admin's operational collections or preferences
   await assertFails(
     memberDb.collection("users").doc("admin-1").collection("personnel").doc("1").update({
       fullName: "Tampered",
       updatedAt: nowServerTs(),
     })
   );
+  await assertFails(
+    memberDb.collection("users").doc("admin-1").collection("leaves").doc("2").set(makeLeavePayload({ roomId: 2 }))
+  );
+  await assertFails(
+    memberDb.collection("users").doc("admin-1").collection("permanence").doc("2026-11_16").set(makePermanencePayload({ dayOfMonth: 16 }))
+  );
+  await assertFails(
+    memberDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").update({
+      dutyThresholdDays: 10,
+      updatedAt: nowServerTs(),
+    })
+  );
 
-  // Outsider CANNOT read Admin's shared docs unfiltered or with member-1's UID
+  // Pending member is strictly denied operational reads
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore(DATABASE_ID)
+      .collection("users").doc("admin-1").collection("members").doc("member-pending")
+      .set(makeWorkspaceMemberPayload({ memberUid: "member-pending", email: "pending@example.com", status: "PENDING" }));
+  });
+  await assertFails(pendingDb.collection("users").doc("admin-1").collection("personnel").get());
+  await assertFails(pendingDb.collection("users").doc("admin-1").collection("leaves").get());
+  await assertFails(pendingDb.collection("users").doc("admin-1").collection("permanence").get());
+  await assertFails(pendingDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").get());
+
+  // Outsider is strictly denied operational reads even with allowedMemberUids filter queries
   await assertFails(
     outsiderDb.collection("users").doc("admin-1").collection("personnel").get()
+  );
+  await assertFails(
+    outsiderDb.collection("users").doc("admin-1").collection("leaves").get()
+  );
+  await assertFails(
+    outsiderDb.collection("users").doc("admin-1").collection("permanence").get()
   );
   await assertFails(
     outsiderDb.collection("users").doc("admin-1").collection("personnel")
       .where("allowedMemberUids", "array-contains", "member-1")
       .get()
   );
-  const outsiderOwnSnap = await assertSucceeds(
+  await assertFails(
     outsiderDb.collection("users").doc("admin-1").collection("personnel")
       .where("allowedMemberUids", "array-contains", "outsider")
       .get()
   );
-  assert.equal(outsiderOwnSnap.size, 0);
   await assertFails(
     outsiderDb.collection("users").doc("admin-1").collection("preferences").doc("app_settings").get()
   );
@@ -640,5 +731,223 @@ test("approved workspace members read shared operational data and write own audi
       updatedAt: nowServerTs(),
     })
   );
+
+  // Revoking member immediately blocks shared operational reads
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("members").doc("member-1").update({
+      status: "REVOKED",
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(memberDb.collection("users").doc("admin-1").collection("personnel").get());
+  await assertFails(memberDb.collection("users").doc("admin-1").collection("leaves").get());
+  await assertFails(memberDb.collection("users").doc("admin-1").collection("permanence").get());
+
+  // Re-approve member-1 then bump minValidEpoch -> stale epoch immediately blocks reads
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("members").doc("member-1").update({
+      status: "APPROVED",
+      joinedKeyEpoch: 1,
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertSucceeds(memberDb.collection("users").doc("admin-1").collection("personnel").get());
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-1").collection("workspace").doc("activation").update({
+      keyEpoch: 2,
+      minValidEpoch: 2,
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(memberDb.collection("users").doc("admin-1").collection("personnel").get());
+  await assertFails(memberDb.collection("users").doc("admin-1").collection("leaves").get());
 });
+
+test("super admin is auto-authorized via verified charfeddine23aa@gmail.com and manages sub-admin requests, codes, and revocation", async () => {
+  const superDb = testEnv
+    .authenticatedContext("super-uid", {
+      email: "charfeddine23aa@gmail.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+  const unverifiedSpoofDb = testEnv
+    .authenticatedContext("spoof-uid", {
+      email: "charfeddine23aa@gmail.com",
+      email_verified: false,
+    })
+    .firestore(DATABASE_ID);
+  const subDb = testEnv
+    .authenticatedContext("sub-uid", {
+      email: "subadmin@example.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+  const wrongUserDb = testEnv
+    .authenticatedContext("wrong-uid", {
+      email: "wrong@example.com",
+      email_verified: true,
+    })
+    .firestore(DATABASE_ID);
+
+  // Super Admin can write directly to their own admin workspace without /approved_admins doc
+  await assertSucceeds(
+    superDb.collection("users").doc("super-uid").collection("personnel").doc("1").set(makePersonnelPayload())
+  );
+
+  // Unverified spoof of super admin email cannot read requests or bypass admin gate
+  await assertFails(unverifiedSpoofDb.collection("admin_access_requests").get());
+  await assertFails(
+    unverifiedSpoofDb.collection("users").doc("spoof-uid").collection("personnel").doc("1").set(makePersonnelPayload())
+  );
+
+  // Unapproved sub-admin CANNOT write admin workspace or activation keys before approval
+  await assertFails(
+    subDb.collection("users").doc("sub-uid").collection("personnel").doc("1").set(makePersonnelPayload())
+  );
+  await assertFails(
+    subDb.collection("activation_keys").doc("AB12-CD34").set(
+      makeActivationKeyPayload({ keyCode: "AB12-CD34", adminUid: "sub-uid", adminEmail: "subadmin@example.com" })
+    )
+  );
+
+  // Sub-admin submits access request (cannot self-approve or pre-assign code)
+  const reqRef = subDb.collection("admin_access_requests").doc("sub-uid");
+  await assertFails(
+    reqRef.set({
+      applicantUid: "sub-uid",
+      email: "subadmin@example.com",
+      displayName: "Sub Admin",
+      workspaceTitle: "السرية الثانية",
+      deviceInfo: "Pixel 8",
+      status: "APPROVED",
+      assignedCode: "39VN-6X79-87UR-3M79",
+      requestedAtMillis: 1732000000000,
+      reviewedAtMillis: 1732000000000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertSucceeds(
+    reqRef.set({
+      applicantUid: "sub-uid",
+      email: "subadmin@example.com",
+      displayName: "Sub Admin",
+      workspaceTitle: "السرية الثانية",
+      deviceInfo: "Pixel 8",
+      status: "PENDING",
+      assignedCode: "",
+      requestedAtMillis: 1732000000000,
+      reviewedAtMillis: 0,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Non-super-admin cannot list all requests or codes
+  await assertFails(subDb.collection("admin_access_requests").get());
+  await assertFails(subDb.collection("admin_activation_codes").get());
+  await assertFails(subDb.collection("approved_admins").get());
+
+  // Super Admin lists requests, issues 16-char activation code, and updates request
+  const listSnap = await assertSucceeds(superDb.collection("admin_access_requests").get());
+  assert.equal(listSnap.size, 1);
+
+  const issuedCode = "39VN-6X79-87UR-3M79";
+  await assertSucceeds(
+    superDb.collection("admin_activation_codes").doc(issuedCode).set({
+      code: issuedCode,
+      targetEmail: "subadmin@example.com",
+      assignedAdminUid: "",
+      workspaceTitle: "السرية الثانية",
+      paused: false,
+      revoked: false,
+      claimedAtMillis: 0,
+      createdByEmail: "charfeddine23aa@gmail.com",
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertSucceeds(
+    superDb.collection("admin_access_requests").doc("sub-uid").update({
+      status: "APPROVED",
+      assignedCode: issuedCode,
+      reviewedAtMillis: 1732000010000,
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Wrong Google user cannot claim sub-admin's activation code
+  await assertFails(
+    wrongUserDb.collection("admin_activation_codes").doc(issuedCode).update({
+      assignedAdminUid: "wrong-uid",
+      claimedAtMillis: 1732000020000,
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    wrongUserDb.collection("approved_admins").doc("wrong-uid").set({
+      adminUid: "wrong-uid",
+      email: "wrong@example.com",
+      displayName: "Wrong",
+      workspaceTitle: "Fake",
+      activationCode: issuedCode,
+      status: "ACTIVE",
+      approvedAtMillis: 1732000020000,
+      lastActiveAtMillis: 1732000020000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Intended Sub-Admin claims the 16-char activation code & creates approved_admins/sub-uid
+  await assertSucceeds(
+    subDb.collection("admin_activation_codes").doc(issuedCode).update({
+      assignedAdminUid: "sub-uid",
+      claimedAtMillis: 1732000020000,
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertSucceeds(
+    subDb.collection("approved_admins").doc("sub-uid").set({
+      adminUid: "sub-uid",
+      email: "subadmin@example.com",
+      displayName: "Sub Admin",
+      workspaceTitle: "السرية الثانية",
+      activationCode: issuedCode,
+      status: "ACTIVE",
+      approvedAtMillis: 1732000020000,
+      lastActiveAtMillis: 1732000020000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Active sub-admin can now manage their own workspace & issue their own 8-char user activation keys
+  await assertSucceeds(
+    subDb.collection("users").doc("sub-uid").collection("personnel").doc("1").set(makePersonnelPayload())
+  );
+  await assertSucceeds(
+    subDb.collection("activation_keys").doc("SUB1-KEY9").set(
+      makeActivationKeyPayload({ keyCode: "SUB1-KEY9", adminUid: "sub-uid", adminEmail: "subadmin@example.com" })
+    )
+  );
+
+  // Super Admin pauses/revokes sub-admin -> sub-admin immediately loses admin workspace permissions & cannot self-restore
+  await assertSucceeds(
+    superDb.collection("approved_admins").doc("sub-uid").update({
+      status: "REVOKED",
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    subDb.collection("approved_admins").doc("sub-uid").update({
+      status: "ACTIVE",
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    subDb.collection("users").doc("sub-uid").collection("personnel").doc("2").set(makePersonnelPayload({ roomId: 2 }))
+  );
+});
+
 
