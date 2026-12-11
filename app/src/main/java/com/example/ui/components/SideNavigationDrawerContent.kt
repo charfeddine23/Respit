@@ -129,6 +129,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.cloud.AdminAccessRequest
+import com.example.cloud.AdminAccountStatus
+import com.example.cloud.AdminActivationCodeEntry
+import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.cloud.UserAccessLogEntry
@@ -150,6 +154,7 @@ import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
@@ -172,8 +177,6 @@ private enum class SettingsRoute {
     LIQUID_GLASS_LAB,
     SECURITY,
     NOTIFICATIONS,
-    WORKSPACE_ACCESS,
-    USER_ACCESS_LOG,
     BACKUP_RESTORE
 }
 
@@ -259,12 +262,24 @@ fun SideNavigationDrawerContent(
     isSuperAdmin: Boolean = false,
     pendingAdminRequestsCount: Int = 0,
     onOpenSuperAdminConsole: (() -> Unit)? = null,
+    openSuperAdminSignal: Int = 0,
+    adminAccessRequests: List<AdminAccessRequest> = emptyList(),
+    adminActivationCodes: List<AdminActivationCodeEntry> = emptyList(),
+    approvedAdmins: List<ApprovedAdminRecord> = emptyList(),
+    isSuperAdminConsoleLoading: Boolean = false,
+    isSuperAdminActionLoading: Boolean = false,
+    onApproveAdminRequest: (String, (AdminActivationCodeEntry) -> Unit) -> Unit = { _, _ -> },
+    onRejectOrDeleteAdminRequest: (String, Boolean) -> Unit = { _, _ -> },
+    onIssueManualAdminCode: (String, String, (AdminActivationCodeEntry) -> Unit) -> Unit = { _, _, _ -> },
+    onSetSubAdminStatus: (String, String, AdminAccountStatus) -> Unit = { _, _, _ -> },
+    onRotateSubAdminCode: (String, String, String, String, (AdminActivationCodeEntry) -> Unit) -> Unit = { _, _, _, _, _ -> },
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var currentRoute by rememberSaveable { mutableStateOf(SettingsRoute.HOME) }
+    var selectedAccessRoleTab by rememberSaveable { mutableStateOf(AccessRoleHubTab.OVERVIEW) }
     var showThemeEngineDialog by remember { mutableStateOf(false) }
     var showClearLogsConfirmDialog by remember { mutableStateOf(false) }
     val activeThemePreset = LocalThemePreset.current
@@ -313,19 +328,28 @@ fun SideNavigationDrawerContent(
     LaunchedEffect(drawerIsOpen) {
         if (!drawerIsOpen && currentRoute != SettingsRoute.HOME) {
             currentRoute = SettingsRoute.HOME
+            selectedAccessRoleTab = AccessRoleHubTab.OVERVIEW
         }
     }
 
     LaunchedEffect(openWorkspaceSignal, isReadOnly) {
         if (openWorkspaceSignal > 0 && !isReadOnly) {
             onEnsureWorkspaceInitialized()
-            currentRoute = SettingsRoute.WORKSPACE_ACCESS
+            selectedAccessRoleTab = AccessRoleHubTab.WORKSPACE_KEY
+            currentRoute = SettingsRoute.ACCESS_ROLE
         }
     }
 
-    LaunchedEffect(isReadOnly, currentRoute) {
-        if (isReadOnly && (currentRoute == SettingsRoute.USER_ACCESS_LOG || currentRoute == SettingsRoute.WORKSPACE_ACCESS)) {
-            currentRoute = SettingsRoute.HOME
+    LaunchedEffect(openSuperAdminSignal, isReadOnly, isSuperAdmin) {
+        if (openSuperAdminSignal > 0 && !isReadOnly && isSuperAdmin) {
+            selectedAccessRoleTab = AccessRoleHubTab.SUPER_ADMIN
+            currentRoute = SettingsRoute.ACCESS_ROLE
+        }
+    }
+
+    LaunchedEffect(isReadOnly) {
+        if (isReadOnly && selectedAccessRoleTab != AccessRoleHubTab.OVERVIEW) {
+            selectedAccessRoleTab = AccessRoleHubTab.OVERVIEW
         }
     }
 
@@ -457,30 +481,72 @@ fun SideNavigationDrawerContent(
                         }
                     }
 
-                    // Role Status & Account Details Navigation Card
+                    // Role Status, Workspace Security & Account Hub Navigation Card
                     val roleBadgeText = AppStrings.get(
-                        if (isReadOnly) "role_user_badge" else "role_admin_badge",
+                        if (isReadOnly) "role_user_badge"
+                        else if (isSuperAdmin) "super_admin_badge"
+                        else "role_admin_badge",
                         currentLang
                     )
+                    val pendingJoinCount = remember(workspaceMembers) {
+                        workspaceMembers.count { it.status == WorkspaceMemberStatus.PENDING }
+                    }
+                    val livePendingAdminRequests = remember(adminAccessRequests, pendingAdminRequestsCount) {
+                        val listCount = adminAccessRequests.count { it.status == AdminAccountStatus.PENDING }
+                        maxOf(listCount, pendingAdminRequestsCount)
+                    }
+                    val combinedHubBadgeCount = if (!isReadOnly) {
+                        pendingJoinCount + (if (isSuperAdmin) livePendingAdminRequests else 0)
+                    } else 0
+                    val roleItemAccent = when {
+                        isReadOnly -> EmeraldSuccess
+                        isSuperAdmin -> PurpleAccent
+                        else -> RoyalBlueAccent
+                    }
                     DrawerNavigationItem(
                         icon = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
-                        iconTint = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent,
+                        iconTint = roleItemAccent,
                         title = AppStrings.get("role_switch_title", currentLang),
                         subtitle = if (isReadOnly && selectedUserPersonnel != null) {
                             "$roleBadgeText • ${selectedUserPersonnel.getLocalizedName(currentLang)}"
+                        } else if (!isReadOnly) {
+                            val keyPrefix = workspaceConfig?.keyCode?.takeIf { it.isNotBlank() }?.let { "$it • " }.orEmpty()
+                            "$roleBadgeText • $keyPrefix${AppStrings.get("access_role_hub_sub_admin", currentLang)}"
                         } else {
                             roleBadgeText
                         },
                         isDarkMode = isDarkMode,
                         haptic = haptic,
-                        onClick = { currentRoute = SettingsRoute.ACCESS_ROLE },
+                        onClick = {
+                            selectedAccessRoleTab = AccessRoleHubTab.OVERVIEW
+                            currentRoute = SettingsRoute.ACCESS_ROLE
+                        },
                         trailingContent = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (combinedHubBadgeCount > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = AmberWarning
+                                    ) {
+                                        Text(
+                                            text = if (combinedHubBadgeCount > 99) "99+" else "$combinedHubBadgeCount",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         },
                         testTag = "settings_nav_switch_role"
                     )
@@ -693,148 +759,6 @@ fun SideNavigationDrawerContent(
                         },
                         testTag = "settings_nav_notifications"
                     )
-
-                    if (!isReadOnly) {
-                        val pendingJoinCount = remember(workspaceMembers) {
-                            workspaceMembers.count { it.status == WorkspaceMemberStatus.PENDING }
-                        }
-                        val workspaceKeySummary = workspaceConfig?.keyCode?.takeIf { it.isNotBlank() }
-                            ?: AppStrings.get("workspace_key_management_sub", currentLang)
-                        DrawerNavigationItem(
-                            icon = Icons.Default.Key,
-                            iconTint = EmeraldSuccess,
-                            title = AppStrings.get("workspace_key_management_title", currentLang),
-                            subtitle = if (pendingJoinCount > 0) {
-                                "$workspaceKeySummary • ${String.format(Locale.getDefault(), AppStrings.get("workspace_drawer_pending_fmt", currentLang), pendingJoinCount)}"
-                            } else {
-                                workspaceKeySummary
-                            },
-                            isDarkMode = isDarkMode,
-                            haptic = haptic,
-                            onClick = {
-                                onEnsureWorkspaceInitialized()
-                                currentRoute = SettingsRoute.WORKSPACE_ACCESS
-                            },
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (pendingJoinCount > 0) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = AmberWarning
-                                        ) {
-                                            Text(
-                                                text = if (pendingJoinCount > 99) "99+" else "$pendingJoinCount",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            },
-                            testTag = "settings_nav_workspace_access"
-                        )
-                    }
-
-                    if (!isReadOnly && isSuperAdmin && onOpenSuperAdminConsole != null) {
-                        DrawerNavigationItem(
-                            icon = Icons.Default.AdminPanelSettings,
-                            iconTint = Color(0xFF7C3AED),
-                            title = AppStrings.get("super_admin_manage_btn", currentLang),
-                            subtitle = AppStrings.get("super_admin_console_sub", currentLang),
-                            isDarkMode = isDarkMode,
-                            haptic = haptic,
-                            onClick = onOpenSuperAdminConsole,
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (pendingAdminRequestsCount > 0) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = AmberWarning
-                                        ) {
-                                            Text(
-                                                text = if (pendingAdminRequestsCount > 99) "99+" else "$pendingAdminRequestsCount",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            },
-                            testTag = "settings_nav_super_admin_console"
-                        )
-                    }
-
-                    if (!isReadOnly) {
-                        DrawerNavigationItem(
-                            icon = Icons.Default.History,
-                            iconTint = RoyalBlueAccent,
-                            title = AppStrings.get("user_access_log_title", currentLang),
-                            subtitle = AppStrings.get("user_access_log_sub", currentLang),
-                            isDarkMode = isDarkMode,
-                            haptic = haptic,
-                            onClick = {
-                                onRefreshUserAccessLogs()
-                                currentRoute = SettingsRoute.USER_ACCESS_LOG
-                            },
-                            trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (userAccessLogs.isNotEmpty()) {
-                                        Box(
-                                            modifier = Modifier.liquidGlassPanel(
-                                                shape = RoundedCornerShape(50.dp),
-                                                cornerRadius = 50.dp,
-                                                isDark = effectiveDark,
-                                                accent = RoyalBlueAccent,
-                                                secondaryAccent = RoyalBlueAccent,
-                                                isSelected = true,
-                                                softTintWhenSelected = true
-                                            )
-                                        ) {
-                                            Text(
-                                                text = if (userAccessLogs.size > 99) "99+" else "${userAccessLogs.size}",
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = RoyalBlueAccent,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            },
-                            testTag = "settings_nav_user_access_log"
-                        )
-                    }
 
                     if (!isReadOnly) {
                         DrawerNavigationItem(
@@ -2164,564 +2088,54 @@ fun SideNavigationDrawerContent(
                 }
             }
 
-            SettingsRoute.WORKSPACE_ACCESS -> {
-                if (isReadOnly) {
-                    Box(modifier = Modifier.fillMaxWidth())
-                } else {
-                    WorkspaceKeyManagementContent(
-                        workspaceConfig = workspaceConfig,
-                        members = workspaceMembers,
-                        allPersonnel = workspacePersonnelList,
-                        isLoading = isWorkspaceActionLoading,
-                        currentLang = currentLang,
-                        isDarkMode = isDarkMode,
-                        isNoScreenshotEnabled = isNoScreenshotEnabled,
-                        topBarClearance = topBarClearance,
-                        bottomDockClearance = bottomDockClearance,
-                        isFullScreenPage = isFullScreenPage,
-                        onBack = { currentRoute = SettingsRoute.HOME },
-                        onEnsureInitialized = onEnsureWorkspaceInitialized,
-                        onTogglePaused = onToggleWorkspacePaused,
-                        onToggleRequireApproval = onToggleWorkspaceRequireApproval,
-                        onSetExpiryHours = onSetWorkspaceExpiryHours,
-                        onSetMaxMembers = onSetWorkspaceMaxMembers,
-                        onRotateKey = onRotateWorkspaceKey,
-                        onApproveMember = onApproveWorkspaceMember,
-                        onRevokeMember = onRevokeWorkspaceMember,
-                        onRemoveMember = onRemoveWorkspaceMember,
-                        onAssignMemberPersonnel = onAssignWorkspaceMemberPersonnel
-                    )
-                }
-            }
-
-            SettingsRoute.USER_ACCESS_LOG -> {
-                if (isReadOnly) {
-                    Box(modifier = Modifier.fillMaxWidth())
-                } else {
-                    val logsScroll = rememberScrollState()
-                    val logDateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()) }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth()
-                            .verticalScroll(logsScroll)
-                            .padding(16.dp)
-                            .testTag("settings_user_access_log_page"),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (isFullScreenPage && topBarClearance > 0.dp) {
-                            Spacer(modifier = Modifier.height(topBarClearance))
-                        }
-                        SettingsSubPageHeader(
-                            title = AppStrings.get("user_access_log_title", currentLang),
-                            subtitle = AppStrings.get("user_access_log_sub", currentLang),
-                            icon = Icons.Default.History,
-                            accentColor = RoyalBlueAccent,
-                            isDarkMode = isDarkMode,
-                            backContentDesc = AppStrings.get("back", currentLang),
-                            haptic = haptic,
-                            onBack = { currentRoute = SettingsRoute.HOME }
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TactileActionPillButton(
-                                text = AppStrings.get("user_access_log_refresh", currentLang),
-                                icon = Icons.Default.Refresh,
-                                accentColor = accentCyan,
-                                isFilled = false,
-                                isDarkMode = isDarkMode,
-                                haptic = haptic,
-                                onClick = onRefreshUserAccessLogs,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("user_access_log_refresh_btn")
-                            )
-                            TactileActionPillButton(
-                                text = AppStrings.get("delete", currentLang),
-                                icon = Icons.Default.DeleteSweep,
-                                accentColor = CoralRedAccent,
-                                isFilled = false,
-                                isDarkMode = isDarkMode,
-                                haptic = haptic,
-                                onClick = {
-                                    if (userAccessLogs.isNotEmpty()) {
-                                        showClearLogsConfirmDialog = true
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("user_access_log_clear_btn")
-                            )
-                        }
-
-                        if (isUserAccessLogsLoading && userAccessLogs.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 32.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = accentCyan)
-                            }
-                        } else if (userAccessLogs.isEmpty()) {
-                            CleanSettingsCard(isDarkMode = isDarkMode) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 24.dp)
-                                        .testTag("user_access_log_empty"),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = RoyalBlueAccent.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                    Text(
-                                        text = AppStrings.get("user_access_log_empty", currentLang),
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
-                                    )
-                                }
-                            }
-                        } else {
-                            userAccessLogs.forEach { entry ->
-                                val eventLabel = when (entry.eventType) {
-                                    "PERSONA_SELECTED" -> AppStrings.get("access_event_selected", currentLang)
-                                    "PERSONA_SWITCHED" -> AppStrings.get("access_event_switched", currentLang)
-                                    else -> AppStrings.get("access_event_login", currentLang)
-                                }
-                                val eventTint = when (entry.eventType) {
-                                    "PERSONA_SELECTED" -> EmeraldSuccess
-                                    "PERSONA_SWITCHED" -> AmberWarning
-                                    else -> RoyalBlueAccent
-                                }
-                                val displayName = if (currentLang == AppLanguage.ARABIC) {
-                                    entry.personnelName.ifBlank { entry.personnelNameLatin }
-                                } else {
-                                    entry.personnelNameLatin.ifBlank { entry.personnelName }
-                                }.ifBlank { "#${entry.personnelId}" }
-
-                                CleanSettingsCard(isDarkMode = isDarkMode) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("user_access_log_item_${entry.docId}"),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(CircleShape)
-                                                        .background(eventTint.copy(alpha = 0.15f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Person,
-                                                        contentDescription = null,
-                                                        tint = eventTint,
-                                                        modifier = Modifier.size(17.dp)
-                                                    )
-                                                }
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = displayName,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = if (isDarkMode) Color.White else SlateTextPrimary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    if (entry.rank.isNotBlank()) {
-                                                        Text(
-                                                            text = formatRank(entry.rank, currentLang),
-                                                            fontSize = 10.5.sp,
-                                                            color = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(50.dp),
-                                                color = eventTint.copy(alpha = if (isDarkMode) 0.22f else 0.12f),
-                                                border = BorderStroke(1.dp, eventTint.copy(alpha = 0.35f))
-                                            ) {
-                                                Text(
-                                                    text = eventLabel,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = eventTint,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
-
-                                        HorizontalDivider(color = dividerColor)
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = entry.deviceInfo.ifBlank { entry.email }.ifBlank { "-" },
-                                                fontSize = 10.5.sp,
-                                                color = if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = if (entry.timestampMillis > 0L) logDateFormat.format(Date(entry.timestampMillis)) else "-",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = accentCyan
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (isFullScreenPage) {
-                            Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))
-                        }
-                    }
-                }
-            }
-
             SettingsRoute.ACCESS_ROLE -> {
-                val roleScroll = rememberScrollState()
-                val roleAccent = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent
-                val textPrimary = activeThemePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-                val textSecondary = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-                val resolvedEmailDisplay = signedInUserEmail?.takeIf { it.isNotBlank() }
-                    ?: cloudSyncState.signedInEmail?.takeIf { it.isNotBlank() }
-                    ?: if (!isReadOnly) AppStrings.get("access_role_local_guest_account", currentLang) else null
-                val accountIdentityDisplay = if (isReadOnly) {
-                    if (selectedUserPersonnel != null) {
-                        "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}"
-                    } else {
-                        resolvedEmailDisplay ?: AppStrings.get("role_user_title", currentLang)
-                    }
-                } else {
-                    resolvedEmailDisplay ?: AppStrings.get("access_role_local_guest_account", currentLang)
-                }
-                val accountTypeTitle = AppStrings.get(
-                    if (isReadOnly) "role_user_title" else "role_admin_title",
-                    currentLang
+                AccessRoleHubContent(
+                    activeTab = selectedAccessRoleTab,
+                    onSelectTab = { selectedAccessRoleTab = it },
+                    isReadOnly = isReadOnly,
+                    isSuperAdmin = isSuperAdmin,
+                    signedInUserEmail = signedInUserEmail,
+                    selectedUserPersonnel = selectedUserPersonnel,
+                    userWorkspaceKeyCode = userWorkspaceKeyCode,
+                    cloudSyncState = cloudSyncState,
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    isNoScreenshotEnabled = isNoScreenshotEnabled,
+                    isFullScreenPage = isFullScreenPage,
+                    topBarClearance = topBarClearance,
+                    bottomDockClearance = bottomDockClearance,
+                    onBack = { currentRoute = SettingsRoute.HOME },
+                    onSwitchRole = onSwitchRole,
+                    onLeaveWorkspace = onLeaveWorkspace,
+                    workspaceConfig = workspaceConfig,
+                    workspaceMembers = workspaceMembers,
+                    workspacePersonnelList = workspacePersonnelList,
+                    isWorkspaceActionLoading = isWorkspaceActionLoading,
+                    onEnsureWorkspaceInitialized = onEnsureWorkspaceInitialized,
+                    onToggleWorkspacePaused = onToggleWorkspacePaused,
+                    onToggleWorkspaceRequireApproval = onToggleWorkspaceRequireApproval,
+                    onSetWorkspaceExpiryHours = onSetWorkspaceExpiryHours,
+                    onSetWorkspaceMaxMembers = onSetWorkspaceMaxMembers,
+                    onRotateWorkspaceKey = onRotateWorkspaceKey,
+                    onApproveWorkspaceMember = onApproveWorkspaceMember,
+                    onRevokeWorkspaceMember = onRevokeWorkspaceMember,
+                    onRemoveWorkspaceMember = onRemoveWorkspaceMember,
+                    onAssignWorkspaceMemberPersonnel = onAssignWorkspaceMemberPersonnel,
+                    userAccessLogs = userAccessLogs,
+                    isUserAccessLogsLoading = isUserAccessLogsLoading,
+                    onRefreshUserAccessLogs = onRefreshUserAccessLogs,
+                    onRequestClearUserAccessLogs = { showClearLogsConfirmDialog = true },
+                    adminAccessRequests = adminAccessRequests,
+                    adminActivationCodes = adminActivationCodes,
+                    approvedAdmins = approvedAdmins,
+                    isSuperAdminConsoleLoading = isSuperAdminConsoleLoading,
+                    isSuperAdminActionLoading = isSuperAdminActionLoading,
+                    onApproveAdminRequest = onApproveAdminRequest,
+                    onRejectOrDeleteAdminRequest = onRejectOrDeleteAdminRequest,
+                    onIssueManualAdminCode = onIssueManualAdminCode,
+                    onSetSubAdminStatus = onSetSubAdminStatus,
+                    onRotateSubAdminCode = onRotateSubAdminCode
                 )
-                val accountBadge = AppStrings.get(
-                    if (isReadOnly) "role_user_badge" else "role_admin_badge",
-                    currentLang
-                )
-                val accountPermissionsDesc = AppStrings.get(
-                    if (isReadOnly) "role_user_desc" else "role_admin_desc",
-                    currentLang
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth()
-                        .verticalScroll(roleScroll)
-                        .padding(16.dp)
-                        .testTag("settings_access_role_page"),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (isFullScreenPage && topBarClearance > 0.dp) {
-                        Spacer(modifier = Modifier.height(topBarClearance))
-                    }
-                    SettingsSubPageHeader(
-                        title = AppStrings.get("role_switch_title", currentLang),
-                        subtitle = accountTypeTitle,
-                        icon = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
-                        accentColor = roleAccent,
-                        isDarkMode = isDarkMode,
-                        backContentDesc = AppStrings.get("back", currentLang),
-                        haptic = haptic,
-                        onBack = { currentRoute = SettingsRoute.HOME }
-                    )
-
-                    CleanSettingsCard(isDarkMode = isDarkMode) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("access_role_account_card"),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(50.dp)
-                                        .liquidGlassPanel(
-                                            shape = RoundedCornerShape(16.dp),
-                                            cornerRadius = 16.dp,
-                                            isDark = effectiveDark,
-                                            accent = roleAccent,
-                                            secondaryAccent = accentCyan,
-                                            isSelected = true,
-                                            softTintWhenSelected = true
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
-                                        contentDescription = null,
-                                        tint = roleAccent,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = AppStrings.get("access_role_account_section", currentLang),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = roleAccent
-                                    )
-                                    Text(
-                                        text = accountIdentityDisplay,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = textPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("access_role_account_email_text")
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier.liquidGlassPanel(
-                                        shape = CircleShape,
-                                        cornerRadius = 50.dp,
-                                        isDark = effectiveDark,
-                                        accent = roleAccent,
-                                        secondaryAccent = accentCyan,
-                                        isSelected = true,
-                                        softTintWhenSelected = true
-                                    )
-                                ) {
-                                    Text(
-                                        text = accountBadge,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = roleAccent,
-                                        modifier = Modifier
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                            .testTag("access_role_type_badge")
-                                    )
-                                }
-                            }
-
-                            HorizontalDivider(color = dividerColor)
-
-                            // Personal Google Email / Admin Email row
-                            if (!resolvedEmailDisplay.isNullOrBlank()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Email,
-                                        contentDescription = null,
-                                        tint = accentCyan,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = AppStrings.get("access_role_account_email_label", currentLang),
-                                            fontSize = 11.sp,
-                                            color = textSecondary
-                                        )
-                                        Text(
-                                            text = resolvedEmailDisplay,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = textPrimary
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (isReadOnly && userWorkspaceKeyCode.isNotBlank()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Key,
-                                        contentDescription = null,
-                                        tint = EmeraldSuccess,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = AppStrings.get("account_workspace_key_label", currentLang),
-                                            fontSize = 11.sp,
-                                            color = textSecondary
-                                        )
-                                        Text(
-                                            text = userWorkspaceKeyCode,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = EmeraldSuccess
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Account Type row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = roleAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = AppStrings.get("access_role_account_type_label", currentLang),
-                                        fontSize = 11.sp,
-                                        color = textSecondary
-                                    )
-                                    Text(
-                                        text = accountTypeTitle,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = roleAccent,
-                                        modifier = Modifier.testTag("access_role_account_type_text")
-                                    )
-                                }
-                            }
-
-                            if (isReadOnly && selectedUserPersonnel != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = accentCyan,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = AppStrings.get("user_select_persona_change_title", currentLang),
-                                            fontSize = 11.sp,
-                                            color = textSecondary
-                                        )
-                                        Text(
-                                            text = "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = textPrimary
-                                        )
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider(color = dividerColor)
-
-                            // Permissions description
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Shield,
-                                    contentDescription = null,
-                                    tint = roleAccent,
-                                    modifier = Modifier
-                                        .padding(top = 2.dp)
-                                        .size(18.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = AppStrings.get("access_role_permissions_label", currentLang),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = textSecondary
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = accountPermissionsDesc,
-                                        fontSize = 12.sp,
-                                        lineHeight = 18.sp,
-                                        color = textPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (isReadOnly && onLeaveWorkspace != null) {
-                        TactileActionPillButton(
-                            text = AppStrings.get("account_leave_workspace_btn", currentLang),
-                            icon = Icons.Default.LinkOff,
-                            accentColor = AmberWarning,
-                            isFilled = false,
-                            isDarkMode = isDarkMode,
-                            haptic = haptic,
-                            onClick = onLeaveWorkspace,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("access_role_leave_workspace_btn")
-                        )
-                    }
-
-                    // Prominent Log Out Button ("تسجيل الخروج")
-                    TactileActionPillButton(
-                        text = AppStrings.get("logout_btn", currentLang),
-                        icon = Icons.AutoMirrored.Filled.Logout,
-                        accentColor = RedDanger,
-                        isFilled = true,
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = onSwitchRole,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("access_role_logout_btn")
-                    )
-
-                    if (isFullScreenPage) {
-                        Spacer(modifier = Modifier.height(maxOf(bottomDockClearance + 24.dp, 108.dp)))
-                    }
-                }
             }
 
             SettingsRoute.BACKUP_RESTORE -> {

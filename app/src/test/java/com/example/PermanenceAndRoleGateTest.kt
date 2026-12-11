@@ -3395,5 +3395,192 @@ class PermanenceAndRoleGateTest {
             scenario.close()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `AccessRoleHub integrates Workspace Key, User Access Log, and Super Admin Console by role`() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            // 1. Super Admin mode sees all 4 tabs and quick hub cards
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    com.example.ui.components.SideNavigationDrawerContent(
+                        currentLang = AppLanguage.ENGLISH,
+                        isDarkMode = false,
+                        lastUndo = null,
+                        stats = com.example.ui.DashboardStats(total = 4),
+                        onSelectLanguage = {},
+                        onUndo = {},
+                        onCheckNotifications = {},
+                        onExportPdf = {},
+                        onOpenBackup = {},
+                        onOpenRoomDatabase = {},
+                        onToggleTheme = {},
+                        onOpenDeveloper = {},
+                        onResetSampleData = {},
+                        drawerIsOpen = true,
+                        isFullScreenPage = false,
+                        isReadOnly = false,
+                        signedInUserEmail = "charfeddine23aa@gmail.com",
+                        isSuperAdmin = true,
+                        pendingAdminRequestsCount = 1,
+                        workspaceConfig = com.example.cloud.WorkspaceActivationConfig(
+                            adminUid = "admin_super",
+                            adminEmail = "charfeddine23aa@gmail.com",
+                            keyCode = "A7K9-M2P4"
+                        ),
+                        workspaceMembers = listOf(
+                            com.example.cloud.WorkspaceMember(
+                                memberUid = "m1",
+                                email = "member@gmail.com",
+                                status = com.example.cloud.WorkspaceMemberStatus.PENDING
+                            )
+                        ),
+                        userAccessLogs = listOf(
+                            com.example.cloud.UserAccessLogEntry(
+                                docId = "log1",
+                                personnelId = 1L,
+                                personnelName = "محمد",
+                                personnelNameLatin = "Mohamed",
+                                eventType = "LOGIN",
+                                timestampMillis = 1700000000000L
+                            )
+                        ),
+                        adminAccessRequests = listOf(
+                            com.example.cloud.AdminAccessRequest(
+                                applicantUid = "app_1",
+                                email = "applicant@gmail.com",
+                                displayName = "Applicant Admin",
+                                workspaceTitle = "Unit B",
+                                status = com.example.cloud.AdminAccountStatus.PENDING
+                            )
+                        ),
+                        onLeaveWorkspace = {}
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Old standalone Settings Home rows must be absent
+            composeRule.onNodeWithTag("settings_nav_workspace_access").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_nav_super_admin_console").assertDoesNotExist()
+            composeRule.onNodeWithTag("settings_nav_user_access_log").assertDoesNotExist()
+
+            // Open Access Role & Permissions Hub
+            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_overview").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_workspace").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_logs").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_super_admin").assertIsDisplayed()
+
+            // Quick cards visible in Overview
+            composeRule.onNodeWithTag("access_role_quick_workspace_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_quick_logs_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_quick_super_admin_card").performScrollTo().assertIsDisplayed()
+
+            // Navigate to Activation Key & Members tab
+            composeRule.onNodeWithTag("access_role_tab_workspace").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_workspace_access_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_key_hero_card").assertIsDisplayed()
+
+            // Navigate to User Access Log tab
+            composeRule.onNodeWithTag("access_role_tab_logs").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_user_access_log_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("user_access_log_item_log1").performScrollTo().assertIsDisplayed()
+
+            // Navigate to Super Admin Console tab
+            composeRule.onNodeWithTag("access_role_tab_super_admin").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("super_admin_console_panel").assertIsDisplayed()
+            composeRule.onNodeWithTag("super_admin_tab_requests").assertIsDisplayed()
+            composeRule.onNodeWithTag("super_admin_tab_admins").assertIsDisplayed()
+            composeRule.onNodeWithTag("super_admin_request_app_1").assertIsDisplayed()
+
+            // 2. Regular Admin (isSuperAdmin = false) sees Workspace + Logs tabs, hides Super Admin tab
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    com.example.ui.components.SideNavigationDrawerContent(
+                        currentLang = AppLanguage.ENGLISH,
+                        isDarkMode = false,
+                        lastUndo = null,
+                        stats = com.example.ui.DashboardStats(total = 4),
+                        onSelectLanguage = {},
+                        onUndo = {},
+                        onCheckNotifications = {},
+                        onExportPdf = {},
+                        onOpenBackup = {},
+                        onOpenRoomDatabase = {},
+                        onToggleTheme = {},
+                        onOpenDeveloper = {},
+                        onResetSampleData = {},
+                        drawerIsOpen = true,
+                        isFullScreenPage = false,
+                        isReadOnly = false,
+                        signedInUserEmail = "subadmin@gmail.com",
+                        isSuperAdmin = false,
+                        workspaceConfig = com.example.cloud.WorkspaceActivationConfig(
+                            adminUid = "admin_sub",
+                            adminEmail = "subadmin@gmail.com",
+                            keyCode = "B8C2-D9F4"
+                        ),
+                        onLeaveWorkspace = {}
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_overview").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_workspace").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_logs").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_super_admin").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_quick_super_admin_card").assertDoesNotExist()
+
+            // 3. Read-Only User role hides all admin tabs and shows User controls only
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    com.example.ui.components.SideNavigationDrawerContent(
+                        currentLang = AppLanguage.ENGLISH,
+                        isDarkMode = false,
+                        lastUndo = null,
+                        stats = com.example.ui.DashboardStats(total = 4),
+                        onSelectLanguage = {},
+                        onUndo = {},
+                        onCheckNotifications = {},
+                        onExportPdf = {},
+                        onOpenBackup = {},
+                        onOpenRoomDatabase = {},
+                        onToggleTheme = {},
+                        onOpenDeveloper = {},
+                        onResetSampleData = {},
+                        drawerIsOpen = true,
+                        isFullScreenPage = false,
+                        isReadOnly = true,
+                        signedInUserEmail = "user@gmail.com",
+                        userWorkspaceKeyCode = "A7K9-M2P4",
+                        isSuperAdmin = false,
+                        onLeaveWorkspace = {}
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_tab_overview").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_tab_workspace").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_tab_logs").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_tab_super_admin").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_leave_workspace_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_logout_btn").performScrollTo().assertIsDisplayed()
+        } finally {
+            scenario.close()
+        }
+    }
 }
 

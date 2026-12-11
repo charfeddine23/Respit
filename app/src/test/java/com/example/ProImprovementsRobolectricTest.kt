@@ -733,13 +733,19 @@ class ProImprovementsRobolectricTest {
             composeRule.onNodeWithTag("bottom_nav_settings").performClick()
             composeRule.waitForIdle()
             composeRule.waitUntil(timeoutMillis = 5000L) {
-                composeRule.onAllNodesWithTag("settings_nav_user_access_log").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("settings_nav_switch_role").fetchSemanticsNodes().isNotEmpty()
             }
-            // Bring drawer_update_item (below user_access_log) into view so user_access_log sits cleanly above the floating dock
-            composeRule.onNodeWithTag("drawer_update_item").performScrollTo()
+            // Standalone drawer rows were moved into Access Role & Permissions hub
+            assertTrue(composeRule.onAllNodesWithTag("settings_nav_user_access_log").fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithTag("settings_nav_workspace_access").fetchSemanticsNodes().isEmpty())
+            assertTrue(composeRule.onAllNodesWithTag("settings_nav_super_admin_console").fetchSemanticsNodes().isEmpty())
+
+            composeRule.onNodeWithTag("settings_nav_switch_role").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("settings_nav_user_access_log").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("settings_nav_user_access_log").performClick()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("access_role_tab_logs").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("access_role_tab_logs").performClick()
             composeRule.waitForIdle()
             composeRule.waitUntil(timeoutMillis = 5000L) {
                 composeRule.onAllNodesWithTag("settings_user_access_log_page").fetchSemanticsNodes().isNotEmpty()

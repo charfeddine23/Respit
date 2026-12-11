@@ -131,6 +131,7 @@ fun WorkspaceKeyManagementContent(
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp,
     isFullScreenPage: Boolean = false,
+    embeddedInHub: Boolean = false,
     onBack: () -> Unit,
     onEnsureInitialized: () -> Unit,
     onTogglePaused: () -> Unit,
@@ -231,16 +232,17 @@ fun WorkspaceKeyManagementContent(
             .fillMaxHeight()
             .fillMaxWidth()
             .verticalScroll(scrollState)
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = if (embeddedInHub) 12.dp else 16.dp)
             .testTag("settings_workspace_access_page"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (isFullScreenPage && topBarClearance > 0.dp) {
+        if (!embeddedInHub && isFullScreenPage && topBarClearance > 0.dp) {
             Spacer(modifier = Modifier.height(topBarClearance))
         }
 
-        // Sub-page Header
-        Box(
+        if (!embeddedInHub) {
+            // Sub-page Header
+            Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .liquidGlass(
@@ -325,6 +327,7 @@ fun WorkspaceKeyManagementContent(
                     )
                 }
             }
+        }
         }
 
         if (isLoading) {

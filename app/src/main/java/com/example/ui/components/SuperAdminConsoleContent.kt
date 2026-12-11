@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -121,6 +123,79 @@ fun SuperAdminConsoleDialog(
     onRotateCode: (adminUid: String, oldCode: String, targetEmail: String, workspaceTitle: String, onRotated: (AdminActivationCodeEntry) -> Unit) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else RoyalBlueAccent
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
+        SyncDialogLiquidGlassWindow()
+        CompositionLocalProvider(
+            LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .fillMaxHeight(0.88f)
+                    .widthIn(max = 620.dp)
+                    .liquidGlassDialogShell(
+                        shape = RoundedCornerShape(28.dp),
+                        cornerRadius = 28.dp,
+                        isDark = effectiveDark,
+                        elevation = 18.dp,
+                        primaryAccent = PurpleAccent,
+                        secondaryAccent = primaryAccent
+                    )
+                    .testTag("super_admin_console_dialog")
+            ) {
+                SuperAdminConsolePanel(
+                    requests = requests,
+                    activationCodes = activationCodes,
+                    approvedAdmins = approvedAdmins,
+                    isConsoleLoading = isConsoleLoading,
+                    isActionLoading = isActionLoading,
+                    currentLang = currentLang,
+                    isDarkMode = isDarkMode,
+                    isNoScreenshotEnabled = isNoScreenshotEnabled,
+                    showDialogHeader = true,
+                    onApproveRequest = onApproveRequest,
+                    onRejectOrDeleteRequest = onRejectOrDeleteRequest,
+                    onIssueManualCode = onIssueManualCode,
+                    onSetSubAdminStatus = onSetSubAdminStatus,
+                    onRotateCode = onRotateCode,
+                    onDismiss = onDismiss,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SuperAdminConsolePanel(
+    requests: List<AdminAccessRequest>,
+    activationCodes: List<AdminActivationCodeEntry>,
+    approvedAdmins: List<ApprovedAdminRecord>,
+    isConsoleLoading: Boolean,
+    isActionLoading: Boolean,
+    currentLang: AppLanguage,
+    isDarkMode: Boolean,
+    isNoScreenshotEnabled: Boolean = false,
+    showDialogHeader: Boolean = false,
+    bottomClearance: Dp = 0.dp,
+    onApproveRequest: (applicantUid: String, onCodeIssued: (AdminActivationCodeEntry) -> Unit) -> Unit,
+    onRejectOrDeleteRequest: (applicantUid: String, deleteEntirely: Boolean) -> Unit,
+    onIssueManualCode: (targetEmail: String, workspaceTitle: String, onCodeIssued: (AdminActivationCodeEntry) -> Unit) -> Unit,
+    onSetSubAdminStatus: (adminUid: String, activationCode: String, status: AdminAccountStatus) -> Unit,
+    onRotateCode: (adminUid: String, oldCode: String, targetEmail: String, workspaceTitle: String, onRotated: (AdminActivationCodeEntry) -> Unit) -> Unit,
+    onDismiss: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
@@ -164,42 +239,17 @@ fun SuperAdminConsoleDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Column(
+        modifier = modifier.testTag("super_admin_console_panel"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
-        SyncDialogLiquidGlassWindow()
-        CompositionLocalProvider(
-            LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.95f)
-                    .fillMaxHeight(0.88f)
-                    .widthIn(max = 620.dp)
-                    .liquidGlassDialogShell(
-                        shape = RoundedCornerShape(28.dp),
-                        cornerRadius = 28.dp,
-                        isDark = effectiveDark,
-                        elevation = 18.dp,
-                        primaryAccent = PurpleAccent,
-                        secondaryAccent = primaryAccent
-                    )
-                    .testTag("super_admin_console_dialog")
+        if (showDialogHeader) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Header
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
@@ -249,19 +299,71 @@ fun SuperAdminConsoleDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("super_admin_close_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = AppStrings.get("close", currentLang),
-                                tint = textSecondary
-                            )
+                        if (onDismiss != null) {
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("super_admin_close_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = AppStrings.get("close", currentLang),
+                                    tint = textSecondary
+                                )
+                            }
                         }
                     }
+        } else {
+            // Compact Super Admin Banner inside Access Role Hub
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = PurpleAccent.copy(alpha = if (effectiveDark) 0.14f else 0.08f),
+                border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Brush.linearGradient(listOf(PurpleAccent, RoyalBlueAccent))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AdminPanelSettings,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = AppStrings.get("super_admin_console_title", currentLang),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = AppStrings.get("super_admin_console_sub", currentLang),
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
 
                     // Quick Issue Button + Expandable Form
                     Surface(
@@ -436,7 +538,7 @@ fun SuperAdminConsoleDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
-                                contentPadding = PaddingValues(vertical = 4.dp),
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + bottomClearance),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(requests, key = { it.applicantUid }) { req ->
@@ -486,7 +588,7 @@ fun SuperAdminConsoleDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
-                                contentPadding = PaddingValues(vertical = 4.dp),
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + bottomClearance),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(approvedAdmins, key = { it.adminUid }) { record ->
@@ -562,9 +664,6 @@ fun SuperAdminConsoleDialog(
                             }
                         }
                     }
-                }
-            }
-        }
     }
 
     showcaseCodeEntry?.let { entry ->

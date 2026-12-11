@@ -150,7 +150,6 @@ import com.example.ui.components.PersonnelViewModeHeaderButton
 import com.example.ui.components.PersonnelViewModeSelectorBar
 import com.example.cloud.AdminAccountStatus
 import com.example.ui.components.SideNavigationDrawerContent
-import com.example.ui.components.SuperAdminConsoleDialog
 import com.example.ui.components.heroAtmosphericGlow
 import com.example.ui.components.rememberPersonnelHeroBrush
 import com.example.ui.components.stripLeadingEmojiPrefix
@@ -492,7 +491,6 @@ fun LeaveTrackerMainApp(
     val pendingAdminRequestsCount = remember(adminAccessRequests) {
         adminAccessRequests.count { it.status == AdminAccountStatus.PENDING }
     }
-    var showSuperAdminConsoleDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(workspaceActionMessage) {
         val message = workspaceActionMessage
@@ -619,6 +617,7 @@ fun LeaveTrackerMainApp(
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
     var previousNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
     var openWorkspaceSignal by rememberSaveable { mutableIntStateOf(0) }
+    var openSuperAdminSignal by rememberSaveable { mutableIntStateOf(0) }
     var isRecordsSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedDetailPersonnelId by rememberSaveable { mutableStateOf<Long?>(null) }
     val selectedDetailPerson = remember(selectedDetailPersonnelId, allPersonnelList) {
@@ -1039,7 +1038,8 @@ fun LeaveTrackerMainApp(
                                 onOpenSuperAdminConsole = if (!isReadOnlyUser && isSuperAdmin) {
                                     {
                                         showAccountProfileScreen = false
-                                        showSuperAdminConsoleDialog = true
+                                        selectedNavPage = AppNavPage.SETTINGS
+                                        openSuperAdminSignal++
                                     }
                                 } else null,
                                 topClearance = if (isFitToScreenEnabled) 24.dp else 0.dp,
@@ -1331,9 +1331,27 @@ fun LeaveTrackerMainApp(
                                                                 } else null,
                                                                 isSuperAdmin = isSuperAdmin,
                                                                 pendingAdminRequestsCount = pendingAdminRequestsCount,
-                                                                onOpenSuperAdminConsole = if (!isReadOnlyUser && isSuperAdmin) {
-                                                                    { showSuperAdminConsoleDialog = true }
-                                                                } else null,
+                                                                openSuperAdminSignal = openSuperAdminSignal,
+                                                                adminAccessRequests = adminAccessRequests,
+                                                                adminActivationCodes = adminActivationCodes,
+                                                                approvedAdmins = approvedAdmins,
+                                                                isSuperAdminConsoleLoading = isSuperAdminConsoleLoading,
+                                                                isSuperAdminActionLoading = isSuperAdminActionLoading,
+                                                                onApproveAdminRequest = { uid, onIssued ->
+                                                                    viewModel.approveAdminAccessRequest(uid, onIssued)
+                                                                },
+                                                                onRejectOrDeleteAdminRequest = { uid, deleteEntirely ->
+                                                                    viewModel.deleteOrRejectAdminRequest(uid, deleteEntirely)
+                                                                },
+                                                                onIssueManualAdminCode = { email, title, onIssued ->
+                                                                    viewModel.issueManualAdminCode(email, title, onIssued)
+                                                                },
+                                                                onSetSubAdminStatus = { uid, code, status ->
+                                                                    viewModel.setSubAdminStatus(uid, code, status)
+                                                                },
+                                                                onRotateSubAdminCode = { uid, oldCode, email, title, onRotated ->
+                                                                    viewModel.rotateSubAdminCode(uid, oldCode, email, title, onRotated)
+                                                                },
                                                                 topBarClearance = topBarClearance,
                                                                 bottomDockClearance = bottomDockClearance
                                                             )
@@ -2367,33 +2385,4 @@ fun LeaveTrackerMainApp(
             showAddLeaveDialog = true
         }
     )
-
-    if (showSuperAdminConsoleDialog && isSuperAdmin && !isReadOnlyUser) {
-        SuperAdminConsoleDialog(
-            requests = adminAccessRequests,
-            activationCodes = adminActivationCodes,
-            approvedAdmins = approvedAdmins,
-            isConsoleLoading = isSuperAdminConsoleLoading,
-            isActionLoading = isSuperAdminActionLoading,
-            currentLang = currentLang,
-            isDarkMode = isDarkMode,
-            isNoScreenshotEnabled = effectiveNoScreenshot,
-            onApproveRequest = { uid, onIssued ->
-                viewModel.approveAdminAccessRequest(uid, onIssued)
-            },
-            onRejectOrDeleteRequest = { uid, deleteEntirely ->
-                viewModel.deleteOrRejectAdminRequest(uid, deleteEntirely)
-            },
-            onIssueManualCode = { email, title, onIssued ->
-                viewModel.issueManualAdminCode(email, title, onIssued)
-            },
-            onSetSubAdminStatus = { uid, code, status ->
-                viewModel.setSubAdminStatus(uid, code, status)
-            },
-            onRotateCode = { uid, oldCode, email, title, onRotated ->
-                viewModel.rotateSubAdminCode(uid, oldCode, email, title, onRotated)
-            },
-            onDismiss = { showSuperAdminConsoleDialog = false }
-        )
-    }
 }

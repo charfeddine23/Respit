@@ -1066,7 +1066,21 @@ object AppStrings {
         "super_admin_issued_code_dialog_title" to "كود التفعيل الجاهز للمشاركة",
         "super_admin_show_qr_btn" to "QR",
         "super_admin_issued_codes_section" to "أكواد التفعيل الصادرة",
-        "super_admin_bound_email_fmt" to "مربوط بـ: %s"
+        "super_admin_bound_email_fmt" to "مربوط بـ: %s",
+        "access_role_hub_sub_admin" to "مركز الصلاحيات، المفاتيح، وسجلات الأمان",
+        "access_role_tab_overview" to "الصلاحيات",
+        "access_role_tab_workspace" to "المفتاح والأعضاء",
+        "access_role_tab_logs" to "سجل الدخول",
+        "access_role_tab_super_admin" to "المشرف الرئيسي",
+        "access_role_hub_tools_title" to "أدوات التحكم والأمان المدمجة",
+        "access_role_stat_active_members" to "الأعضاء المعتمدون",
+        "access_role_stat_pending_requests" to "طلبات معلقة",
+        "access_role_stat_log_events" to "عمليات الدخول",
+        "access_role_stat_sub_admins" to "المشرفون الفرعيون",
+        "access_role_open_panel_hint" to "اضغط للفتح والإدارة المباشرة",
+        "access_role_cap_edit_records" to "تعديل كامل للسجلات والمناوبات",
+        "access_role_cap_cloud_sync" to "مزامنة سحابية فورية لبيانات الوحدة",
+        "access_role_cap_readonly" to "عرض فوري آمن بدون صلاحية تعديل"
     )
 
     private val stringsFr = mapOf(
@@ -2110,7 +2124,21 @@ object AppStrings {
         "super_admin_issued_code_dialog_title" to "Code d'activation prêt à partager",
         "super_admin_show_qr_btn" to "QR",
         "super_admin_issued_codes_section" to "Codes d'activation émis",
-        "super_admin_bound_email_fmt" to "Lié à : %s"
+        "super_admin_bound_email_fmt" to "Lié à : %s",
+        "access_role_hub_sub_admin" to "Centre des rôles, clés d'accès et journaux",
+        "access_role_tab_overview" to "Aperçu",
+        "access_role_tab_workspace" to "Clé & Membres",
+        "access_role_tab_logs" to "Journal d'accès",
+        "access_role_tab_super_admin" to "Super Admin",
+        "access_role_hub_tools_title" to "Outils de contrôle & sécurité intégrés",
+        "access_role_stat_active_members" to "Membres actifs",
+        "access_role_stat_pending_requests" to "En attente",
+        "access_role_stat_log_events" to "Connexions",
+        "access_role_stat_sub_admins" to "Sous-admins",
+        "access_role_open_panel_hint" to "Appuyer pour gérer",
+        "access_role_cap_edit_records" to "Gestion complète des dossiers et gardes",
+        "access_role_cap_cloud_sync" to "Synchronisation cloud en temps réel",
+        "access_role_cap_readonly" to "Consultation sécurisée en lecture seule"
     )
 
     private val stringsEn = mapOf(
@@ -3155,7 +3183,21 @@ object AppStrings {
         "super_admin_issued_code_dialog_title" to "Issued Admin Activation Code",
         "super_admin_show_qr_btn" to "QR",
         "super_admin_issued_codes_section" to "Issued Activation Codes",
-        "super_admin_bound_email_fmt" to "Bound to: %s"
+        "super_admin_bound_email_fmt" to "Bound to: %s",
+        "access_role_hub_sub_admin" to "Unified hub for roles, keys & security logs",
+        "access_role_tab_overview" to "Overview",
+        "access_role_tab_workspace" to "Key & Members",
+        "access_role_tab_logs" to "Access Log",
+        "access_role_tab_super_admin" to "Super Admin",
+        "access_role_hub_tools_title" to "Integrated Access & Security Controls",
+        "access_role_stat_active_members" to "Active Members",
+        "access_role_stat_pending_requests" to "Pending",
+        "access_role_stat_log_events" to "Log Events",
+        "access_role_stat_sub_admins" to "Sub-Admins",
+        "access_role_open_panel_hint" to "Tap to open & manage",
+        "access_role_cap_edit_records" to "Full read & write management",
+        "access_role_cap_cloud_sync" to "Real-time cloud synchronization",
+        "access_role_cap_readonly" to "Secure read-only access"
     )
 
     private val stringsTzm = mapOf(
@@ -4198,6 +4240,20 @@ object AppStrings {
         "super_admin_issued_code_dialog_title" to "Tangalt n uselɣed i beṭṭu",
         "super_admin_show_qr_btn" to "QR",
         "super_admin_issued_codes_section" to "Tangalin n uselɣed yettwaheggan",
-        "super_admin_bound_email_fmt" to "Yeqqen ɣer : %s"
+        "super_admin_bound_email_fmt" to "Yeqqen ɣer : %s",
+        "access_role_hub_sub_admin" to "Ammas n tamlilin, tsura d yiɣmisen n tɣellist",
+        "access_role_tab_overview" to "Asiggez",
+        "access_role_tab_workspace" to "Tasarut & Iɛeggalen",
+        "access_role_tab_logs" to "Aɣmis n unekcum",
+        "access_role_tab_super_admin" to "Anedbal Agejdan",
+        "access_role_hub_tools_title" to "Ifecka n usenqed d tɣellist",
+        "access_role_stat_active_members" to "Iɛeggalen yermeden",
+        "access_role_stat_pending_requests" to "Yettraǧun",
+        "access_role_stat_log_events" to "Inekcumen",
+        "access_role_stat_sub_admins" to "Inedbalen imecṭaḥ",
+        "access_role_open_panel_hint" to "Senned i usefrek",
+        "access_role_cap_edit_records" to "Asefrek ummid n yikaramen",
+        "access_role_cap_cloud_sync" to "Amtawi usrid deg usigna",
+        "access_role_cap_readonly" to "Taskant taɣellsant i tɣuri kan"
     )
 }
