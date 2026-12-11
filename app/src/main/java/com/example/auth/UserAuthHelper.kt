@@ -20,6 +20,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -29,11 +30,19 @@ import kotlinx.coroutines.withContext
 object UserAuthHelper {
     private const val TAG = "Auth"
 
+    @Volatile
+    private var cachedGooglePhotoUrl: String? = null
+
     fun currentSignedInEmail(): String? =
         runCatching { Firebase.auth.currentUser?.email }.getOrNull()
 
     fun currentSignedInDisplayName(): String? =
         runCatching { Firebase.auth.currentUser?.displayName?.trim()?.takeIf { it.isNotBlank() } }.getOrNull()
+
+    fun currentSignedInPhotoUrl(): String? =
+        runCatching { Firebase.auth.currentUser?.photoUrl?.toString()?.trim()?.takeIf { it.isNotBlank() } }
+            .getOrNull()
+            ?: cachedGooglePhotoUrl
 
     fun isSignedIn(): Boolean =
         runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
@@ -150,10 +159,21 @@ object UserAuthHelper {
             try {
                 val cred = credentialManager.getCredential(context, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    val googleCred = GoogleIdTokenCredential.createFrom(cred.data)
+                    val pictureUri = googleCred.profilePictureUri
+                    pictureUri?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let {
+                        cachedGooglePhotoUrl = it
+                    }
                     val authResult = Firebase.auth
-                        .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                        .signInWithCredential(GoogleAuthProvider.getCredential(googleCred.idToken, null))
                         .await()
+                    if (pictureUri != null && authResult.user?.photoUrl == null) {
+                        runCatching {
+                            authResult.user?.updateProfile(
+                                userProfileChangeRequest { photoUri = pictureUri }
+                            )?.await()
+                        }
+                    }
                     onAuthSuccess(authResult.user?.email ?: currentSignedInEmail())
                 } else {
                     onUnauthenticated()
@@ -194,10 +214,21 @@ object UserAuthHelper {
             try {
                 val cred = credentialManager.getCredential(activity, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    val googleCred = GoogleIdTokenCredential.createFrom(cred.data)
+                    val pictureUri = googleCred.profilePictureUri
+                    pictureUri?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let {
+                        cachedGooglePhotoUrl = it
+                    }
                     val authResult = Firebase.auth
-                        .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                        .signInWithCredential(GoogleAuthProvider.getCredential(googleCred.idToken, null))
                         .await()
+                    if (pictureUri != null && authResult.user?.photoUrl == null) {
+                        runCatching {
+                            authResult.user?.updateProfile(
+                                userProfileChangeRequest { photoUri = pictureUri }
+                            )?.await()
+                        }
+                    }
                     onAuthSuccess(authResult.user?.email ?: currentSignedInEmail())
                 } else {
                     onAuthError(null)
@@ -230,6 +261,7 @@ object UserAuthHelper {
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to clear credential state: ${e.message}")
                 } finally {
+                    cachedGooglePhotoUrl = null
                     runCatching { Firebase.auth.signOut() }
                     onSignOutComplete()
                 }

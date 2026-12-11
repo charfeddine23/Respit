@@ -266,6 +266,13 @@ fun SideNavigationDrawerContent(
     onIssueManualAdminCode: (String, String, (AdminActivationCodeEntry) -> Unit) -> Unit = { _, _, _ -> },
     onSetSubAdminStatus: (String, String, AdminAccountStatus) -> Unit = { _, _, _ -> },
     onRotateSubAdminCode: (String, String, String, String, (AdminActivationCodeEntry) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    openAccountHubDirect: Boolean = false,
+    onConsumeOpenAccountHub: () -> Unit = {},
+    resetHomeSignal: Int = 0,
+    signedInUserPhotoUrl: String? = null,
+    signedInDisplayName: String? = null,
+    accountEffectiveDaysSinceDuty: Long = 0L,
+    accountLeaveRecordsCount: Int = 0,
     topBarClearance: Dp = 0.dp,
     bottomDockClearance: Dp = 0.dp
 ) {
@@ -342,6 +349,21 @@ fun SideNavigationDrawerContent(
 
     LaunchedEffect(isReadOnly) {
         if (isReadOnly && selectedAccessRoleTab != AccessRoleHubTab.OVERVIEW) {
+            selectedAccessRoleTab = AccessRoleHubTab.OVERVIEW
+        }
+    }
+
+    LaunchedEffect(openAccountHubDirect, drawerIsOpen) {
+        if (openAccountHubDirect && drawerIsOpen) {
+            selectedAccessRoleTab = AccessRoleHubTab.OVERVIEW
+            currentRoute = SettingsRoute.ACCESS_ROLE
+            onConsumeOpenAccountHub()
+        }
+    }
+
+    LaunchedEffect(resetHomeSignal) {
+        if (resetHomeSignal > 0 && !openAccountHubDirect) {
+            currentRoute = SettingsRoute.HOME
             selectedAccessRoleTab = AccessRoleHubTab.OVERVIEW
         }
     }
@@ -1894,7 +1916,18 @@ fun SideNavigationDrawerContent(
                     onRejectOrDeleteAdminRequest = onRejectOrDeleteAdminRequest,
                     onIssueManualAdminCode = onIssueManualAdminCode,
                     onSetSubAdminStatus = onSetSubAdminStatus,
-                    onRotateSubAdminCode = onRotateSubAdminCode
+                    onRotateSubAdminCode = onRotateSubAdminCode,
+                    accountPhotoUrl = signedInUserPhotoUrl,
+                    accountDisplayName = signedInDisplayName,
+                    effectiveDaysSinceDuty = accountEffectiveDaysSinceDuty,
+                    leaveRecordsCount = accountLeaveRecordsCount,
+                    isBiometricEnabled = isBiometricEnabled,
+                    dutyThresholdDays = dutyThreshold,
+                    isDriveSyncEnabled = isDriveSyncEnabled,
+                    lastDriveBackupTime = lastDriveBackupTime,
+                    isUserPersonaLocked = isUserPersonaLocked,
+                    onTriggerCloudSync = onTriggerCloudSync,
+                    onChangeUserPersona = onChangeUserPersona
                 )
             }
 

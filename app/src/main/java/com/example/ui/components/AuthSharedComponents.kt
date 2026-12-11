@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.DarkMode
@@ -79,8 +80,11 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAutofill
 import androidx.compose.ui.platform.LocalAutofillTree
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -907,3 +911,57 @@ fun AuthRememberLoginToggle(
         )
     }
 }
+
+@Composable
+fun GoogleAccountAvatar(
+    photoUrl: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    fallbackIcon: ImageVector = Icons.Default.Person,
+    fallbackIconTint: Color = Color.White,
+    fallbackIconSize: androidx.compose.ui.unit.Dp = 24.dp,
+    backgroundBrush: Brush? = null,
+    backgroundColor: Color = Color(0xFF5B3DF5)
+) {
+    val cleanUrl = remember(photoUrl) { photoUrl?.trim()?.takeIf { it.isNotBlank() } }
+    var hasLoadedImage by remember(cleanUrl) { mutableStateOf(false) }
+    val bgModifier = if (backgroundBrush != null) {
+        Modifier.background(backgroundBrush)
+    } else {
+        Modifier.background(backgroundColor)
+    }
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .then(bgModifier),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!hasLoadedImage) {
+            Icon(
+                imageVector = fallbackIcon,
+                contentDescription = contentDescription,
+                tint = fallbackIconTint,
+                modifier = Modifier.size(fallbackIconSize)
+            )
+        }
+        if (cleanUrl != null) {
+            val context = LocalContext.current
+            val imageRequest = remember(cleanUrl, context) {
+                ImageRequest.Builder(context)
+                    .data(cleanUrl)
+                    .crossfade(true)
+                    .build()
+            }
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onSuccess = { hasLoadedImage = true },
+                onError = { hasLoadedImage = false },
+                modifier = Modifier.matchParentSize()
+            )
+        }
+    }
+}
+

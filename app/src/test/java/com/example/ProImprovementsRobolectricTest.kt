@@ -540,7 +540,8 @@ class ProImprovementsRobolectricTest {
             )
             composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_profile_hero_card").assertIsDisplayed()
             assertTrue(
                 composeRule.onAllNodesWithText("User", substring = true)
                     .fetchSemanticsNodes()
@@ -561,7 +562,8 @@ class ProImprovementsRobolectricTest {
             composeRule.onNodeWithTag("dashboard_personnel_overview_title").assertIsDisplayed()
             composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_profile_hero_card").assertIsDisplayed()
             assertTrue(
                 composeRule.onAllNodesWithText("Admin", substring = true)
                     .fetchSemanticsNodes()

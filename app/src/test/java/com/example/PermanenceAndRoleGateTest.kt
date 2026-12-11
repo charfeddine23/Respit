@@ -3123,27 +3123,24 @@ class PermanenceAndRoleGateTest {
 
             val homeTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
 
-            // Tap Account Avatar -> AccountProfileScreen opens in User View-Only mode
-            composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
+            // Verify avatar container is enlarged (>= 54dp) and tapping opens Account page with Account Information
+            val avatarNode = composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed()
+            val avatarWidthDp = avatarNode.fetchSemanticsNode().boundsInRoot.width / context.resources.displayMetrics.density
+            assertTrue("Expected enlarged home avatar container (>= 54dp), got $avatarWidthDp", avatarWidthDp >= 54f)
+
+            avatarNode.performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
             composeRule.onNodeWithTag("account_profile_hero_card").assertIsDisplayed()
             composeRule.onNodeWithTag("account_readonly_banner").assertIsDisplayed()
             composeRule.onNodeWithTag("account_email_value").assertDoesNotExist()
             composeRule.onNodeWithTag("account_sync_now_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("account_profile_screen")
-                .performScrollToNode(hasTestTag("account_linked_member_card"))
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_linked_member_card").assertIsDisplayed()
-            composeRule.onNodeWithTag("account_profile_screen")
-                .performScrollToNode(hasTestTag("account_change_persona_btn"))
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_change_persona_btn").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_linked_member_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("account_change_persona_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("account_sync_security_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_logout_btn").performScrollTo().assertIsDisplayed()
 
-            composeRule.onNodeWithTag("account_profile_screen")
-                .performScrollToNode(hasTestTag("account_profile_back_btn"))
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_profile_back_btn").performClick()
+            composeRule.onNodeWithTag("bottom_nav_dashboard").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
 
@@ -3164,7 +3161,7 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        // 2. Administrator Mode: AccountProfileScreen shows Admin identity & email row without read-only banner
+        // 2. Administrator Mode: Account page shows Admin identity, email row & sync card without read-only banner
         val adminIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
         }
@@ -3174,11 +3171,9 @@ class PermanenceAndRoleGateTest {
             }
             composeRule.onNodeWithTag("home_account_avatar_btn").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_profile_screen").assertIsDisplayed()
-            composeRule.onNodeWithTag("account_profile_screen")
-                .performScrollToNode(hasTestTag("account_email_value"))
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_email_value").assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_email_value").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("account_sync_security_card").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("account_readonly_banner").assertDoesNotExist()
         }
 

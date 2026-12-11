@@ -154,7 +154,6 @@ import com.example.ui.components.rememberPersonnelHeroBrush
 import com.example.ui.components.stripLeadingEmojiPrefix
 import com.example.ui.components.windowWidthClassFor
 import com.example.ui.navigation.AuthPortalFlow
-import com.example.ui.screens.AccountProfileScreen
 import com.example.ui.screens.AnalyticsDashboardScreen
 import com.example.ui.screens.DashboardDetailPlaceholderCard
 import com.example.ui.screens.DashboardListPane
@@ -356,6 +355,7 @@ fun LeaveTrackerMainApp(
     val isReadOnlyUser = currentAccessRole == AppAccessRole.USER
 
     var firebaseUserEmail by remember { mutableStateOf(UserAuthHelper.currentSignedInEmail()) }
+    var firebaseUserPhotoUrl by remember { mutableStateOf(UserAuthHelper.currentSignedInPhotoUrl()) }
 
     val isLocked by viewModel.isLocked.collectAsState()
     val currentThemeMode by viewModel.currentThemeMode.collectAsState()
@@ -376,6 +376,8 @@ fun LeaveTrackerMainApp(
         val listener = FirebaseAuth.AuthStateListener { auth ->
             val email = auth.currentUser?.email
             firebaseUserEmail = email
+            firebaseUserPhotoUrl = auth.currentUser?.photoUrl?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                ?: UserAuthHelper.currentSignedInPhotoUrl()
             viewModel.updateSignedInUserEmail(email)
         }
         firebaseAuth?.addAuthStateListener(listener)
@@ -416,24 +418,28 @@ fun LeaveTrackerMainApp(
             isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
             onFirebaseUserEmailChanged = { email ->
                 firebaseUserEmail = email
+                firebaseUserPhotoUrl = UserAuthHelper.currentSignedInPhotoUrl()
                 viewModel.updateSignedInUserEmail(email)
             }
         )
         return
     }
 
-    var showAccountProfileScreen by rememberSaveable { mutableStateOf(false) }
+    var pendingOpenAccountHub by rememberSaveable { mutableStateOf(false) }
+    var resetSettingsHomeSignal by rememberSaveable { mutableIntStateOf(0) }
 
     val handleSwitchRole: () -> Unit = {
-        showAccountProfileScreen = false
+        pendingOpenAccountHub = false
         viewModel.logoutAccessRole()
         firebaseUserEmail = null
+        firebaseUserPhotoUrl = null
         if (UserAuthHelper.isSignedIn()) {
             UserAuthHelper.signOut(
                 credentialManager = credentialManager,
                 scope = authScope,
                 onSignOutComplete = {
                     firebaseUserEmail = null
+                    firebaseUserPhotoUrl = null
                 }
             )
         }
@@ -787,10 +793,8 @@ fun LeaveTrackerMainApp(
         return
     }
 
-    BackHandler(enabled = showAccountProfileScreen || selectedDetailPerson != null || selectedNavPage != AppNavPage.DASHBOARD) {
-        if (showAccountProfileScreen) {
-            showAccountProfileScreen = false
-        } else if (selectedDetailPerson != null) {
+    BackHandler(enabled = selectedDetailPerson != null || selectedNavPage != AppNavPage.DASHBOARD) {
+        if (selectedDetailPerson != null) {
             selectedDetailPersonnelId = null
         } else {
             selectedNavPage = if (selectedNavPage == AppNavPage.NOTIFICATIONS) previousNavPage else AppNavPage.DASHBOARD
@@ -808,7 +812,7 @@ fun LeaveTrackerMainApp(
             val useNavRail = widthClass != AppWindowWidthClass.COMPACT
             val isTablet = widthClass != AppWindowWidthClass.COMPACT
             val isExpandedListDetail = widthClass == AppWindowWidthClass.EXPANDED && selectedNavPage == AppNavPage.DASHBOARD
-            val showFullScreenDetail = showAccountProfileScreen || (selectedDetailPerson != null && !isExpandedListDetail)
+            val showFullScreenDetail = selectedDetailPerson != null && !isExpandedListDetail
             val showUnifiedHeroScreen = !showFullScreenDetail && selectedNavPage != AppNavPage.NOTIFICATIONS
 
             val effectiveContainerDark = activeThemePreset?.isDark ?: isDarkMode
@@ -845,6 +849,10 @@ fun LeaveTrackerMainApp(
                                 }
                                 if (page == AppNavPage.NOTIFICATIONS && selectedNavPage != AppNavPage.NOTIFICATIONS) {
                                     previousNavPage = selectedNavPage
+                                }
+                                if (page == AppNavPage.SETTINGS) {
+                                    pendingOpenAccountHub = false
+                                    resetSettingsHomeSignal++
                                 }
                                 selectedNavPage = page
                             }
@@ -938,6 +946,10 @@ fun LeaveTrackerMainApp(
                                 selectedPage = selectedNavPage,
                                 onSelectPage = { page ->
                                     if (!isReadOnlyUser || page != AppNavPage.DATABASE) {
+                                        if (page == AppNavPage.SETTINGS) {
+                                            pendingOpenAccountHub = false
+                                            resetSettingsHomeSignal++
+                                        }
                                         selectedNavPage = page
                                     }
                                 },
@@ -979,80 +991,7 @@ fun LeaveTrackerMainApp(
                         val dashboardListState = rememberLazyListState()
                         val recordsListState = rememberLazyListState()
 
-                        if (showAccountProfileScreen) {
-                            DynamicAuroraBackground(
-                                isDark = isDarkMode,
-                                animationsEnabled = isDynamicAnimationsEnabled
-                            )
-                            val accountDisplayName = if (isReadOnlyUser) {
-                                selectedUserPersonnel?.getLocalizedName(currentLang)
-                                    ?: AppStrings.get("role_user_badge", currentLang)
-                            } else {
-                                UserAuthHelper.currentSignedInDisplayName()
-                                    ?: AppStrings.get("greeting_admin_label", currentLang)
-                            }
-                            val accountLeavesCount = remember(
-                                selectedUserPersonnel?.id,
-                                selectedUserPersonnel?.registrationNumber,
-                                allLeavesList
-                            ) {
-                                selectedUserPersonnel?.let { Personnel.findLeavesForPersonnel(it, allLeavesList).size } ?: 0
-                            }
-                            val accountDaysSinceDuty = selectedUserPersonnel?.let { person ->
-                                dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn
-                            } ?: 0L
-                            AccountProfileScreen(
-                                isReadOnly = isReadOnlyUser,
-                                displayName = accountDisplayName,
-                                signedInEmail = firebaseUserEmail ?: signedInUserEmail,
-                                selectedPersonnel = selectedUserPersonnel,
-                                effectiveDaysSinceDuty = accountDaysSinceDuty,
-                                leaveRecordsCount = accountLeavesCount,
-                                cloudSyncState = cloudSyncState,
-                                isDriveSyncEnabled = isDriveSyncEnabled,
-                                lastDriveBackupTime = lastDriveBackupTime,
-                                isBiometricEnabled = isBiometricEnabled,
-                                isNoScreenshotEnabled = isNoScreenshotEnabled,
-                                dutyThresholdDays = dutyThreshold,
-                                currentLang = currentLang,
-                                isDarkMode = isDarkMode,
-                                animationsEnabled = isDynamicAnimationsEnabled,
-                                workspaceKeyCode = if (isReadOnlyUser) userActivationKeyCode else workspaceConfig?.keyCode.orEmpty(),
-                                isPersonaLocked = isUserPersonaLockedState,
-                                onOpenWorkspaceManagement = if (!isReadOnlyUser) {
-                                    {
-                                        showAccountProfileScreen = false
-                                        selectedNavPage = AppNavPage.SETTINGS
-                                        openWorkspaceSignal++
-                                    }
-                                } else null,
-                                onLeaveWorkspace = if (isReadOnlyUser) {
-                                    {
-                                        showAccountProfileScreen = false
-                                        viewModel.leaveCurrentWorkspaceAsUser()
-                                    }
-                                } else null,
-                                isSuperAdmin = isSuperAdmin,
-                                pendingAdminRequestsCount = pendingAdminRequestsCount,
-                                onOpenSuperAdminConsole = if (!isReadOnlyUser && isSuperAdmin) {
-                                    {
-                                        showAccountProfileScreen = false
-                                        selectedNavPage = AppNavPage.SETTINGS
-                                        openSuperAdminSignal++
-                                    }
-                                } else null,
-                                topClearance = if (isFitToScreenEnabled) 24.dp else 0.dp,
-                                onBack = { showAccountProfileScreen = false },
-                                onTriggerSync = { viewModel.triggerManualCloudSync() },
-                                onChangeUserPersona = if (isReadOnlyUser && !isUserPersonaLockedState) {
-                                    {
-                                        viewModel.refreshCloudPersonnelForSelection()
-                                        showUserPersonaPickerDialog = true
-                                    }
-                                } else null,
-                                onSwitchRole = handleSwitchRole
-                            )
-                        } else if (!isExpandedListDetail && selectedDetailPerson != null) {
+                        if (!isExpandedListDetail && selectedDetailPerson != null) {
                             DynamicAuroraBackground(
                                 isDark = isDarkMode,
                                 animationsEnabled = isDynamicAnimationsEnabled
@@ -1197,6 +1136,23 @@ fun LeaveTrackerMainApp(
                                                         // Rendered above outside the Hero + rounded-top sheet branch
                                                     }
                                                     AppNavPage.SETTINGS -> {
+                                                        val accountDisplayName = if (isReadOnlyUser) {
+                                                            selectedUserPersonnel?.getLocalizedName(currentLang)
+                                                                ?: AppStrings.get("role_user_badge", currentLang)
+                                                        } else {
+                                                            UserAuthHelper.currentSignedInDisplayName()
+                                                                ?: AppStrings.get("greeting_admin_label", currentLang)
+                                                        }
+                                                        val accountLeavesCount = remember(
+                                                            selectedUserPersonnel?.id,
+                                                            selectedUserPersonnel?.registrationNumber,
+                                                            allLeavesList
+                                                        ) {
+                                                            selectedUserPersonnel?.let { Personnel.findLeavesForPersonnel(it, allLeavesList).size } ?: 0
+                                                        }
+                                                        val accountDaysSinceDuty = selectedUserPersonnel?.let { person ->
+                                                            dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn
+                                                        } ?: 0L
                                                         Box(
                                                             modifier = Modifier
                                                                 .fillMaxSize()
@@ -1351,6 +1307,13 @@ fun LeaveTrackerMainApp(
                                                                 onRotateSubAdminCode = { uid, oldCode, email, title, onRotated ->
                                                                     viewModel.rotateSubAdminCode(uid, oldCode, email, title, onRotated)
                                                                 },
+                                                                openAccountHubDirect = pendingOpenAccountHub,
+                                                                onConsumeOpenAccountHub = { pendingOpenAccountHub = false },
+                                                                resetHomeSignal = resetSettingsHomeSignal,
+                                                                signedInUserPhotoUrl = firebaseUserPhotoUrl,
+                                                                signedInDisplayName = accountDisplayName,
+                                                                accountEffectiveDaysSinceDuty = accountDaysSinceDuty,
+                                                                accountLeaveRecordsCount = accountLeavesCount,
                                                                 topBarClearance = topBarClearance,
                                                                 bottomDockClearance = bottomDockClearance
                                                             )
@@ -1398,7 +1361,11 @@ fun LeaveTrackerMainApp(
                                                                     isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                                     isReadOnlyUser = isReadOnlyUser,
                                                                     greetingUserName = dashboardGreetingName,
-                                                                    onOpenAccountProfile = { showAccountProfileScreen = true },
+                                                                    accountPhotoUrl = firebaseUserPhotoUrl,
+                                                                    onOpenAccountProfile = {
+                                                                        pendingOpenAccountHub = true
+                                                                        selectedNavPage = AppNavPage.SETTINGS
+                                                                    },
                                                                     onNavigatePage = { selectedNavPage = it },
                                                                     onOpenNotifications = {
                                                                         if (selectedNavPage != AppNavPage.NOTIFICATIONS) {
@@ -1536,7 +1503,11 @@ fun LeaveTrackerMainApp(
                                                                 isDynamicAnimationsEnabled = isDynamicAnimationsEnabled,
                                                                 isReadOnlyUser = isReadOnlyUser,
                                                                 greetingUserName = dashboardGreetingName,
-                                                                onOpenAccountProfile = { showAccountProfileScreen = true },
+                                                                accountPhotoUrl = firebaseUserPhotoUrl,
+                                                                onOpenAccountProfile = {
+                                                                    pendingOpenAccountHub = true
+                                                                    selectedNavPage = AppNavPage.SETTINGS
+                                                                },
                                                                 onNavigatePage = { selectedNavPage = it },
                                                                 onOpenNotifications = {
                                                                     if (selectedNavPage != AppNavPage.NOTIFICATIONS) {

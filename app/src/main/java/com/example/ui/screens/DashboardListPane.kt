@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,7 @@ import com.example.ui.SortOption
 import com.example.ui.components.AppNavPage
 import com.example.ui.components.DashboardPillSearchBar
 import com.example.ui.components.DashboardQuickActionRow
+import com.example.ui.components.GoogleAccountAvatar
 import com.example.ui.components.PersonnelCard
 import com.example.ui.components.StatisticsSection
 import com.example.ui.theme.AmberWarning
@@ -124,6 +126,7 @@ fun DashboardListPane(
     isDynamicAnimationsEnabled: Boolean,
     isReadOnlyUser: Boolean,
     greetingUserName: String = "",
+    accountPhotoUrl: String? = null,
     onOpenAccountProfile: () -> Unit = {},
     onNavigatePage: (AppNavPage) -> Unit,
     onOpenNotifications: () -> Unit,
@@ -232,7 +235,7 @@ fun DashboardListPane(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, end = 56.dp),
+                        .padding(top = 4.dp, end = 64.dp),
                     verticalArrangement = Arrangement.spacedBy(if (hasCloudBadge) (-4).dp else 2.dp)
                 ) {
                     Text(
@@ -329,26 +332,28 @@ fun DashboardListPane(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 56.dp, minHeight = 56.dp)
+                        .size(56.dp)
                         .clip(CircleShape)
                         .clickable { onOpenAccountProfile() }
                         .testTag("home_account_avatar_btn"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
+                    GoogleAccountAvatar(
+                        photoUrl = accountPhotoUrl,
+                        contentDescription = AppStrings.get("account_profile_title", currentLang),
+                        fallbackIcon = Icons.Default.Person,
+                        fallbackIconTint = Color.White,
+                        fallbackIconSize = 26.dp,
+                        backgroundColor = HomeIndigoAccent,
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(HomeIndigoAccent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = AppStrings.get("account_profile_title", currentLang),
-                            tint = Color.White,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
+                            .size(50.dp)
+                            .border(
+                                width = 1.5.dp,
+                                color = dashAccent.copy(alpha = 0.45f),
+                                shape = CircleShape
+                            )
+                    )
                 }
             }
         }
