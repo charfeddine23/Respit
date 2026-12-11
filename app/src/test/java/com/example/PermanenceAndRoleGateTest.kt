@@ -2175,7 +2175,8 @@ class PermanenceAndRoleGateTest {
                     .fetchSemanticsNodes()
                     .isEmpty()
             )
-            composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+            composeRule.onNodeWithTag("settings_subpage_back_button").assertDoesNotExist()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()
 
             // Open Backup & Cloud Sync sub-page -> ZERO Admin Gmail displayed
@@ -2239,31 +2240,37 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("bottom_nav_records").performClick()
             composeRule.waitForIdle()
 
+            // Tapping List View Modes button cycles modes directly without expanding/collapsing a selector bar
+            composeRule.onNodeWithTag("view_mode_selector_bar").assertDoesNotExist()
             composeRule.onNodeWithTag("records_view_mode_button").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("view_mode_selector_bar").assertIsDisplayed()
-
-            com.example.data.PersonnelViewMode.entries.forEach { mode ->
-                composeRule.onNodeWithTag("view_mode_option_${mode.name}").performScrollTo().assertIsDisplayed()
-            }
-
-            // 1. Detailed / Editorial Cards
-            composeRule.onNodeWithTag("view_mode_option_DETAILED_CARDS").performScrollTo().performClick()
-            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("view_mode_selector_bar").assertDoesNotExist()
+            assertEquals(
+                com.example.data.PersonnelViewMode.DETAILED_CARDS,
+                SettingsManager(context).personnelViewMode
+            )
             composeRule.onNodeWithTag("personnel_item_701").assertIsDisplayed()
 
             // 2. Luxury Glass Executive
-            composeRule.onNodeWithTag("view_mode_option_GLASS_EXECUTIVE").performScrollTo().performClick()
+            composeRule.onNodeWithTag("records_view_mode_button").performClick()
             composeRule.waitForIdle()
+            assertEquals(
+                com.example.data.PersonnelViewMode.GLASS_EXECUTIVE,
+                SettingsManager(context).personnelViewMode
+            )
             composeRule.onNodeWithTag("personnel_glass_card_701").assertIsDisplayed()
 
             // 3. Compact List
-            composeRule.onNodeWithTag("view_mode_option_COMPACT_LIST").performScrollTo().performClick()
+            composeRule.onNodeWithTag("records_view_mode_button").performClick()
             composeRule.waitForIdle()
+            assertEquals(
+                com.example.data.PersonnelViewMode.COMPACT_LIST,
+                SettingsManager(context).personnelViewMode
+            )
             composeRule.onNodeWithTag("personnel_compact_row_701").assertIsDisplayed()
 
             // 4. Readiness Timeline
-            composeRule.onNodeWithTag("view_mode_option_TIMELINE_ROSTER").performScrollTo().performClick()
+            composeRule.onNodeWithTag("records_view_mode_button").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("personnel_timeline_card_701").assertIsDisplayed()
             assertEquals(
@@ -2271,9 +2278,13 @@ class PermanenceAndRoleGateTest {
                 SettingsManager(context).personnelViewMode
             )
 
-            // Switch back to Grid
-            composeRule.onNodeWithTag("view_mode_option_GRID").performScrollTo().performClick()
+            // 5. Cycle back to Grid
+            composeRule.onNodeWithTag("records_view_mode_button").performClick()
             composeRule.waitForIdle()
+            assertEquals(
+                com.example.data.PersonnelViewMode.GRID,
+                SettingsManager(context).personnelViewMode
+            )
             composeRule.onNodeWithTag("personnel_item_701").assertIsDisplayed()
         }
     }
@@ -3466,19 +3477,25 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("settings_nav_super_admin_console").assertDoesNotExist()
             composeRule.onNodeWithTag("settings_nav_user_access_log").assertDoesNotExist()
 
-            // Open Access Role & Permissions Hub
+            // Open Account Hub (without header container or back button)
             composeRule.onNodeWithTag("settings_nav_switch_role").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
-            composeRule.onNodeWithTag("access_role_tab_overview").assertIsDisplayed()
+            composeRule.onNodeWithTag("settings_subpage_back_button").assertDoesNotExist()
+            composeRule.onNodeWithText("Unified hub for roles, keys & security logs").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_tab_overview").assertIsDisplayed().assertTextContains("Account")
+            composeRule.onNodeWithText("Overview").assertDoesNotExist()
             composeRule.onNodeWithTag("access_role_tab_workspace").assertIsDisplayed()
             composeRule.onNodeWithTag("access_role_tab_logs").assertIsDisplayed()
             composeRule.onNodeWithTag("access_role_tab_super_admin").assertIsDisplayed()
 
-            // Quick cards visible in Overview
-            composeRule.onNodeWithTag("access_role_quick_workspace_card").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("access_role_quick_logs_card").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("access_role_quick_super_admin_card").performScrollTo().assertIsDisplayed()
+            // Integrated Access & Security Controls and quick cards must be absent; only Log Out remains below
+            composeRule.onNodeWithText("Integrated Access & Security Controls").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_quick_workspace_card").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_quick_logs_card").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_quick_super_admin_card").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_leave_workspace_btn").assertDoesNotExist()
+            composeRule.onNodeWithTag("access_role_logout_btn").performScrollTo().assertIsDisplayed()
 
             // Navigate to Activation Key & Members tab
             composeRule.onNodeWithTag("access_role_tab_workspace").performClick()
@@ -3576,7 +3593,7 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("access_role_tab_workspace").assertDoesNotExist()
             composeRule.onNodeWithTag("access_role_tab_logs").assertDoesNotExist()
             composeRule.onNodeWithTag("access_role_tab_super_admin").assertDoesNotExist()
-            composeRule.onNodeWithTag("access_role_leave_workspace_btn").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("access_role_leave_workspace_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("access_role_logout_btn").performScrollTo().assertIsDisplayed()
         } finally {
             scenario.close()

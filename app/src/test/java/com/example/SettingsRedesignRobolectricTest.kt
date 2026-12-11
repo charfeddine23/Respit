@@ -100,7 +100,7 @@ class SettingsRedesignRobolectricTest {
 
         composeRule.waitForIdle()
 
-        // 1. Settings Home starts cleanly with Account card (no Respite branding header card)
+        // 1. Settings Home starts cleanly with Account card (no Respite branding header card, no button subtitles/content previews)
         composeRule.onNodeWithTag("drawer_header_language_card").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_nav_switch_role").assertIsDisplayed()
         composeRule.onNodeWithText("الحساب").assertIsDisplayed()
@@ -108,6 +108,9 @@ class SettingsRedesignRobolectricTest {
         composeRule.onNodeWithText("(${BuildConfig.VERSION_CODE})", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Tap to open Language Settings", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("اضغط هنا لتغيير لغة التطبيق", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Developed by Charfeddine Ka", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("45 يوم", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("مركز الصلاحيات", substring = true).assertDoesNotExist()
 
         // Verify Language button is below the Account card, followed by the remaining categories
         composeRule.onNodeWithTag("settings_nav_language").performScrollTo().assertIsDisplayed()
@@ -116,17 +119,21 @@ class SettingsRedesignRobolectricTest {
         val langNavBounds = composeRule.onNodeWithTag("settings_nav_language").getBoundsInRoot()
         assertTrue(accountBounds.bottom <= langNavBounds.top + 1.dp)
 
-        composeRule.onNodeWithTag("settings_nav_appearance").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_nav_security").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_nav_notifications").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_nav_trash_bin").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_nav_appearance").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_nav_backup_restore").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("drawer_update_item").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("drawer_developer_item").performScrollTo().assertIsDisplayed()
 
+        val trashBounds = composeRule.onNodeWithTag("settings_nav_trash_bin").getBoundsInRoot()
+        val appearanceBounds = composeRule.onNodeWithTag("settings_nav_appearance").getBoundsInRoot()
         val backupBounds = composeRule.onNodeWithTag("settings_nav_backup_restore").getBoundsInRoot()
         val updateBounds = composeRule.onNodeWithTag("drawer_update_item").getBoundsInRoot()
         val devBounds = composeRule.onNodeWithTag("drawer_developer_item").getBoundsInRoot()
+        assertTrue(trashBounds.bottom <= appearanceBounds.top + 1.dp)
+        assertTrue(appearanceBounds.bottom <= backupBounds.top + 1.dp)
         assertTrue(backupBounds.bottom <= updateBounds.top + 1.dp)
         assertTrue(updateBounds.bottom <= devBounds.top + 1.dp)
 

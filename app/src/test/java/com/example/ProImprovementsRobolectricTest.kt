@@ -726,7 +726,7 @@ class ProImprovementsRobolectricTest {
         val adminIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
         }
-        ActivityScenario.launch<MainActivity>(adminIntent).use {
+        ActivityScenario.launch<MainActivity>(adminIntent).use { scenario ->
             composeRule.waitUntil(timeoutMillis = 5000L) {
                 composeRule.onAllNodesWithTag("bottom_nav_settings").fetchSemanticsNodes().isNotEmpty()
             }
@@ -750,7 +750,8 @@ class ProImprovementsRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5000L) {
                 composeRule.onAllNodesWithTag("settings_user_access_log_page").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+            composeRule.onNodeWithTag("settings_subpage_back_button").assertDoesNotExist()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()
 
             composeRule.waitUntil(timeoutMillis = 5000L) {

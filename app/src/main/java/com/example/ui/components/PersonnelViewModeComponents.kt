@@ -50,8 +50,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.EventAvailable
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
@@ -218,7 +216,6 @@ fun PersonnelViewMode.labelKey(): String = when (this) {
 @Composable
 fun PersonnelViewModeHeaderButton(
     currentMode: PersonnelViewMode,
-    isExpanded: Boolean,
     isDarkMode: Boolean,
     currentLang: AppLanguage,
     onClick: () -> Unit,
@@ -227,16 +224,8 @@ fun PersonnelViewModeHeaderButton(
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
     val accent = preset?.primary ?: if (effectiveDark) DirectoryLavenderDark else DirectoryLavender
-    val containerColor = when {
-        isExpanded -> accent.copy(alpha = if (effectiveDark) 0.28f else 0.16f)
-        effectiveDark -> Color(0xFF172135)
-        else -> Color.White
-    }
-    val borderColor = when {
-        isExpanded -> accent
-        effectiveDark -> Color(0xFF283754)
-        else -> Color(0xFFE5E9F4)
-    }
+    val containerColor = if (effectiveDark) Color(0xFF172135) else Color.White
+    val borderColor = if (effectiveDark) Color(0xFF283754) else Color(0xFFE5E9F4)
 
     Box(
         modifier = modifier
@@ -249,7 +238,7 @@ fun PersonnelViewModeHeaderButton(
         Surface(
             shape = CircleShape,
             color = containerColor,
-            border = BorderStroke(if (isExpanded) 1.3.dp else 1.dp, borderColor),
+            border = BorderStroke(1.dp, borderColor),
             shadowElevation = if (effectiveDark) 0.dp else 2.dp
         ) {
             Row(
@@ -270,12 +259,6 @@ fun PersonnelViewModeHeaderButton(
                     color = if (effectiveDark) Color.White else SlateTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
-                )
-                Icon(
-                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(15.dp)
                 )
             }
         }

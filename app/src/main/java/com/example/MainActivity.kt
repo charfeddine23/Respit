@@ -147,7 +147,6 @@ import com.example.ui.components.PersonnelGridCard
 import com.example.ui.components.PersonnelLuxuryGlassCard
 import com.example.ui.components.PersonnelTimelineReadinessCard
 import com.example.ui.components.PersonnelViewModeHeaderButton
-import com.example.ui.components.PersonnelViewModeSelectorBar
 import com.example.cloud.AdminAccountStatus
 import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.components.heroAtmosphericGlow
@@ -1572,7 +1571,6 @@ fun LeaveTrackerMainApp(
                                                             (if (currentSort != SortOption.RETURN_SOON) 1 else 0)
                                                         val chunkedPersonnel = remember(personnelList) { personnelList.chunked(2) }
                                                         var isRecordsMoreExpanded by rememberSaveable { mutableStateOf(false) }
-                                                        var isViewModeSelectorExpanded by rememberSaveable { mutableStateOf(false) }
                                                         val effectiveRecordsDark = effectiveContainerDark
 
                                                         Box(
@@ -1869,28 +1867,16 @@ fun LeaveTrackerMainApp(
 
                                                                             PersonnelViewModeHeaderButton(
                                                                                 currentMode = personnelViewMode,
-                                                                                isExpanded = isViewModeSelectorExpanded,
                                                                                 isDarkMode = isDarkMode,
                                                                                 currentLang = currentLang,
                                                                                 onClick = {
-                                                                                    isViewModeSelectorExpanded = !isViewModeSelectorExpanded
+                                                                                    val modes = PersonnelViewMode.entries
+                                                                                    val nextMode = modes[(modes.indexOf(personnelViewMode) + 1) % modes.size]
+                                                                                    viewModel.setPersonnelViewMode(nextMode)
                                                                                 }
                                                                             )
                                                                         }
                                                                     }
-                                                                }
-
-                                                                item(key = "records_view_mode_selector") {
-                                                                    PersonnelViewModeSelectorBar(
-                                                                        visible = isViewModeSelectorExpanded,
-                                                                        currentMode = personnelViewMode,
-                                                                        isDarkMode = isDarkMode,
-                                                                        animationsEnabled = isDynamicAnimationsEnabled,
-                                                                        currentLang = currentLang,
-                                                                        onSelectMode = { chosenMode ->
-                                                                            viewModel.setPersonnelViewMode(chosenMode)
-                                                                        }
-                                                                    )
                                                                 }
 
                                                                 if (personnelList.isEmpty()) {

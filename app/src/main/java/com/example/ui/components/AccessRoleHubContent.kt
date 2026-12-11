@@ -31,8 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
@@ -41,7 +39,6 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -93,7 +90,6 @@ import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.RedDanger
@@ -207,43 +203,23 @@ fun AccessRoleHubContent(
             .fillMaxSize()
             .testTag("settings_access_role_page")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (isFullScreenPage && topBarClearance > 0.dp) {
-                Spacer(modifier = Modifier.height(topBarClearance))
-            }
+        if ((isFullScreenPage && topBarClearance > 0.dp) || !isReadOnly) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (isFullScreenPage) 12.dp else 16.dp,
+                        bottom = if (!isReadOnly) 6.dp else 0.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (isFullScreenPage && topBarClearance > 0.dp) {
+                    Spacer(modifier = Modifier.height(topBarClearance))
+                }
 
-            // Hub Header
-            AccessRoleHubHeader(
-                title = AppStrings.get("role_switch_title", currentLang),
-                subtitle = if (isReadOnly) {
-                    AppStrings.get("role_user_title", currentLang)
-                } else {
-                    AppStrings.get("access_role_hub_sub_admin", currentLang)
-                },
-                badgeText = AppStrings.get(
-                    if (isReadOnly) "role_user_badge" else if (isSuperAdmin) "super_admin_badge" else "role_admin_badge",
-                    currentLang
-                ),
-                icon = when {
-                    isReadOnly -> Icons.Default.Person
-                    isSuperAdmin -> Icons.Default.Security
-                    else -> Icons.Default.AdminPanelSettings
-                },
-                accentColor = roleAccent,
-                effectiveDark = effectiveDark,
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                backContentDesc = AppStrings.get("back", currentLang),
-                haptic = haptic,
-                onBack = onBack
-            )
-
-            // Integrated Segmented Hub Tabs (Admin & Super Admin only)
+                // Integrated Segmented Hub Tabs (Admin & Super Admin only)
             if (!isReadOnly) {
                 val tabScrollState = rememberScrollState()
                 Row(
@@ -320,6 +296,7 @@ fun AccessRoleHubContent(
                             modifier = Modifier.testTag("access_role_tab_super_admin")
                         )
                     }
+                }
                 }
             }
         }
@@ -750,135 +727,7 @@ private fun AccessRoleOverviewTab(
             }
         }
 
-        // 2. Integrated Access & Security Hub Cards (Admin & Super Admin only)
-        if (!isReadOnly) {
-            Text(
-                text = AppStrings.get("access_role_hub_tools_title", currentLang),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = roleAccent,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-
-            // Quick Stat Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                HubMetricMiniCard(
-                    value = "$approvedMembersCount",
-                    label = AppStrings.get("access_role_stat_active_members", currentLang),
-                    accent = EmeraldSuccess,
-                    effectiveDark = effectiveDark,
-                    modifier = Modifier.weight(1f)
-                )
-                HubMetricMiniCard(
-                    value = "${userAccessLogs.size}",
-                    label = AppStrings.get("access_role_stat_log_events", currentLang),
-                    accent = RoyalBlueAccent,
-                    effectiveDark = effectiveDark,
-                    modifier = Modifier.weight(1f)
-                )
-                if (isSuperAdmin) {
-                    HubMetricMiniCard(
-                        value = "$approvedAdminsCount",
-                        label = AppStrings.get("access_role_stat_sub_admins", currentLang),
-                        accent = PurpleAccent,
-                        effectiveDark = effectiveDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Card A: Activation Key & Members
-            HubModuleLaunchCard(
-                icon = Icons.Default.Key,
-                title = AppStrings.get("workspace_key_management_title", currentLang),
-                subtitle = if (activeWorkspaceKey.isNotBlank()) {
-                    "$activeWorkspaceKey • ${AppStrings.get("access_role_open_panel_hint", currentLang)}"
-                } else {
-                    AppStrings.get("workspace_key_management_sub", currentLang)
-                },
-                accent = EmeraldSuccess,
-                badgeText = if (pendingJoinCount > 0) {
-                    "$pendingJoinCount ${AppStrings.get("access_role_stat_pending_requests", currentLang)}"
-                } else null,
-                badgeColor = AmberWarning,
-                effectiveDark = effectiveDark,
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                haptic = haptic,
-                onClick = onOpenWorkspaceTab,
-                testTag = "access_role_quick_workspace_card"
-            )
-
-            // Card B: User Access Log
-            val latestLogName = userAccessLogs.firstOrNull()?.let { latest ->
-                if (currentLang == AppLanguage.ARABIC) {
-                    latest.personnelName.ifBlank { latest.personnelNameLatin }
-                } else {
-                    latest.personnelNameLatin.ifBlank { latest.personnelName }
-                }
-            }?.takeIf { it.isNotBlank() }
-
-            HubModuleLaunchCard(
-                icon = Icons.Default.History,
-                title = AppStrings.get("user_access_log_title", currentLang),
-                subtitle = latestLogName?.let {
-                    "$it • ${AppStrings.get("access_role_open_panel_hint", currentLang)}"
-                } ?: AppStrings.get("user_access_log_sub", currentLang),
-                accent = RoyalBlueAccent,
-                badgeText = if (userAccessLogs.isNotEmpty()) "${userAccessLogs.size}" else null,
-                badgeColor = RoyalBlueAccent,
-                effectiveDark = effectiveDark,
-                textPrimary = textPrimary,
-                textSecondary = textSecondary,
-                haptic = haptic,
-                onClick = onOpenLogsTab,
-                testTag = "access_role_quick_logs_card"
-            )
-
-            // Card C: Super Admin Console (Strictly Super Admin only)
-            if (isSuperAdmin) {
-                val totalAdminEntries = approvedAdminsCount + unclaimedCodesCount
-                HubModuleLaunchCard(
-                    icon = Icons.Default.AdminPanelSettings,
-                    title = AppStrings.get("super_admin_manage_btn", currentLang),
-                    subtitle = AppStrings.get("super_admin_console_sub", currentLang),
-                    accent = PurpleAccent,
-                    badgeText = when {
-                        pendingAdminRequestsCount > 0 -> "$pendingAdminRequestsCount ${AppStrings.get("access_role_stat_pending_requests", currentLang)}"
-                        totalAdminEntries > 0 -> "$totalAdminEntries"
-                        else -> null
-                    },
-                    badgeColor = if (pendingAdminRequestsCount > 0) AmberWarning else PurpleAccent,
-                    effectiveDark = effectiveDark,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    haptic = haptic,
-                    onClick = onOpenSuperAdminTab,
-                    testTag = "access_role_quick_super_admin_card"
-                )
-            }
-        }
-
-        // 3. Session & Workspace Actions
-        if (isReadOnly && onLeaveWorkspace != null) {
-            HubActionButton(
-                text = AppStrings.get("account_leave_workspace_btn", currentLang),
-                icon = Icons.Default.LinkOff,
-                accentColor = AmberWarning,
-                isFilled = false,
-                effectiveDark = effectiveDark,
-                haptic = haptic,
-                onClick = onLeaveWorkspace,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("access_role_leave_workspace_btn")
-            )
-        }
-
+        // Log Out Action Only
         HubActionButton(
             text = AppStrings.get("logout_btn", currentLang),
             icon = Icons.AutoMirrored.Filled.Logout,
@@ -1187,129 +1036,6 @@ private fun AccessRoleUserLogsTab(
 }
 
 @Composable
-private fun AccessRoleHubHeader(
-    title: String,
-    subtitle: String,
-    badgeText: String,
-    icon: ImageVector,
-    accentColor: Color,
-    effectiveDark: Boolean,
-    textPrimary: Color,
-    textSecondary: Color,
-    backContentDesc: String,
-    haptic: HapticFeedback,
-    onBack: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .liquidGlass(
-                shape = RoundedCornerShape(22.dp),
-                elevation = 5.dp,
-                isDark = effectiveDark,
-                cornerRadius = 22.dp
-            )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onBack()
-                },
-                shape = CircleShape,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .size(48.dp)
-                    .liquidGlassPanel(
-                        shape = CircleShape,
-                        cornerRadius = 24.dp,
-                        isDark = effectiveDark,
-                        accent = accentColor,
-                        secondaryAccent = RoyalBlueAccent
-                    )
-                    .testTag("settings_subpage_back_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = backContentDesc,
-                        tint = accentColor,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .liquidGlassPanel(
-                        shape = RoundedCornerShape(13.dp),
-                        cornerRadius = 13.dp,
-                        isDark = effectiveDark,
-                        accent = accentColor,
-                        secondaryAccent = RoyalBlueAccent,
-                        isSelected = true,
-                        softTintWhenSelected = true
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textSecondary,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(6.dp))
-
-            Surface(
-                shape = CircleShape,
-                color = accentColor.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
-            ) {
-                Text(
-                    text = badgeText,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = accentColor,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun AccessRoleHubTabChip(
     label: String,
     icon: ImageVector,
@@ -1466,170 +1192,6 @@ private fun CapabilityBadgeChip(
                 fontWeight = FontWeight.SemiBold,
                 color = accent,
                 maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun HubMetricMiniCard(
-    value: String,
-    label: String,
-    accent: Color,
-    effectiveDark: Boolean,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .liquidGlassPanel(
-                shape = RoundedCornerShape(16.dp),
-                cornerRadius = 16.dp,
-                isDark = effectiveDark,
-                accent = accent,
-                secondaryAccent = accent,
-                isSelected = true,
-                softTintWhenSelected = true
-            )
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = value,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Black,
-                color = accent
-            )
-            Text(
-                text = label,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (effectiveDark) Color(0xFFE2E8F0) else SlateTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun HubModuleLaunchCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    accent: Color,
-    badgeText: String?,
-    badgeColor: Color,
-    effectiveDark: Boolean,
-    textPrimary: Color,
-    textSecondary: Color,
-    haptic: HapticFeedback,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val isLivingLuxury = LocalLivingLuxuryMode.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "hubModuleCardScale"
-    )
-
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(20.dp),
-        color = Color.Transparent,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 64.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .liquidGlass(
-                shape = RoundedCornerShape(20.dp),
-                elevation = if (isLivingLuxury) 6.dp else 4.dp,
-                borderAlpha = 0.90f,
-                isDark = effectiveDark,
-                cornerRadius = 20.dp
-            )
-            .testTag(testTag)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .liquidGlassPanel(
-                        shape = RoundedCornerShape(14.dp),
-                        cornerRadius = 14.dp,
-                        isDark = effectiveDark,
-                        accent = accent,
-                        secondaryAccent = RoyalBlueAccent,
-                        isSelected = true,
-                        softTintWhenSelected = true
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = title,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (!badgeText.isNullOrBlank()) {
-                        Surface(shape = CircleShape, color = badgeColor) {
-                            Text(
-                                text = badgeText,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color.White,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = textSecondary,
-                modifier = Modifier.size(20.dp)
             )
         }
     }

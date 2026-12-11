@@ -393,40 +393,17 @@ fun SideNavigationDrawerContent(
                     }
                     val headerPrimary = accentCyan
 
-                    // Role Status, Workspace Security & Account Hub Navigation Card
-                    val roleBadgeText = AppStrings.get(
-                        if (isReadOnly) "role_user_badge"
-                        else if (isSuperAdmin) "super_admin_badge"
-                        else "role_admin_badge",
-                        currentLang
-                    )
-                    val pendingJoinCount = remember(workspaceMembers) {
-                        workspaceMembers.count { it.status == WorkspaceMemberStatus.PENDING }
-                    }
-                    val livePendingAdminRequests = remember(adminAccessRequests, pendingAdminRequestsCount) {
-                        val listCount = adminAccessRequests.count { it.status == AdminAccountStatus.PENDING }
-                        maxOf(listCount, pendingAdminRequestsCount)
-                    }
-                    val combinedHubBadgeCount = if (!isReadOnly) {
-                        pendingJoinCount + (if (isSuperAdmin) livePendingAdminRequests else 0)
-                    } else 0
                     val roleItemAccent = when {
                         isReadOnly -> EmeraldSuccess
                         isSuperAdmin -> PurpleAccent
                         else -> RoyalBlueAccent
                     }
+                    val chevronTint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B)
                     DrawerNavigationItem(
                         icon = if (isReadOnly) Icons.Default.Person else Icons.Default.AdminPanelSettings,
                         iconTint = roleItemAccent,
                         title = AppStrings.get("role_switch_title", currentLang),
-                        subtitle = if (isReadOnly && selectedUserPersonnel != null) {
-                            "$roleBadgeText • ${selectedUserPersonnel.getLocalizedName(currentLang)}"
-                        } else if (!isReadOnly) {
-                            val keyPrefix = workspaceConfig?.keyCode?.takeIf { it.isNotBlank() }?.let { "$it • " }.orEmpty()
-                            "$roleBadgeText • $keyPrefix${AppStrings.get("access_role_hub_sub_admin", currentLang)}"
-                        } else {
-                            roleBadgeText
-                        },
+                        subtitle = null,
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = {
@@ -434,46 +411,22 @@ fun SideNavigationDrawerContent(
                             currentRoute = SettingsRoute.ACCESS_ROLE
                         },
                         trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (combinedHubBadgeCount > 0) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = AmberWarning
-                                    ) {
-                                        Text(
-                                            text = if (combinedHubBadgeCount > 99) "99+" else "$combinedHubBadgeCount",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = chevronTint,
+                                modifier = Modifier.size(20.dp)
+                            )
                         },
                         testTag = "settings_nav_switch_role"
                     )
 
                     if (isReadOnly && !isUserPersonaLocked && onChangeUserPersona != null) {
-                        val personaSubtitle = if (selectedUserPersonnel != null) {
-                            "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}"
-                        } else {
-                            AppStrings.get("user_select_persona_none", currentLang)
-                        }
                         DrawerNavigationItem(
                             icon = Icons.Default.Person,
                             iconTint = accentCyan,
                             title = AppStrings.get("user_select_persona_change_title", currentLang),
-                            subtitle = personaSubtitle,
+                            subtitle = null,
                             isDarkMode = isDarkMode,
                             haptic = haptic,
                             onClick = onChangeUserPersona,
@@ -481,7 +434,7 @@ fun SideNavigationDrawerContent(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                    tint = chevronTint,
                                     modifier = Modifier.size(20.dp)
                                 )
                             },
@@ -511,7 +464,7 @@ fun SideNavigationDrawerContent(
                             icon = Icons.AutoMirrored.Filled.Undo,
                             iconTint = AmberWarning,
                             title = AppStrings.get("undo_btn", currentLang),
-                            subtitle = lastUndo?.getDescription(currentLang),
+                            subtitle = null,
                             isDarkMode = isDarkMode,
                             haptic = haptic,
                             onClick = onUndo,
@@ -519,77 +472,26 @@ fun SideNavigationDrawerContent(
                         )
                     }
 
-                    // SECTION 2: Appearance & Language
-                    LiquidGlassSectionHighlight(
-                        title = AppStrings.get("settings_sec_appearance", currentLang),
-                        icon = Icons.Default.Palette,
-                        accent = headerPrimary,
-                        isDark = effectiveDark
-                    )
-
                     DrawerNavigationItem(
                         icon = Icons.Default.Language,
                         iconTint = accentCyan,
                         title = AppStrings.get("settings_cat_language", currentLang),
-                        subtitle = currentLang.displayName,
+                        subtitle = null,
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = { currentRoute = SettingsRoute.LANGUAGE },
                         trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.liquidGlassPanel(
-                                        shape = RoundedCornerShape(50.dp),
-                                        cornerRadius = 50.dp,
-                                        isDark = effectiveDark,
-                                        accent = accentCyan,
-                                        secondaryAccent = accentCyan,
-                                        isSelected = true,
-                                        softTintWhenSelected = true
-                                    )
-                                ) {
-                                    Text(
-                                        text = currentLang.name.take(2),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = accentCyan,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = chevronTint,
+                                modifier = Modifier.size(20.dp)
+                            )
                         },
                         testTag = "settings_nav_language"
                     )
 
-                    DrawerNavigationItem(
-                        icon = Icons.Default.Palette,
-                        iconTint = headerPrimary,
-                        title = AppStrings.get("settings_cat_appearance", currentLang),
-                        subtitle = AppStrings.get("settings_cat_appearance_sub", currentLang),
-                        isDarkMode = isDarkMode,
-                        haptic = haptic,
-                        onClick = { currentRoute = SettingsRoute.APPEARANCE },
-                        trailingContent = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        testTag = "settings_nav_appearance"
-                    )
-
-                    // SECTION 3: Security, Alerts & Data Management
+                    // SECTION 2: Security, Alerts & Data Management
                     LiquidGlassSectionHighlight(
                         title = AppStrings.get("settings_sec_security", currentLang),
                         icon = Icons.Default.Shield,
@@ -601,30 +503,17 @@ fun SideNavigationDrawerContent(
                         icon = Icons.Default.Shield,
                         iconTint = EmeraldSuccess,
                         title = AppStrings.get("settings_cat_security", currentLang),
-                        subtitle = AppStrings.get("settings_cat_security_sub", currentLang),
+                        subtitle = null,
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = { currentRoute = SettingsRoute.SECURITY },
                         trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                if (isBiometricEnabled || isNoScreenshotEnabled) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(EmeraldSuccess)
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = chevronTint,
+                                modifier = Modifier.size(20.dp)
+                            )
                         },
                         testTag = "settings_nav_security"
                     )
@@ -633,41 +522,17 @@ fun SideNavigationDrawerContent(
                         icon = Icons.Default.NotificationsActive,
                         iconTint = headerPrimary,
                         title = AppStrings.get("settings_cat_notifications", currentLang),
-                        subtitle = AppStrings.get("settings_cat_notifications_sub", currentLang),
+                        subtitle = null,
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = { currentRoute = SettingsRoute.NOTIFICATIONS },
                         trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.liquidGlassPanel(
-                                        shape = RoundedCornerShape(50.dp),
-                                        cornerRadius = 50.dp,
-                                        isDark = effectiveDark,
-                                        accent = headerPrimary,
-                                        secondaryAccent = headerPrimary,
-                                        isSelected = true,
-                                        softTintWhenSelected = true
-                                    )
-                                ) {
-                                    Text(
-                                        text = "$dutyThreshold ${AppStrings.get("days", currentLang)}",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = headerPrimary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = chevronTint,
+                                modifier = Modifier.size(20.dp)
+                            )
                         },
                         testTag = "settings_nav_notifications"
                     )
@@ -677,46 +542,46 @@ fun SideNavigationDrawerContent(
                             icon = Icons.Default.DeleteSweep,
                             iconTint = CoralRedAccent,
                             title = AppStrings.get("trash_bin_title", currentLang),
-                            subtitle = AppStrings.get("trash_bin_sub", currentLang),
+                            subtitle = null,
                             isDarkMode = isDarkMode,
                             haptic = haptic,
                             onClick = onOpenTrashBin,
                             trailingContent = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (trashedCount > 0) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = CoralRedAccent
-                                        ) {
-                                            Text(
-                                                text = if (trashedCount > 99) "99+" else "$trashedCount",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Black,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = chevronTint,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             },
                             testTag = "settings_nav_trash_bin"
                         )
                     }
 
                     DrawerNavigationItem(
+                        icon = Icons.Default.Palette,
+                        iconTint = headerPrimary,
+                        title = AppStrings.get("settings_cat_appearance", currentLang),
+                        subtitle = null,
+                        isDarkMode = isDarkMode,
+                        haptic = haptic,
+                        onClick = { currentRoute = SettingsRoute.APPEARANCE },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = chevronTint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        testTag = "settings_nav_appearance"
+                    )
+
+                    DrawerNavigationItem(
                         icon = Icons.Default.CloudSync,
                         iconTint = RoyalBlueAccent,
                         title = AppStrings.get("settings_cat_backup", currentLang),
-                        subtitle = AppStrings.get("settings_cat_backup_sub", currentLang),
+                        subtitle = null,
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = { currentRoute = SettingsRoute.BACKUP_RESTORE },
@@ -724,7 +589,7 @@ fun SideNavigationDrawerContent(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                tint = chevronTint,
                                 modifier = Modifier.size(20.dp)
                             )
                         },
@@ -743,34 +608,17 @@ fun SideNavigationDrawerContent(
                         icon = Icons.Default.RocketLaunch,
                         iconTint = accentCyan,
                         title = AppStrings.get("update_menu_title", currentLang),
-                        subtitle = if (availableUpdateVersion != null) {
-                            "${AppStrings.get("update_available_sub", currentLang)} • v$availableUpdateVersion"
-                        } else {
-                            "${AppStrings.get("update_menu_sub", currentLang)} (v${BuildConfig.VERSION_NAME})"
-                        },
+                        subtitle = null,
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = onCheckUpdate,
                         trailingContent = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (availableUpdateVersion != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(EmeraldSuccess)
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = chevronTint,
+                                modifier = Modifier.size(20.dp)
+                            )
                         },
                         testTag = "drawer_update_item"
                     )
@@ -779,7 +627,7 @@ fun SideNavigationDrawerContent(
                         icon = Icons.Default.Info,
                         iconTint = RoyalBlueAccent,
                         title = AppStrings.get("developer_info", currentLang),
-                        subtitle = "Developed by Charfeddine Ka",
+                        subtitle = null,
                         isDarkMode = isDarkMode,
                         haptic = haptic,
                         onClick = onOpenDeveloper,
@@ -787,7 +635,7 @@ fun SideNavigationDrawerContent(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                tint = chevronTint,
                                 modifier = Modifier.size(20.dp)
                             )
                         },
