@@ -100,20 +100,21 @@ class SettingsRedesignRobolectricTest {
 
         composeRule.waitForIdle()
 
-        // 1. Top Header shows App Title & NO Version number or Tap-to-open-Language text inside header card
-        composeRule.onNodeWithTag("drawer_header_language_card").assertIsDisplayed()
-        composeRule.onNodeWithText("ريسبيت").assertIsDisplayed()
+        // 1. Settings Home starts cleanly with Account card (no Respite branding header card)
+        composeRule.onNodeWithTag("drawer_header_language_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_nav_switch_role").assertIsDisplayed()
+        composeRule.onNodeWithText("الحساب").assertIsDisplayed()
         composeRule.onNodeWithText("Version:", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("(${BuildConfig.VERSION_CODE})", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Tap to open Language Settings", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("اضغط هنا لتغيير لغة التطبيق", substring = true).assertDoesNotExist()
 
-        // Verify Language button is directly below the app header card, followed by the remaining categories
+        // Verify Language button is below the Account card, followed by the remaining categories
         composeRule.onNodeWithTag("settings_nav_language").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("اللغة").assertIsDisplayed()
-        val headerBounds = composeRule.onNodeWithTag("drawer_header_language_card").getBoundsInRoot()
+        val accountBounds = composeRule.onNodeWithTag("settings_nav_switch_role").getBoundsInRoot()
         val langNavBounds = composeRule.onNodeWithTag("settings_nav_language").getBoundsInRoot()
-        assertTrue(headerBounds.bottom <= langNavBounds.top + 1.dp)
+        assertTrue(accountBounds.bottom <= langNavBounds.top + 1.dp)
 
         composeRule.onNodeWithTag("settings_nav_appearance").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_nav_security").performScrollTo().assertIsDisplayed()

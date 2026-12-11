@@ -17,7 +17,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -110,17 +109,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -128,7 +123,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
-import com.example.R
 import com.example.cloud.AdminAccessRequest
 import com.example.cloud.AdminAccountStatus
 import com.example.cloud.AdminActivationCodeEntry
@@ -151,7 +145,6 @@ import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DarkNavyBg
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.PurpleAccent
@@ -398,88 +391,7 @@ fun SideNavigationDrawerContent(
                     if (isFullScreenPage && topBarClearance > 0.dp) {
                         Spacer(modifier = Modifier.height(topBarClearance))
                     }
-                    // SECTION 1: App Identity Header Card
                     val headerPrimary = accentCyan
-                    val textPrimary = activeThemePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = if (isFullScreenPage) 60.dp else 82.dp)
-                            .liquidGlass(
-                                shape = RoundedCornerShape(if (isFullScreenPage) 20.dp else 24.dp),
-                                elevation = if (isFullScreenPage) 4.dp else 6.dp,
-                                borderAlpha = 0.92f,
-                                isDark = effectiveDark,
-                                cornerRadius = if (isFullScreenPage) 20.dp else 24.dp
-                            )
-                            .testTag("drawer_header_language_card")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(if (isFullScreenPage) 10.dp else 14.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(if (isFullScreenPage) 42.dp else 56.dp)
-                                    .liquidGlassPanel(
-                                        shape = RoundedCornerShape(if (isFullScreenPage) 13.dp else 16.dp),
-                                        cornerRadius = if (isFullScreenPage) 13.dp else 16.dp,
-                                        isDark = effectiveDark,
-                                        accent = headerPrimary,
-                                        secondaryAccent = RoyalBlueAccent,
-                                        isSelected = true,
-                                        softTintWhenSelected = true
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.app_logo),
-                                    contentDescription = AppStrings.get("app_icon_desc", currentLang),
-                                    contentScale = ContentScale.Fit,
-                                    colorFilter = ColorFilter.tint(
-                                        if (effectiveDark) Color.White else MaterialTheme.colorScheme.primary
-                                    ),
-                                    modifier = Modifier.size(
-                                        width = if (isFullScreenPage) 30.dp else 44.dp,
-                                        height = if (isFullScreenPage) 28.dp else 38.dp
-                                    )
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(if (isFullScreenPage) 10.dp else 12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                val isArabicTitle = currentLang == AppLanguage.ARABIC
-                                Text(
-                                    text = AppStrings.get("app_title", currentLang),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = if (isArabicTitle) KufiArabicBrandFontFamily else FontFamily.Default,
-                                        fontSize = if (isFullScreenPage) {
-                                            if (isArabicTitle) 17.sp else 15.5.sp
-                                        } else {
-                                            if (isArabicTitle) 21.sp else 17.sp
-                                        },
-                                        lineHeight = if (isFullScreenPage) 21.sp else if (isArabicTitle) 26.sp else 22.sp
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = AppStrings.get("app_subtitle", currentLang),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = headerPrimary,
-                                    fontSize = 11.sp,
-                                    maxLines = if (isFullScreenPage) 1 else 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
 
                     // Role Status, Workspace Security & Account Hub Navigation Card
                     val roleBadgeText = AppStrings.get(
