@@ -524,6 +524,7 @@ fun AuthPillTextField(
     isPassword: Boolean = false,
     passwordVisible: Boolean = false,
     onTogglePasswordVisibility: (() -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Email,
     imeAction: ImeAction = ImeAction.Next,
@@ -604,22 +605,24 @@ fun AuthPillTextField(
                 modifier = Modifier.size(20.dp)
             )
         },
-        trailingIcon = if (isPassword && onTogglePasswordVisibility != null) {
-            {
-                IconButton(
-                    onClick = onTogglePasswordVisibility,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(
-                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = null,
-                        tint = hintColor,
-                        modifier = Modifier.size(20.dp)
-                    )
+        trailingIcon = when {
+            trailingAction != null -> trailingAction
+            isPassword && onTogglePasswordVisibility != null -> {
+                {
+                    IconButton(
+                        onClick = onTogglePasswordVisibility,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = hintColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
-        } else {
-            null
+            else -> null
         },
         visualTransformation = if (isPassword && !passwordVisible) {
             PasswordVisualTransformation()
@@ -904,9 +907,10 @@ fun AuthRememberLoginToggle(
         Text(
             text = label,
             color = labelColor,
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

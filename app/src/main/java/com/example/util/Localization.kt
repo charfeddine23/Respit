@@ -1002,8 +1002,8 @@ object AppStrings {
         "user_login_prekey_step_title" to "1. مفتاح مساحة العمل (إلزامي للانضمام الجديد)",
         "user_login_prekey_hint" to "مثال: A7K9-M2P4",
         "user_login_prekey_valid" to "تنسيق المفتاح صحيح — يمكنك المتابعة بحساب Google",
-        "user_login_prekey_required_hint" to "أدخل مفتاح المساحة (8 أحرف) أو امسح QR لتفعيل زر الدخول عبر Google",
-        "user_login_returning_toggle" to "مسجّل مسبقاً / دخول سريع بدون إدخال المفتاح",
+        "user_login_prekey_required_hint" to "أدخل مفتاح مساحة العمل أو امسح رمز QR للانضمام",
+        "user_login_returning_toggle" to "مفعّل مسبقاً",
 
         // Admin Activation Gate (16-Char XXXX-XXXX-XXXX-XXXX)
         "admin_gate_badge" to "تفعيل صلاحية المسؤول",
@@ -2060,8 +2060,8 @@ object AppStrings {
         "user_login_prekey_step_title" to "1. Clé de l'espace de travail (requise)",
         "user_login_prekey_hint" to "Ex : A7K9-M2P4",
         "user_login_prekey_valid" to "Format valide — vous pouvez continuer avec Google",
-        "user_login_prekey_required_hint" to "Saisissez la clé à 8 caractères ou scannez le QR pour débloquer Google",
-        "user_login_returning_toggle" to "Déjà activé / Connexion rapide sans resaisir la clé",
+        "user_login_prekey_required_hint" to "Saisissez la clé de l'espace ou scannez le QR Code pour rejoindre",
+        "user_login_returning_toggle" to "Déjà activé",
 
         // Admin Activation Gate (16-Char XXXX-XXXX-XXXX-XXXX)
         "admin_gate_badge" to "Activation Administrateur",
@@ -3119,8 +3119,8 @@ object AppStrings {
         "user_login_prekey_step_title" to "1. Workspace Key (Required for New Join)",
         "user_login_prekey_hint" to "e.g. A7K9-M2P4",
         "user_login_prekey_valid" to "Valid key format — ready to continue with Google",
-        "user_login_prekey_required_hint" to "Enter the 8-character workspace key or scan its QR to enable Google Sign-In",
-        "user_login_returning_toggle" to "Already activated / Quick Sign-In without key",
+        "user_login_prekey_required_hint" to "Enter the workspace key or scan the QR Code to join",
+        "user_login_returning_toggle" to "Already activated",
 
         // Admin Activation Gate (16-Char XXXX-XXXX-XXXX-XXXX)
         "admin_gate_badge" to "Administrator Activation",
@@ -4176,8 +4176,8 @@ object AppStrings {
         "user_login_prekey_step_title" to "1. Tasarut n tallunt n umahil (ilaq)",
         "user_login_prekey_hint" to "Amedya: A7K9-M2P4",
         "user_login_prekey_valid" to "Talɣa n tsarut tṣeḥḥa — tzemreḍ ad tkemleḍ s Google",
-        "user_login_prekey_required_hint" to "Sekcem tasarut n 8 isekkilen neɣ smekti QR i uselɣed n tqeffalt Google",
-        "user_login_returning_toggle" to "Yettwaselɣed yakan / Anekcum s tɣawla",
+        "user_login_prekey_required_hint" to "Sekcem tasarut n tallunt neɣ smekti QR i wakken ad tekcmeḍ",
+        "user_login_returning_toggle" to "Yettwaselɣed yakan",
 
         // Admin Activation Gate (16-Char XXXX-XXXX-XXXX-XXXX)
         "admin_gate_badge" to "Aselɣed n Unedbal",

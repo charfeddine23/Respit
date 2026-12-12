@@ -193,7 +193,7 @@ fun UserLoginScreen(
                                 isDark = effectiveDark,
                                 appTitle = AppStrings.get("app_title", currentLang),
                                 title = AppStrings.get("user_login_google_title", currentLang),
-                                subtitle = AppStrings.get("user_login_google_subtitle", currentLang),
+                                subtitle = null,
                                 showLogoCircle = true
                             )
 
@@ -217,7 +217,7 @@ fun UserLoginScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = AppStrings.get("user_login_activation_note", currentLang),
+                                        text = AppStrings.get("user_login_google_subtitle", currentLang),
                                         color = textSecondary,
                                         fontSize = 12.sp,
                                         lineHeight = 17.sp,
@@ -242,6 +242,22 @@ fun UserLoginScreen(
                                     },
                                     placeholder = AppStrings.get("user_login_prekey_hint", currentLang),
                                     leadingIcon = Icons.Default.Key,
+                                    trailingAction = {
+                                        IconButton(
+                                            onClick = { showQrScanner = true },
+                                            enabled = !isSigningIn,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("user_login_scan_qr_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.QrCodeScanner,
+                                                contentDescription = AppStrings.get("activation_scan_qr_btn", currentLang),
+                                                tint = brandAccent,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        }
+                                    },
                                     isDark = effectiveDark,
                                     keyboardType = KeyboardType.Ascii,
                                     imeAction = ImeAction.Done,
@@ -275,49 +291,33 @@ fun UserLoginScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-
-                                OutlinedButton(
-                                    onClick = { showQrScanner = true },
-                                    enabled = !isSigningIn,
-                                    shape = RoundedCornerShape(50),
-                                    border = BorderStroke(1.2.dp, secondaryAccent.copy(alpha = 0.65f)),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("user_login_scan_qr_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.QrCodeScanner,
-                                        contentDescription = null,
-                                        tint = brandAccent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = AppStrings.get("activation_scan_qr_btn", currentLang),
-                                        color = textPrimary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
                             }
 
-                            AuthRememberLoginToggle(
-                                checked = isReturningUserMode,
-                                onCheckedChange = { isReturningUserMode = it },
-                                label = AppStrings.get("user_login_returning_toggle", currentLang),
-                                isDark = effectiveDark,
-                                enabled = !isSigningIn,
-                                testTag = "user_login_returning_toggle"
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AuthRememberLoginToggle(
+                                    checked = isReturningUserMode,
+                                    onCheckedChange = { isReturningUserMode = it },
+                                    label = AppStrings.get("user_login_returning_toggle", currentLang),
+                                    isDark = effectiveDark,
+                                    enabled = !isSigningIn,
+                                    testTag = "user_login_returning_toggle",
+                                    modifier = Modifier.weight(1f)
+                                )
 
-                            AuthRememberLoginToggle(
-                                checked = rememberLogin,
-                                onCheckedChange = { rememberLogin = it },
-                                label = AppStrings.get("auth_remember_login", currentLang),
-                                isDark = effectiveDark,
-                                enabled = !isSigningIn,
-                                testTag = "user_login_remember_checkbox"
-                            )
+                                AuthRememberLoginToggle(
+                                    checked = rememberLogin,
+                                    onCheckedChange = { rememberLogin = it },
+                                    label = AppStrings.get("auth_remember_login", currentLang),
+                                    isDark = effectiveDark,
+                                    enabled = !isSigningIn,
+                                    testTag = "user_login_remember_checkbox",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
 
                             if (!infoMessage.isNullOrBlank()) {
                                 AuthFeedbackBanner(
