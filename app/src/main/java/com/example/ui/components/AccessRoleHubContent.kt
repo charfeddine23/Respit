@@ -18,6 +18,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -32,28 +34,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.EventAvailable
-import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ScreenshotMonitor
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +74,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -235,7 +229,7 @@ fun AccessRoleHubContent(
                     .padding(
                         start = 16.dp,
                         end = 16.dp,
-                        top = if (isFullScreenPage) 12.dp else 16.dp,
+                        top = if (isFullScreenPage) 0.dp else 16.dp,
                         bottom = if (!isReadOnly) 6.dp else 0.dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -511,6 +505,7 @@ private fun AccessRoleOverviewTab(
     onSwitchRole: () -> Unit
 ) {
     val overviewScroll = rememberScrollState()
+    val preset = LocalThemePreset.current
     val resolvedEmailDisplay = signedInUserEmail?.takeIf { it.isNotBlank() }
         ?: cloudSyncState.signedInEmail?.takeIf { it.isNotBlank() }
         ?: if (!isReadOnly) AppStrings.get("access_role_local_guest_account", currentLang) else null
@@ -539,14 +534,6 @@ private fun AccessRoleOverviewTab(
         if (isReadOnly) "role_user_title" else "role_admin_title",
         currentLang
     )
-    val accountBadge = AppStrings.get(
-        if (isReadOnly) "role_user_badge" else "role_admin_badge",
-        currentLang
-    )
-    val accountPermissionsDesc = AppStrings.get(
-        if (isReadOnly) "role_user_desc" else "role_admin_desc",
-        currentLang
-    )
     val activeWorkspaceKey = if (isReadOnly) userWorkspaceKeyCode else workspaceConfig?.keyCode.orEmpty()
     val locale = remember(currentLang) {
         when (currentLang) {
@@ -556,620 +543,674 @@ private fun AccessRoleOverviewTab(
             AppLanguage.ENGLISH -> Locale.ENGLISH
         }
     }
-    val dateTimeFormatter = remember(locale) { SimpleDateFormat("dd MMM yyyy • HH:mm", locale) }
+    val dateTimeFormatter = remember(locale) { SimpleDateFormat("MMM dd, yyyy", locale) }
+
+    val syncIcon = when (cloudSyncState.phase) {
+        CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
+        CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
+        CloudSyncPhase.OFFLINE_PENDING,
+        CloudSyncPhase.ERROR,
+        CloudSyncPhase.IDLE,
+        CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
+    }
+    val syncTint = when (cloudSyncState.phase) {
+        CloudSyncPhase.SYNCED -> EmeraldSuccess
+        CloudSyncPhase.SYNCING -> accentCyan
+        CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
+        CloudSyncPhase.ERROR -> RedDanger
+        CloudSyncPhase.IDLE,
+        CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
+    }
+    val syncShortBadge = when (cloudSyncState.phase) {
+        CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_badge_synced", currentLang)
+        CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_badge_syncing", currentLang)
+        CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_badge_offline", currentLang)
+        CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_badge_error", currentLang)
+        CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_badge_guest", currentLang)
+        CloudSyncPhase.IDLE -> AppStrings.get("cloud_sync_title", currentLang)
+    }
+    val syncLabel = when (cloudSyncState.phase) {
+        CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_synced", currentLang)
+        CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_syncing", currentLang)
+        CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_offline", currentLang)
+        CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_error", currentLang)
+        CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_guest", currentLang)
+        CloudSyncPhase.IDLE -> AppStrings.get("cloud_sync_title", currentLang)
+    }
+    val syncSubtext = if (!isReadOnly && cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST && cloudSyncState.lastSyncTimeMillis > 0L) {
+        dateTimeFormatter.format(Date(cloudSyncState.lastSyncTimeMillis))
+    } else {
+        null
+    }
+
+    val bannerBrush = remember(effectiveDark, roleAccent, accentCyan, preset?.id) {
+        val start = if (preset != null) roleAccent else Color(0xFF8B7FF7)
+        val end = if (preset != null) accentCyan else Color(0xFFA095FA)
+        Brush.horizontalGradient(
+            listOf(
+                start.copy(alpha = if (effectiveDark) 0.85f else 0.94f),
+                end.copy(alpha = if (effectiveDark) 0.78f else 0.90f)
+            )
+        )
+    }
+    val sheetBg = if (effectiveDark) {
+        (preset?.surfacePrimary ?: Color(0xFF121C2D))
+    } else {
+        Color.White
+    }
+    val sheetBorder = if (effectiveDark) Color.White.copy(alpha = 0.08f) else Color(0xFFEAECEF)
+    val pillSurfaceBg = if (effectiveDark) Color.White.copy(alpha = 0.08f) else Color(0xFFF2F3F5)
+    val rowSurfaceBg = if (effectiveDark) Color.White.copy(alpha = 0.04f) else Color.White
+    val rowBorderColor = if (effectiveDark) Color.White.copy(alpha = 0.09f) else Color(0xFFE6E8EC)
+    val headerTextColor = contrastOnAccent(if (preset != null) roleAccent else Color(0xFF8B7FF7))
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(overviewScroll)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        // 1. Hero Account Identity & Role Glass Card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .liquidGlass(
-                    shape = RoundedCornerShape(24.dp),
-                    elevation = 7.dp,
-                    borderAlpha = 0.92f,
-                    isDark = effectiveDark,
-                    cornerRadius = 24.dp
-                )
+                .clip(RoundedCornerShape(26.dp))
+                .border(1.dp, sheetBorder, RoundedCornerShape(26.dp))
+                .background(sheetBg)
                 .testTag("access_role_account_card")
         ) {
-            Column(
+            // Top Colored Header Banner
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("account_profile_hero_card")
+                    .height(78.dp)
+                    .background(bannerBrush)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                // Gradient Top Banner with Google Avatar & Badges
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    roleAccent.copy(alpha = if (effectiveDark) 0.34f else 0.18f),
-                                    accentCyan.copy(alpha = if (effectiveDark) 0.18f else 0.08f)
-                                )
-                            )
-                        )
-                        .padding(16.dp)
+                        .align(Alignment.TopCenter),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    Text(
+                        text = AppStrings.get("access_role_tab_overview", currentLang),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = headerTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!isReadOnly && cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTriggerCloudSync()
+                                },
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = AppStrings.get("account_sync_now_btn", currentLang),
+                                        tint = SlateTextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else if (isReadOnly && !isUserPersonaLocked && onChangeUserPersona != null) {
+                            Surface(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onChangeUserPersona()
+                                },
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.SwapHoriz,
+                                        contentDescription = AppStrings.get("account_switch_persona_btn", currentLang),
+                                        tint = SlateTextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchRole()
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                                    contentDescription = AppStrings.get("logout_btn", currentLang),
+                                    tint = RedDanger,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Overlapping Curved White/Dark Sheet
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = sheetBg,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 52.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // 1. Side-by-Side Rounded-Square Photo & Identity
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("account_profile_hero_card"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         GoogleAccountAvatar(
                             photoUrl = accountPhotoUrl,
                             contentDescription = resolvedDisplayName,
+                            shape = RoundedCornerShape(18.dp),
                             fallbackIcon = when {
                                 isReadOnly -> Icons.Default.Person
                                 isSuperAdmin -> Icons.Default.Security
                                 else -> Icons.Default.AdminPanelSettings
                             },
                             fallbackIconTint = Color.White,
-                            fallbackIconSize = 30.dp,
+                            fallbackIconSize = 32.dp,
                             backgroundBrush = Brush.linearGradient(
                                 listOf(
                                     roleAccent,
                                     if (isReadOnly) accentCyan else PurpleAccent
                                 )
                             ),
-                            modifier = Modifier
-                                .size(60.dp)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    shape = CircleShape
-                                )
+                            modifier = Modifier.size(74.dp)
                         )
 
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = AppStrings.get("access_role_account_section", currentLang),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = roleAccent
-                            )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
                             Text(
                                 text = accountIdentityDisplay,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.5.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = textPrimary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("access_role_account_email_text")
+                                modifier = Modifier.testTag("account_display_name_value")
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+
+                            if (!resolvedEmailDisplay.isNullOrBlank()) {
+                                Text(
+                                    text = resolvedEmailDisplay,
+                                    fontSize = 13.sp,
+                                    color = textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("account_email_value")
+                                )
+                            } else if (selectedUserPersonnel != null && selectedUserPersonnel.registrationNumber.isNotBlank()) {
+                                Text(
+                                    text = "#${selectedUserPersonnel.registrationNumber}",
+                                    fontSize = 13.sp,
+                                    color = textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (!isReadOnly && isSuperAdmin) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = roleAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f),
-                                    border = BorderStroke(1.dp, roleAccent.copy(alpha = 0.40f)),
-                                    modifier = Modifier.testTag("account_role_badge")
+                                    color = PurpleAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .testTag("account_super_admin_badge")
                                 ) {
                                     Text(
-                                        text = accountBadge,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = roleAccent,
+                                        text = AppStrings.get("super_admin_badge", currentLang),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (effectiveDark) Color(0xFFD8B4FE) else PurpleAccent,
                                         modifier = Modifier
                                             .padding(horizontal = 10.dp, vertical = 3.dp)
-                                            .testTag("access_role_type_badge")
+                                            .testTag("access_role_super_admin_badge")
                                     )
                                 }
-                                if (!isReadOnly && isSuperAdmin) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = PurpleAccent.copy(alpha = if (effectiveDark) 0.26f else 0.14f),
-                                        border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.42f)),
-                                        modifier = Modifier.testTag("account_super_admin_badge")
+                            }
+                        }
+                    }
+
+                    // 2. Two Equal Soft Rounded Pill Chips
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = pillSurfaceBg,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 38.dp)
+                                .testTag("account_role_badge")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = accountTypeTitle,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("access_role_account_type_text")
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = pillSurfaceBg,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 38.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                if (activeWorkspaceKey.isNotBlank()) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = activeWorkspaceKey,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.6.sp,
+                                            color = textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.testTag("account_workspace_key_value")
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = if (isReadOnly && selectedUserPersonnel != null) {
+                                            "$effectiveDaysSinceDuty ${AppStrings.get("days", currentLang)}"
+                                        } else {
+                                            syncShortBadge
+                                        },
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Clean Editorial Summary ("About" style)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = AppStrings.get("account_identity_section", currentLang),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
+                        )
+
+                        if (isReadOnly) {
+                            Text(
+                                text = AppStrings.get("role_readonly_notice", currentLang),
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                color = textSecondary,
+                                modifier = Modifier.testTag("account_readonly_banner")
+                            )
+                        } else {
+                            val workspaceLine = workspaceConfig?.workspaceTitle
+                                ?.takeIf { it.isNotBlank() }
+                                ?: AppStrings.get("cloud_sync_synced", currentLang)
+                            Text(
+                                text = workspaceLine,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp,
+                                color = textSecondary
+                            )
+                        }
+                    }
+
+                    // 4. Clean Pastel-Icon Activity Rows ("Upcoming activities" style)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = AppStrings.get("account_sync_section", currentLang),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary
+                        )
+
+                        // Row 1: Cloud Sync Status
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = rowSurfaceBg,
+                            border = BorderStroke(1.dp, rowBorderColor),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("account_sync_security_card")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(syncTint.copy(alpha = if (effectiveDark) 0.20f else 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = syncIcon,
+                                        contentDescription = null,
+                                        tint = syncTint,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
-                                            text = AppStrings.get("super_admin_badge", currentLang),
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (effectiveDark) Color(0xFFD8B4FE) else PurpleAccent,
-                                            modifier = Modifier
-                                                .padding(horizontal = 9.dp, vertical = 3.dp)
-                                                .testTag("access_role_super_admin_badge")
+                                            text = syncShortBadge,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (!syncSubtext.isNullOrBlank()) {
+                                            Text(
+                                                text = syncSubtext,
+                                                fontSize = 11.5.sp,
+                                                color = textSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = syncLabel,
+                                        fontSize = 12.5.sp,
+                                        color = textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (!isReadOnly && cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onTriggerCloudSync()
+                                            }
+                                            .testTag("account_sync_now_btn"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = AppStrings.get("account_sync_now_btn", currentLang),
+                                            tint = textSecondary,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                // Read-only notice + Identity Metadata Rows
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (isReadOnly) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("account_readonly_banner"),
-                            shape = RoundedCornerShape(14.dp),
-                            color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.14f else 0.09f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Row 2: Linked Personnel Member (when applicable)
+                        if (selectedUserPersonnel != null || (isReadOnly && onChangeUserPersona != null)) {
+                            val isEligible = selectedUserPersonnel != null &&
+                                selectedUserPersonnel.isReturnedToDuty &&
+                                effectiveDaysSinceDuty >= dutyThresholdDays
+                            val statusKey = when {
+                                selectedUserPersonnel == null -> null
+                                selectedUserPersonnel.status == LeaveStatus.AT_HOME -> "badge_at_home"
+                                selectedUserPersonnel.status == LeaveStatus.RETURNING_TODAY -> "badge_returning_today"
+                                selectedUserPersonnel.status == LeaveStatus.OVERDUE -> "badge_overdue"
+                                selectedUserPersonnel.status == LeaveStatus.ON_DUTY && isEligible -> "badge_eligible"
+                                selectedUserPersonnel.status == LeaveStatus.ON_DUTY -> "badge_on_duty"
+                                else -> "badge_upcoming"
+                            }
+                            val statusAccent = when {
+                                selectedUserPersonnel == null -> accentCyan
+                                selectedUserPersonnel.status == LeaveStatus.OVERDUE -> RedDanger
+                                selectedUserPersonnel.status == LeaveStatus.RETURNING_TODAY -> AmberWarning
+                                selectedUserPersonnel.status == LeaveStatus.ON_DUTY && isEligible -> EmeraldSuccess
+                                else -> roleAccent
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = rowSurfaceBg,
+                                border = BorderStroke(1.dp, rowBorderColor),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("account_linked_member_card")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = EmeraldSuccess,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = AppStrings.get("role_readonly_notice", currentLang),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = EmeraldSuccess
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(statusAccent.copy(alpha = if (effectiveDark) 0.20f else 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Person,
+                                            contentDescription = null,
+                                            tint = statusAccent,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        if (selectedUserPersonnel != null) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}",
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (statusKey != null) {
+                                                    Text(
+                                                        text = AppStrings.get(statusKey, currentLang),
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = statusAccent,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                            val detailLine = buildString {
+                                                if (selectedUserPersonnel.wilaya.isNotBlank()) {
+                                                    append(formatWilaya(selectedUserPersonnel.wilaya, currentLang, includeCode = false))
+                                                    append(" • ")
+                                                }
+                                                append("$effectiveDaysSinceDuty ${AppStrings.get("days", currentLang)}")
+                                                append(" • $leaveRecordsCount")
+                                            }
+                                            Text(
+                                                text = detailLine,
+                                                fontSize = 12.5.sp,
+                                                color = textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        } else {
+                                            Text(
+                                                text = AppStrings.get("user_select_persona_none", currentLang),
+                                                fontSize = 13.5.sp,
+                                                color = textSecondary,
+                                                maxLines = 2
+                                            )
+                                        }
+                                    }
+
+                                    if (isReadOnly && isUserPersonaLocked) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .testTag("account_persona_locked_badge"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Lock,
+                                                contentDescription = AppStrings.get("account_persona_locked_badge", currentLang),
+                                                tint = textSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else if (isReadOnly && !isUserPersonaLocked && onChangeUserPersona != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onChangeUserPersona()
+                                                }
+                                                .testTag("account_change_persona_btn"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.SwapHoriz,
+                                                contentDescription = AppStrings.get("account_switch_persona_btn", currentLang),
+                                                tint = textSecondary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    Text(
-                        text = AppStrings.get("account_identity_section", currentLang),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textSecondary
-                    )
-
-                    HubInfoRow(
-                        icon = Icons.Default.Person,
-                        label = AppStrings.get("account_display_name_label", currentLang),
-                        value = resolvedDisplayName,
-                        accent = accentCyan,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary,
-                        valueTestTag = "account_display_name_value"
-                    )
-
-                    if (!resolvedEmailDisplay.isNullOrBlank()) {
-                        HubInfoRow(
-                            icon = Icons.Default.Email,
-                            label = AppStrings.get("account_email_label", currentLang),
-                            value = resolvedEmailDisplay,
-                            accent = accentCyan,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            valueTestTag = "account_email_value"
-                        )
-                    }
-
-                    if (activeWorkspaceKey.isNotBlank()) {
-                        HubInfoRow(
-                            icon = Icons.Default.Key,
-                            label = AppStrings.get("account_workspace_key_label", currentLang),
-                            value = activeWorkspaceKey,
-                            accent = EmeraldSuccess,
-                            valueColor = EmeraldSuccess,
-                            isMonospace = true,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            valueTestTag = "account_workspace_key_value"
-                        )
-                    }
-
-                    HubInfoRow(
-                        icon = Icons.Default.VerifiedUser,
-                        label = AppStrings.get("access_role_account_type_label", currentLang),
-                        value = accountTypeTitle,
-                        accent = roleAccent,
-                        valueColor = roleAccent,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary,
-                        valueTestTag = "access_role_account_type_text"
-                    )
-
-                    HorizontalDivider(color = dividerColor)
-
-                    // Permissions Scope + Capability Indicators
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
+                        // Row 3: Log Out Action Card
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchRole()
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            color = rowSurfaceBg,
+                            border = BorderStroke(1.dp, RedDanger.copy(alpha = if (effectiveDark) 0.30f else 0.22f)),
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(roleAccent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 56.dp)
+                                .testTag("access_role_logout_btn")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = roleAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = AppStrings.get("access_role_permissions_label", currentLang),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = textSecondary
-                            )
-                            Text(
-                                text = accountPermissionsDesc,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                color = textPrimary
-                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                CapabilityBadgeChip(
-                                    icon = if (isReadOnly) Icons.Default.Lock else Icons.Default.CheckCircle,
-                                    label = AppStrings.get(
-                                        if (isReadOnly) "access_role_cap_readonly" else "access_role_cap_edit_records",
-                                        currentLang
-                                    ),
-                                    accent = if (isReadOnly) EmeraldSuccess else RoyalBlueAccent,
-                                    effectiveDark = effectiveDark
-                                )
-                                CapabilityBadgeChip(
-                                    icon = Icons.Default.CloudDone,
-                                    label = AppStrings.get("access_role_cap_cloud_sync", currentLang),
-                                    accent = accentCyan,
-                                    effectiveDark = effectiveDark
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Linked Personnel Profile Card
-        if (selectedUserPersonnel != null || (isReadOnly && onChangeUserPersona != null)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .liquidGlass(
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = 5.dp,
-                        isDark = effectiveDark,
-                        cornerRadius = 24.dp
-                    )
-                    .testTag("account_linked_member_card")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = AppStrings.get("account_linked_member_section", currentLang),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary
-                    )
-
-                    if (selectedUserPersonnel != null) {
-                        val isEligible = selectedUserPersonnel.isReturnedToDuty &&
-                            effectiveDaysSinceDuty >= dutyThresholdDays
-                        val statusKey = when {
-                            selectedUserPersonnel.status == LeaveStatus.AT_HOME -> "badge_at_home"
-                            selectedUserPersonnel.status == LeaveStatus.RETURNING_TODAY -> "badge_returning_today"
-                            selectedUserPersonnel.status == LeaveStatus.OVERDUE -> "badge_overdue"
-                            selectedUserPersonnel.status == LeaveStatus.ON_DUTY && isEligible -> "badge_eligible"
-                            selectedUserPersonnel.status == LeaveStatus.ON_DUTY -> "badge_on_duty"
-                            else -> "badge_upcoming"
-                        }
-
-                        HubInfoRow(
-                            icon = Icons.Default.Person,
-                            label = AppStrings.get("account_display_name_label", currentLang),
-                            value = selectedUserPersonnel.getLocalizedName(currentLang),
-                            accent = accentCyan,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                        HubInfoRow(
-                            icon = Icons.Default.MilitaryTech,
-                            label = AppStrings.get("rank_label", currentLang),
-                            value = formatRank(selectedUserPersonnel.rank, currentLang),
-                            accent = accentCyan,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                        HubInfoRow(
-                            icon = Icons.Default.Badge,
-                            label = AppStrings.get("reg_number_label", currentLang),
-                            value = selectedUserPersonnel.registrationNumber,
-                            accent = accentCyan,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                        if (selectedUserPersonnel.wilaya.isNotBlank()) {
-                            HubInfoRow(
-                                icon = Icons.Default.LocationOn,
-                                label = AppStrings.get("wilaya_label", currentLang).trimEnd(':'),
-                                value = formatWilaya(selectedUserPersonnel.wilaya, currentLang, includeCode = true),
-                                accent = accentCyan,
-                                textPrimary = textPrimary,
-                                textSecondary = textSecondary
-                            )
-                        }
-                        HubInfoRow(
-                            icon = Icons.Default.Schedule,
-                            label = AppStrings.get("personnel_leave_section_title", currentLang),
-                            value = AppStrings.get(statusKey, currentLang),
-                            accent = EmeraldSuccess,
-                            valueColor = EmeraldSuccess,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                        HubInfoRow(
-                            icon = Icons.Default.EventAvailable,
-                            label = AppStrings.get("days_since_duty_short", currentLang),
-                            value = "$effectiveDaysSinceDuty ${AppStrings.get("days", currentLang)}",
-                            accent = accentCyan,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                        HubInfoRow(
-                            icon = Icons.Default.EventAvailable,
-                            label = AppStrings.get("personnel_leaves_count_label", currentLang),
-                            value = "$leaveRecordsCount",
-                            accent = accentCyan,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                    } else {
-                        Text(
-                            text = AppStrings.get("user_select_persona_none", currentLang),
-                            fontSize = 13.sp,
-                            color = textSecondary
-                        )
-                    }
-
-                    if (isReadOnly && isUserPersonaLocked) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("account_persona_locked_badge"),
-                            shape = RoundedCornerShape(12.dp),
-                            color = accentCyan.copy(alpha = if (effectiveDark) 0.14f else 0.08f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = accentCyan,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(RedDanger.copy(alpha = if (effectiveDark) 0.20f else 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                                        contentDescription = null,
+                                        tint = RedDanger,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
                                 Text(
-                                    text = AppStrings.get("account_persona_locked_badge", currentLang),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = accentCyan
+                                    text = AppStrings.get("logout_btn", currentLang),
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = RedDanger,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = RedDanger.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
-
-                    if (isReadOnly && !isUserPersonaLocked && onChangeUserPersona != null) {
-                        HubActionButton(
-                            text = AppStrings.get("account_switch_persona_btn", currentLang),
-                            icon = Icons.Default.SwapHoriz,
-                            accentColor = roleAccent,
-                            isFilled = false,
-                            effectiveDark = effectiveDark,
-                            haptic = haptic,
-                            onClick = onChangeUserPersona,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("account_change_persona_btn")
-                        )
-                    }
                 }
             }
         }
-
-        // 3. Cloud Sync & Security Summary Card
-        val syncIcon = when (cloudSyncState.phase) {
-            CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
-            CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
-            CloudSyncPhase.OFFLINE_PENDING,
-            CloudSyncPhase.ERROR,
-            CloudSyncPhase.IDLE,
-            CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
-        }
-        val syncTint = when (cloudSyncState.phase) {
-            CloudSyncPhase.SYNCED -> EmeraldSuccess
-            CloudSyncPhase.SYNCING -> accentCyan
-            CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
-            CloudSyncPhase.ERROR -> RedDanger
-            CloudSyncPhase.IDLE,
-            CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
-        }
-        val syncLabel = when (cloudSyncState.phase) {
-            CloudSyncPhase.SYNCED -> AppStrings.get("cloud_sync_synced", currentLang)
-            CloudSyncPhase.SYNCING -> AppStrings.get("cloud_sync_syncing", currentLang)
-            CloudSyncPhase.OFFLINE_PENDING -> AppStrings.get("cloud_sync_offline", currentLang)
-            CloudSyncPhase.ERROR -> AppStrings.get("cloud_sync_error", currentLang)
-            CloudSyncPhase.LOCAL_ONLY_GUEST -> AppStrings.get("cloud_sync_guest", currentLang)
-            CloudSyncPhase.IDLE -> AppStrings.get("cloud_sync_title", currentLang)
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .liquidGlass(
-                    shape = RoundedCornerShape(24.dp),
-                    elevation = 5.dp,
-                    isDark = effectiveDark,
-                    cornerRadius = 24.dp
-                )
-                .testTag("account_sync_security_card")
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = AppStrings.get("account_sync_section", currentLang),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = textPrimary
-                )
-
-                HubInfoRow(
-                    icon = syncIcon,
-                    label = AppStrings.get("cloud_sync_title", currentLang),
-                    value = syncLabel,
-                    accent = syncTint,
-                    valueColor = syncTint,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary
-                )
-
-                if (!isReadOnly && cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
-                    val lastSyncFormatted = if (cloudSyncState.lastSyncTimeMillis > 0L) {
-                        dateTimeFormatter.format(Date(cloudSyncState.lastSyncTimeMillis))
-                    } else {
-                        "—"
-                    }
-                    HubInfoRow(
-                        icon = Icons.Default.Schedule,
-                        label = AppStrings.get("account_last_sync_label", currentLang),
-                        value = lastSyncFormatted,
-                        accent = syncTint,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary
-                    )
-
-                    if (cloudSyncState.syncedPersonnelCount > 0 ||
-                        cloudSyncState.syncedLeavesCount > 0 ||
-                        cloudSyncState.syncedPermanenceCount > 0
-                    ) {
-                        HubInfoRow(
-                            icon = Icons.Default.CloudDone,
-                            label = AppStrings.get("cloud_sync_badge_synced", currentLang),
-                            value = String.format(
-                                locale,
-                                AppStrings.get("cloud_sync_counts_fmt", currentLang),
-                                cloudSyncState.syncedPersonnelCount,
-                                cloudSyncState.syncedLeavesCount,
-                                cloudSyncState.syncedPermanenceCount
-                            ),
-                            accent = syncTint,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary
-                        )
-                    }
-
-                    HubActionButton(
-                        text = AppStrings.get("account_sync_now_btn", currentLang),
-                        icon = Icons.Default.Refresh,
-                        accentColor = accentCyan,
-                        isFilled = false,
-                        effectiveDark = effectiveDark,
-                        haptic = haptic,
-                        onClick = onTriggerCloudSync,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("account_sync_now_btn")
-                    )
-                }
-
-                HorizontalDivider(color = dividerColor)
-
-                HubInfoRow(
-                    icon = Icons.Default.Fingerprint,
-                    label = AppStrings.get("account_security_biometric", currentLang),
-                    value = AppStrings.get(
-                        if (isBiometricEnabled) "account_status_enabled" else "account_status_disabled",
-                        currentLang
-                    ),
-                    accent = if (isBiometricEnabled) EmeraldSuccess else textSecondary,
-                    valueColor = if (isBiometricEnabled) EmeraldSuccess else textSecondary,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary
-                )
-
-                HubInfoRow(
-                    icon = Icons.Default.ScreenshotMonitor,
-                    label = AppStrings.get("account_security_screenshot", currentLang),
-                    value = AppStrings.get(
-                        if (isNoScreenshotEnabled) "account_status_enabled" else "account_status_disabled",
-                        currentLang
-                    ),
-                    accent = if (isNoScreenshotEnabled) EmeraldSuccess else textSecondary,
-                    valueColor = if (isNoScreenshotEnabled) EmeraldSuccess else textSecondary,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary
-                )
-
-                HubInfoRow(
-                    icon = Icons.Default.EventAvailable,
-                    label = AppStrings.get("eligibility_target_short", currentLang),
-                    value = "$dutyThresholdDays ${AppStrings.get("days", currentLang)}",
-                    accent = accentCyan,
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary
-                )
-
-                if (!isReadOnly && lastDriveBackupTime > 0L) {
-                    HubInfoRow(
-                        icon = Icons.Default.CloudDone,
-                        label = AppStrings.get("export_data", currentLang),
-                        value = if (isDriveSyncEnabled) {
-                            dateTimeFormatter.format(Date(lastDriveBackupTime))
-                        } else {
-                            AppStrings.get("account_status_disabled", currentLang)
-                        },
-                        accent = if (isDriveSyncEnabled) EmeraldSuccess else textSecondary,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary
-                    )
-                }
-            }
-        }
-
-        // Log Out Action Only
-        HubActionButton(
-            text = AppStrings.get("logout_btn", currentLang),
-            icon = Icons.AutoMirrored.Filled.Logout,
-            accentColor = RedDanger,
-            isFilled = true,
-            effectiveDark = effectiveDark,
-            haptic = haptic,
-            onClick = onSwitchRole,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("access_role_logout_btn")
-        )
 
         Spacer(modifier = Modifier.height(bottomScrollSpacer))
     }
@@ -1524,104 +1565,6 @@ private fun AccessRoleHubTabChip(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun HubInfoRow(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    accent: Color,
-    textPrimary: Color,
-    textSecondary: Color,
-    valueColor: Color = textPrimary,
-    isMonospace: Boolean = false,
-    valueTestTag: String? = null
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(accent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                fontSize = 11.sp,
-                color = textSecondary
-            )
-            if (isMonospace) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(
-                        text = value,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp,
-                        color = valueColor,
-                        modifier = if (valueTestTag != null) Modifier.testTag(valueTestTag) else Modifier
-                    )
-                }
-            } else {
-                Text(
-                    text = value,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = valueColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = if (valueTestTag != null) Modifier.testTag(valueTestTag) else Modifier
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CapabilityBadgeChip(
-    icon: ImageVector,
-    label: String,
-    accent: Color,
-    effectiveDark: Boolean
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = accent.copy(alpha = if (effectiveDark) 0.18f else 0.10f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = label,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = accent,
-                maxLines = 1
-            )
         }
     }
 }

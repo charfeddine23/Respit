@@ -917,6 +917,7 @@ fun GoogleAccountAvatar(
     photoUrl: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = CircleShape,
     fallbackIcon: ImageVector = Icons.Default.Person,
     fallbackIconTint: Color = Color.White,
     fallbackIconSize: androidx.compose.ui.unit.Dp = 24.dp,
@@ -933,7 +934,7 @@ fun GoogleAccountAvatar(
 
     Box(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(shape)
             .then(bgModifier),
         contentAlignment = Alignment.Center
     ) {
