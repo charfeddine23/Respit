@@ -726,7 +726,8 @@ private suspend fun shareBackupFile(
     val fileName = "RespitePulse_FullBackup_$stamp.$fileExtension"
     val fileResult = try {
         withContext(Dispatchers.IO) {
-            val outFile = File(context.cacheDir, fileName)
+            val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+            val outFile = File(reportsDir, fileName)
             outFile.writeText(content, Charsets.UTF_8)
             Result.success(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile))
         }

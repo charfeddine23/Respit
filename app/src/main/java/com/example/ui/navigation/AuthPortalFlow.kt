@@ -97,6 +97,8 @@ fun AuthPortalFlow(
             "ERROR_INVALID_CREDENTIAL",
             "ERROR_WRONG_PASSWORD",
             "ERROR_USER_NOT_FOUND" -> AppStrings.get("user_login_auth_error", currentLang)
+            "ERROR_EMAIL_NOT_VERIFIED" -> message?.takeIf { it.isNotBlank() }
+                ?: AppStrings.get("admin_unauthorized_email_error", currentLang)
             else -> message?.takeIf { it.isNotBlank() } ?: AppStrings.get("user_login_auth_error", currentLang)
         }
     }

@@ -30,6 +30,12 @@ service cloud.firestore {
         : '';
     }
 
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
+        && authEmail() != '';
+    }
+
     function hasValidCreateTimestamps(data) {
       return data.createdAt is timestamp
         && data.createdAt <= request.time
@@ -109,6 +115,7 @@ service cloud.firestore {
       return isSignedIn()
         && exists(workspaceDocPath(adminUid))
         && exists(memberDocPath(adminUid, request.auth.uid))
+        && (!exists(approvedAdminPath(adminUid)) || get(approvedAdminPath(adminUid)).data.status == 'ACTIVE')
         && get(memberDocPath(adminUid, request.auth.uid)).data.status == 'APPROVED'
         && get(memberDocPath(adminUid, request.auth.uid)).data.joinedKeyEpoch >= get(workspaceDocPath(adminUid)).data.minValidEpoch;
     }
@@ -187,7 +194,7 @@ service cloud.firestore {
         && exists(adminCodePath(code))
         && !get(adminCodePath(code)).data.paused
         && !get(adminCodePath(code)).data.revoked
-        && authEmail() != ''
+        && hasVerifiedEmail()
         && get(adminCodePath(code)).data.targetEmail.lower() == authEmail().lower()
         && (
           get(adminCodePath(code)).data.assignedAdminUid == ''
@@ -247,6 +254,20 @@ service cloud.firestore {
         && !keyData.paused
         && (keyData.expiresAtMillis == 0 || keyData.expiresAtMillis > request.time.toMillis())
         && (keyData.maxMembers == 0 || keyData.activeMembersCount < keyData.maxMembers)
+        && data.joinedKeyEpoch == keyData.keyEpoch
+        && data.joinedKeyEpoch >= keyData.minValidEpoch
+        && data.status == (keyData.requireApproval ? 'PENDING' : 'APPROVED');
+    }
+
+    function isValidRejoinForKey(userId, keyData, data, prev) {
+      return keyData.adminUid == userId
+        && !keyData.paused
+        && (keyData.expiresAtMillis == 0 || keyData.expiresAtMillis > request.time.toMillis())
+        && (
+          keyData.maxMembers == 0
+          || keyData.activeMembersCount < keyData.maxMembers
+          || (prev.status == 'APPROVED' && prev.joinedKeyCode == data.joinedKeyCode)
+        )
         && data.joinedKeyEpoch == keyData.keyEpoch
         && data.joinedKeyEpoch >= keyData.minValidEpoch
         && data.status == (keyData.requireApproval ? 'PENDING' : 'APPROVED');
@@ -373,6 +394,7 @@ service cloud.firestore {
           'lastDriveBackupTime', 'selectedAnalyticsYear', 'pinnedNotificationIds',
           'dismissedNotificationIds', 'recentSearches', 'permanenceCustomOrderIds',
           'userNotificationHour', 'userNotificationMinute',
+          'personnelViewMode', 'liquidGlassOpticsJson',
           'updatedAtMillis', 'allowedMemberUids', 'createdAt', 'updatedAt'
         ])
         && isAllowedMemberList(data)
@@ -395,6 +417,8 @@ service cloud.firestore {
         && data.permanenceCustomOrderIds is list && data.permanenceCustomOrderIds.size() <= 500
         && data.userNotificationHour is int && data.userNotificationHour >= 0 && data.userNotificationHour <= 23
         && data.userNotificationMinute is int && data.userNotificationMinute >= 0 && data.userNotificationMinute <= 59
+        && (!('personnelViewMode' in data) || (data.personnelViewMode is string && (data.personnelViewMode in ['grid', 'detailed', 'glass_executive', 'compact', 'timeline'])))
+        && (!('liquidGlassOpticsJson' in data) || (data.liquidGlassOpticsJson is string && data.liquidGlassOpticsJson.size() <= 1024))
         && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
     }
 
@@ -429,7 +453,7 @@ service cloud.firestore {
           isSuperAdmin()
           || (
             isOwner(applicantUid)
-            && authEmail() != ''
+            && hasVerifiedEmail()
             && incoming().email.lower() == authEmail().lower()
             && incoming().status == 'PENDING'
             && incoming().assignedCode == ''
@@ -447,7 +471,7 @@ service cloud.firestore {
             && incoming().status == 'PENDING'
             && incoming().assignedCode == ''
             && incoming().reviewedAtMillis == 0
-            && authEmail() != ''
+            && hasVerifiedEmail()
             && incoming().email.lower() == authEmail().lower()
           )
         );
@@ -472,7 +496,7 @@ service cloud.firestore {
             isSignedIn()
             && !existing().paused
             && !existing().revoked
-            && authEmail() != ''
+            && hasVerifiedEmail()
             && authEmail().lower() == existing().targetEmail.lower()
             && (existing().assignedAdminUid == '' || existing().assignedAdminUid == request.auth.uid)
             && incoming().assignedAdminUid == request.auth.uid
@@ -496,7 +520,7 @@ service cloud.firestore {
           isSuperAdmin()
           || (
             isOwner(adminUid)
-            && authEmail() != ''
+            && hasVerifiedEmail()
             && incoming().email.lower() == authEmail().lower()
             && incoming().status == 'ACTIVE'
             && canClaimAdminCode(incoming().activationCode, adminUid)
@@ -511,7 +535,7 @@ service cloud.firestore {
             isOwner(adminUid)
             && existing().status == 'ACTIVE'
             && incoming().status == 'ACTIVE'
-            && authEmail() != ''
+            && hasVerifiedEmail()
             && incoming().email.lower() == authEmail().lower()
             && (
               (
@@ -573,7 +597,8 @@ service cloud.firestore {
             isAuthorizedAdmin(userId)
             || (
               isOwner(memberUid)
-              && (authEmail() == '' || incoming().email.lower() == authEmail().lower())
+              && hasVerifiedEmail()
+              && incoming().email.lower() == authEmail().lower()
               && incoming().boundPersonnelId == 0
               && exists(activationKeyPath(incoming().joinedKeyCode))
               && isValidJoinForKey(
@@ -591,7 +616,8 @@ service cloud.firestore {
             || (
               isOwner(memberUid)
               && existing().status != 'REVOKED'
-              && (authEmail() == '' || incoming().email.lower() == authEmail().lower())
+              && hasVerifiedEmail()
+              && incoming().email.lower() == authEmail().lower()
               && (
                 (
                   incoming().joinedKeyCode == existing().joinedKeyCode
@@ -607,12 +633,16 @@ service cloud.firestore {
                   )
                 )
                 || (
-                  (incoming().boundPersonnelId == existing().boundPersonnelId || incoming().boundPersonnelId == 0)
+                  (
+                    incoming().boundPersonnelId == existing().boundPersonnelId
+                    || (incoming().boundPersonnelId == 0 && incoming().joinedKeyCode != existing().joinedKeyCode)
+                  )
                   && exists(activationKeyPath(incoming().joinedKeyCode))
-                  && isValidJoinForKey(
+                  && isValidRejoinForKey(
                     userId,
                     get(activationKeyPath(incoming().joinedKeyCode)).data,
-                    incoming()
+                    incoming(),
+                    existing()
                   )
                 )
               )
@@ -694,7 +724,8 @@ service cloud.firestore {
             isAuthorizedAdmin(userId)
             || (
               isActiveApprovedMember(userId)
-              && (authEmail() == '' || incoming().email.lower() == authEmail().lower())
+              && hasVerifiedEmail()
+              && incoming().email.lower() == authEmail().lower()
             )
           )
           && isValidAccessLogId(logId)

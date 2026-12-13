@@ -205,8 +205,10 @@ class MainActivity : FragmentActivity() {
     private val openNotificationPersonnelId = mutableLongStateOf(-1L)
     private val openNotificationPermanence = mutableStateOf(false)
 
+    private val pendingNotificationKey = mutableStateOf<String?>(null)
+
     private fun applyRobolectricTestRoleIfAny(targetIntent: Intent?) {
-        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+        if (BuildConfig.DEBUG && Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
             val roleName = targetIntent?.getStringExtra(EXTRA_ROBOLECTRIC_TEST_ROLE)
             if (!roleName.isNullOrBlank()) {
                 runCatching { AppAccessRole.valueOf(roleName) }.getOrNull()?.let { role ->
@@ -220,7 +222,7 @@ class MainActivity : FragmentActivity() {
         if (targetIntent == null) return
         val notifKey = targetIntent.getStringExtra("notif_key")
         if (!notifKey.isNullOrBlank()) {
-            viewModel.markNotificationKeyViewed(notifKey)
+            pendingNotificationKey.value = notifKey
         }
         val wantsOpen = targetIntent.getBooleanExtra("open_notifications", false)
         val targetPersonnelId = targetIntent.getLongExtra("personnel_id", -1L)
@@ -312,6 +314,10 @@ class MainActivity : FragmentActivity() {
                         openNotificationPersonnelId = notifPersonnelId,
                         openNotificationPermanence = notifPermanence,
                         onConsumeNotificationDeepLink = {
+                            pendingNotificationKey.value?.let { key ->
+                                viewModel.markNotificationKeyViewed(key)
+                                pendingNotificationKey.value = null
+                            }
                             openNotificationPersonnelId.longValue = -1L
                             openNotificationPermanence.value = false
                         }
@@ -678,9 +684,14 @@ fun LeaveTrackerMainApp(
         openNotificationsSignal,
         openNotificationPersonnelId,
         openNotificationPermanence,
-        allPersonnelList
+        allPersonnelList,
+        currentAccessRole,
+        isLocked
     ) {
-        if (openNotificationsSignal > lastConsumedNotifSignal) {
+        if (currentAccessRole != AppAccessRole.UNSELECTED &&
+            !isLocked &&
+            openNotificationsSignal > lastConsumedNotifSignal
+        ) {
             when {
                 openNotificationPermanence -> {
                     selectedDetailPersonnelId = null

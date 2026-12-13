@@ -154,12 +154,12 @@ class PersonnelRepository(
         permanenceDao?.clearAll()
     }
 
-    suspend fun sealPastPermanenceMonths(currentYearMonth: String) {
-        permanenceDao?.sealPastMonths(currentYearMonth)
+    suspend fun sealPastPermanenceMonths(currentYearMonth: String): Boolean {
+        return (permanenceDao?.sealPastMonths(currentYearMonth) ?: 0) > 0
     }
 
-    suspend fun deletePermanenceBeforeStartMonth(startYearMonth: String) {
-        permanenceDao?.deleteBeforeStartMonth(startYearMonth)
+    suspend fun deletePermanenceBeforeStartMonth(startYearMonth: String): Boolean {
+        return (permanenceDao?.deleteBeforeStartMonth(startYearMonth) ?: 0) > 0
     }
 
     // --- Synchronous/Bulk Maintenance (Never deletes leave_records) ---

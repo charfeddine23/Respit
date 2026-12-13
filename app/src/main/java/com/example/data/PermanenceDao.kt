@@ -40,10 +40,10 @@ interface PermanenceDao {
     suspend fun clearAll()
 
     @Query("UPDATE permanence_assignments SET isLocked = 1, updatedAtMillis = :now WHERE yearMonth < :currentYearMonth AND isLocked = 0")
-    suspend fun sealPastMonths(currentYearMonth: String, now: Long = System.currentTimeMillis())
+    suspend fun sealPastMonths(currentYearMonth: String, now: Long = System.currentTimeMillis()): Int
 
     @Query("DELETE FROM permanence_assignments WHERE yearMonth < :startYearMonth")
-    suspend fun deleteBeforeStartMonth(startYearMonth: String)
+    suspend fun deleteBeforeStartMonth(startYearMonth: String): Int
 
     @Transaction
     suspend fun replaceMonthAssignments(yearMonth: String, assignments: List<PermanenceAssignment>) {

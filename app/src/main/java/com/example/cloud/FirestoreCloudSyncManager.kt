@@ -613,7 +613,9 @@ class FirestoreCloudSyncManager(
                         remoteLeaves = remoteLeaves.map { it.first },
                         remotePermanence = remotePermanence,
                         remoteSettings = remoteSettings,
-                        allowDeleteMissing = !pSnap.metadata.isFromCache
+                        allowDeleteMissing = !pSnap.metadata.isFromCache,
+                        allowDeleteMissingLeaves = !lSnap.metadata.isFromCache,
+                        allowDeleteMissingPermanence = !permSnap.metadata.isFromCache
                     )
                     markSyncedSuccess(
                         personnelCount = remotePersonnel.size,
@@ -1945,6 +1947,15 @@ class FirestoreCloudSyncManager(
         val currentConfig = _workspaceConfig.value
         val docRef = db.collection("users").document(adminUid).collection("members").document(memberUid)
         return try {
+            val existingSnap = docRef.get().await()
+            val currentMember = FirestoreSyncMapper.workspaceMemberFromSnapshot(existingSnap)
+            if (currentConfig != null &&
+                currentConfig.maxMembers > 0 &&
+                currentMember?.status != WorkspaceMemberStatus.APPROVED &&
+                currentConfig.activeMembersCount >= currentConfig.maxMembers
+            ) {
+                return Result.failure(IllegalStateException("Workspace member limit reached"))
+            }
             val targetEpoch = currentConfig?.keyEpoch ?: 1
             docRef.update(
                 mapOf(
@@ -2163,9 +2174,6 @@ class FirestoreCloudSyncManager(
             if (config.isExpired(now)) {
                 return ActivationJoinResult.Failed(ActivationKeyJoinError.EXPIRED)
             }
-            if (config.maxMembers > 0 && config.activeMembersCount >= config.maxMembers) {
-                return ActivationJoinResult.Failed(ActivationKeyJoinError.MAX_MEMBERS_REACHED)
-            }
 
             val memberUid = authUser.uid
             val enforcedEmail = authUser.email?.takeIf { it.isNotBlank() } ?: email.trim()
@@ -2176,6 +2184,15 @@ class FirestoreCloudSyncManager(
 
             if (existingMember != null && existingMember.status == WorkspaceMemberStatus.REVOKED) {
                 return ActivationJoinResult.Failed(ActivationKeyJoinError.REVOKED)
+            }
+            val isAlreadyApprovedOnSameKey = existingMember != null &&
+                existingMember.status == WorkspaceMemberStatus.APPROVED &&
+                existingMember.joinedKeyCode == config.keyCode
+            if (!isAlreadyApprovedOnSameKey &&
+                config.maxMembers > 0 &&
+                config.activeMembersCount >= config.maxMembers
+            ) {
+                return ActivationJoinResult.Failed(ActivationKeyJoinError.MAX_MEMBERS_REACHED)
             }
 
             val desiredStatus = if (config.requireApproval) {
@@ -2371,8 +2388,8 @@ class FirestoreCloudSyncManager(
         val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
             ?: return AdminAccessResolution.Failed(AdminActivationError.UNKNOWN, "Not signed in")
         val authEmail = authUser.email?.trim().orEmpty()
-        if (authEmail.isBlank()) {
-            return AdminAccessResolution.Failed(AdminActivationError.EMAIL_MISMATCH, "Missing account email")
+        if (authEmail.isBlank() || !authUser.isEmailVerified) {
+            return AdminAccessResolution.Failed(AdminActivationError.EMAIL_MISMATCH, "Verified email required")
         }
         if (isSuperAdminEmail(authEmail)) {
             return AdminAccessResolution.AuthorizedSuperAdmin(authEmail)
@@ -2514,7 +2531,7 @@ class FirestoreCloudSyncManager(
         val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
             ?: return AdminCodeRedeemResult.Failed(AdminActivationError.UNKNOWN, "Not signed in")
         val authEmail = authUser.email?.trim().orEmpty()
-        if (authEmail.isBlank()) {
+        if (authEmail.isBlank() || !authUser.isEmailVerified) {
             return AdminCodeRedeemResult.Failed(AdminActivationError.EMAIL_MISMATCH)
         }
         val uid = authUser.uid

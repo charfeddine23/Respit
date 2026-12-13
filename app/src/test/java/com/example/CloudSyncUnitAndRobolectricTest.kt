@@ -180,7 +180,9 @@ class CloudSyncUnitAndRobolectricTest {
         assertEquals(listOf(10L, 20L), settingsMap["permanenceCustomOrderIds"])
         assertEquals(20, settingsMap["userNotificationHour"])
         assertEquals(0, settingsMap["userNotificationMinute"])
-        assertEquals(22, settingsMap.size)
+        assertEquals("grid", settingsMap["personnelViewMode"])
+        assertEquals("", settingsMap["liquidGlassOpticsJson"])
+        assertEquals(24, settingsMap.size)
     }
 
     @Test
@@ -866,5 +868,52 @@ class CloudSyncUnitAndRobolectricTest {
         assertEquals("39VN-6X79-87UR-3M79", approvedMap["activationCode"])
         assertEquals("ACTIVE", approvedMap["status"])
         assertFalse(approvedMap.containsKey("createdAt"))
+    }
+
+    @Test
+    fun `appearance layout and liquid glass optics serialize and change settings signature cleanly`() {
+        val customOptics = com.example.data.LiquidGlassOpticsConfig(
+            isFullAppGlassEnabled = true,
+            cornerRadiusDp = 24f,
+            blurIntensity = 30f
+        )
+        val encodedJson = SettingsManager.encodeLiquidGlassOpticsJson(customOptics)
+        val decoded = SettingsManager.decodeLiquidGlassOpticsJson(encodedJson)
+        assertEquals(true, decoded.isFullAppGlassEnabled)
+        assertEquals(24f, decoded.cornerRadiusDp)
+        assertEquals(30f, decoded.blurIntensity)
+
+        val baseSettings = SyncedAppSettings(
+            dutyThresholdDays = 45,
+            themeMode = "dark",
+            selectedThemeEngineId = "aurora_borealis_glass",
+            lastCustomThemeEngineId = "aurora_borealis_glass",
+            language = "ar",
+            isDynamicAnimationsEnabled = true,
+            isLivingLuxuryMode = false,
+            isBiometricEnabled = false,
+            isNoScreenshotEnabled = false,
+            isFitToScreenEnabled = false,
+            isDriveSyncEnabled = false,
+            lastDriveBackupTime = 0L,
+            selectedAnalyticsYear = 2026,
+            pinnedNotificationIds = emptyList(),
+            dismissedNotificationIds = emptyList(),
+            recentSearches = emptyList(),
+            permanenceCustomOrderIds = emptyList(),
+            personnelViewMode = com.example.data.PersonnelViewMode.GRID.code,
+            liquidGlassOpticsJson = ""
+        )
+        val updatedSettings = baseSettings.copy(
+            personnelViewMode = com.example.data.PersonnelViewMode.GLASS_EXECUTIVE.code,
+            liquidGlassOpticsJson = encodedJson
+        )
+        assertNotEquals(
+            FirestoreSyncMapper.settingsSignature(baseSettings),
+            FirestoreSyncMapper.settingsSignature(updatedSettings)
+        )
+        val map = FirestoreSyncMapper.settingsToMap(updatedSettings, 999L, includeCreatedAt = false)
+        assertEquals("glass_executive", map["personnelViewMode"])
+        assertEquals(encodedJson, map["liquidGlassOpticsJson"])
     }
 }

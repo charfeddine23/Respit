@@ -63,7 +63,16 @@ object UserAuthHelper {
                 val result = Firebase.auth
                     .signInWithEmailAndPassword(cleanEmail, password)
                     .await()
-                onSuccess(result.user?.email ?: currentSignedInEmail() ?: cleanEmail)
+                val user = result.user
+                if (user == null || !user.isEmailVerified) {
+                    runCatching { Firebase.auth.signOut() }
+                    onError(
+                        "ERROR_EMAIL_NOT_VERIFIED",
+                        "Please verify your email address before signing in."
+                    )
+                    return@launch
+                }
+                onSuccess(user.email ?: cleanEmail)
             } catch (e: FirebaseAuthException) {
                 Log.w(TAG, "Email sign-in failed [${e.errorCode}]: ${e.message}", e)
                 onError(e.errorCode, e.localizedMessage)
@@ -137,8 +146,12 @@ object UserAuthHelper {
     ) {
         val existingUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         if (existingUser != null) {
-            onAuthSuccess(existingUser.email)
-            return
+            if (existingUser.isEmailVerified) {
+                onAuthSuccess(existingUser.email)
+                return
+            } else {
+                runCatching { Firebase.auth.signOut() }
+            }
         }
         val clientId = try {
             context.getString(R.string.default_web_client_id)

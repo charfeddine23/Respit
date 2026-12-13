@@ -48,6 +48,8 @@ data class SyncedAppSettings(
     val permanenceCustomOrderIds: List<Long>,
     val userNotificationHour: Int = 20,
     val userNotificationMinute: Int = 0,
+    val personnelViewMode: String = com.example.data.PersonnelViewMode.GRID.code,
+    val liquidGlassOpticsJson: String = "",
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
@@ -365,7 +367,9 @@ object FirestoreSyncMapper {
         append(s.dismissedNotificationIds.joinToString(",")).append('|')
         append(s.recentSearches.joinToString(",")).append('|')
         append(s.permanenceCustomOrderIds.joinToString(",")).append('|')
-        append(s.userNotificationHour).append(':').append(s.userNotificationMinute)
+        append(s.userNotificationHour).append(':').append(s.userNotificationMinute).append('|')
+        append(s.personnelViewMode).append('|')
+        append(s.liquidGlassOpticsJson)
     }
 
     fun personnelToMap(
@@ -553,6 +557,11 @@ object FirestoreSyncMapper {
     ): Map<String, Any> {
         val safeThemeMode = if (s.themeMode == "dark") "dark" else "light"
         val safeLang = if (s.language in setOf("ar", "fr", "en", "tzm")) s.language else "ar"
+        val safeViewMode = if (s.personnelViewMode in setOf("grid", "detailed", "glass_executive", "compact", "timeline")) {
+            s.personnelViewMode
+        } else {
+            com.example.data.PersonnelViewMode.GRID.code
+        }
         val map = linkedMapOf<String, Any>(
             "dutyThresholdDays" to s.dutyThresholdDays.coerceIn(1, 365),
             "themeMode" to safeThemeMode,
@@ -573,6 +582,8 @@ object FirestoreSyncMapper {
             "permanenceCustomOrderIds" to s.permanenceCustomOrderIds.distinct().filter { it > 0L }.take(500),
             "userNotificationHour" to s.userNotificationHour.coerceIn(0, 23),
             "userNotificationMinute" to s.userNotificationMinute.coerceIn(0, 59),
+            "personnelViewMode" to safeViewMode,
+            "liquidGlassOpticsJson" to s.liquidGlassOpticsJson.take(1024),
             "updatedAtMillis" to updatedAtMillis.coerceAtLeast(0L),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -626,6 +637,8 @@ object FirestoreSyncMapper {
             permanenceCustomOrderIds = permOrder,
             userNotificationHour = (doc.getLong("userNotificationHour") ?: 20L).toInt().coerceIn(0, 23),
             userNotificationMinute = (doc.getLong("userNotificationMinute") ?: 0L).toInt().coerceIn(0, 59),
+            personnelViewMode = com.example.data.PersonnelViewMode.fromCode(doc.getString("personnelViewMode")).code,
+            liquidGlassOpticsJson = doc.getString("liquidGlassOpticsJson") ?: "",
             updatedAtMillis = doc.getLong("updatedAtMillis") ?: 0L
         )
     }

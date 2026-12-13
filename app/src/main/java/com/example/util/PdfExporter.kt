@@ -229,7 +229,8 @@ object PdfExporter {
                 pageNumber++
             }
 
-            val pdfFile = File(context.cacheDir, "respite_pulse_report_${lang.code}.pdf")
+            val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+            val pdfFile = File(reportsDir, "respite_pulse_report_${lang.code}.pdf")
             FileOutputStream(pdfFile).use { out ->
                 pdfDocument.writeTo(out)
             }

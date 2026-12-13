@@ -306,43 +306,9 @@ class SettingsManager(context: Context) {
         }
 
         var liquidGlassOpticsConfig: LiquidGlassOpticsConfig
-            get() {
-                val raw = getString(KEY_LIQUID_GLASS_OPTICS, null) ?: return LiquidGlassOpticsConfig.Default
-                return try {
-                    val obj = org.json.JSONObject(raw)
-                    LiquidGlassOpticsConfig(
-                        isFullAppGlassEnabled = obj.optBoolean("isFullAppGlassEnabled", false),
-                        cornerRadiusDp = obj.optDouble("cornerRadiusDp", 31.0).toFloat(),
-                        blurIntensity = obj.optDouble("blurIntensity", 25.0).toFloat(),
-                        refraction = obj.optDouble("refraction", 0.16).toFloat(),
-                        specularRim = obj.optDouble("specularRim", 0.19).toFloat(),
-                        tintScrim = obj.optDouble("tintScrim", 0.09).toFloat(),
-                        accentGlow = obj.optDouble("accentGlow", 0.16).toFloat(),
-                        edgeFalloff = obj.optDouble("edgeFalloff", 0.10).toFloat(),
-                        lensZoom = obj.optDouble("lensZoom", 1.15).toFloat(),
-                        refractionCurve = obj.optDouble("refractionCurve", 2.5).toFloat(),
-                        dispersion = obj.optDouble("dispersion", 0.12).toFloat()
-                    ).clamped()
-                } catch (_: Exception) {
-                    LiquidGlassOpticsConfig.Default
-                }
-            }
+            get() = decodeLiquidGlassOpticsJson(getString(KEY_LIQUID_GLASS_OPTICS, null))
             set(value) {
-                val c = value.clamped()
-                val obj = org.json.JSONObject().apply {
-                    put("isFullAppGlassEnabled", c.isFullAppGlassEnabled)
-                    put("cornerRadiusDp", c.cornerRadiusDp.toDouble())
-                    put("blurIntensity", c.blurIntensity.toDouble())
-                    put("refraction", c.refraction.toDouble())
-                    put("specularRim", c.specularRim.toDouble())
-                    put("tintScrim", c.tintScrim.toDouble())
-                    put("accentGlow", c.accentGlow.toDouble())
-                    put("edgeFalloff", c.edgeFalloff.toDouble())
-                    put("lensZoom", c.lensZoom.toDouble())
-                    put("refractionCurve", c.refractionCurve.toDouble())
-                    put("dispersion", c.dispersion.toDouble())
-                }
-                storePrefs.edit { putString(KEY_LIQUID_GLASS_OPTICS, obj.toString()) }
+                storePrefs.edit { putString(KEY_LIQUID_GLASS_OPTICS, encodeLiquidGlassOpticsJson(value)) }
             }
 
         fun resetLiquidGlassOpticsConfig() {
@@ -407,6 +373,45 @@ class SettingsManager(context: Context) {
         const val DEFAULT_DUTY_THRESHOLD = 45
         const val DEFAULT_USER_NOTIF_HOUR = 20
         const val DEFAULT_USER_NOTIF_MINUTE = 0
+
+        fun encodeLiquidGlassOpticsJson(config: LiquidGlassOpticsConfig): String {
+            val c = config.clamped()
+            return org.json.JSONObject().apply {
+                put("isFullAppGlassEnabled", c.isFullAppGlassEnabled)
+                put("cornerRadiusDp", c.cornerRadiusDp.toDouble())
+                put("blurIntensity", c.blurIntensity.toDouble())
+                put("refraction", c.refraction.toDouble())
+                put("specularRim", c.specularRim.toDouble())
+                put("tintScrim", c.tintScrim.toDouble())
+                put("accentGlow", c.accentGlow.toDouble())
+                put("edgeFalloff", c.edgeFalloff.toDouble())
+                put("lensZoom", c.lensZoom.toDouble())
+                put("refractionCurve", c.refractionCurve.toDouble())
+                put("dispersion", c.dispersion.toDouble())
+            }.toString()
+        }
+
+        fun decodeLiquidGlassOpticsJson(raw: String?): LiquidGlassOpticsConfig {
+            if (raw.isNullOrBlank()) return LiquidGlassOpticsConfig.Default
+            return try {
+                val obj = org.json.JSONObject(raw)
+                LiquidGlassOpticsConfig(
+                    isFullAppGlassEnabled = obj.optBoolean("isFullAppGlassEnabled", false),
+                    cornerRadiusDp = obj.optDouble("cornerRadiusDp", 31.0).toFloat(),
+                    blurIntensity = obj.optDouble("blurIntensity", 25.0).toFloat(),
+                    refraction = obj.optDouble("refraction", 0.16).toFloat(),
+                    specularRim = obj.optDouble("specularRim", 0.19).toFloat(),
+                    tintScrim = obj.optDouble("tintScrim", 0.09).toFloat(),
+                    accentGlow = obj.optDouble("accentGlow", 0.16).toFloat(),
+                    edgeFalloff = obj.optDouble("edgeFalloff", 0.10).toFloat(),
+                    lensZoom = obj.optDouble("lensZoom", 1.15).toFloat(),
+                    refractionCurve = obj.optDouble("refractionCurve", 2.5).toFloat(),
+                    dispersion = obj.optDouble("dispersion", 0.12).toFloat()
+                ).clamped()
+            } catch (_: Exception) {
+                LiquidGlassOpticsConfig.Default
+            }
+        }
     }
 
     private fun safeGetAdminString(key: String, default: String?): String? =
