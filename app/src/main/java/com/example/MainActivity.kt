@@ -1055,6 +1055,16 @@ fun LeaveTrackerMainApp(
                                             showAddLeaveDialog = true
                                         }
                                     },
+                                    onConfirmScheduledLeave = { leave ->
+                                        if (!isReadOnlyUser) {
+                                            viewModel.confirmScheduledLeaveAndStartOfficialCount(leave)
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.get("scheduled_leave_confirmed_toast", currentLang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
                                     topClearance = if (isFitToScreenEnabled) 24.dp else 0.dp
                                 )
                             }
@@ -1459,6 +1469,16 @@ fun LeaveTrackerMainApp(
                                                                                     quickLeavePersonnelId = panePerson.id
                                                                                     addLeaveInitialFutureMode = true
                                                                                     showAddLeaveDialog = true
+                                                                                }
+                                                                            },
+                                                                            onConfirmScheduledLeave = { leave ->
+                                                                                if (!isReadOnlyUser) {
+                                                                                    viewModel.confirmScheduledLeaveAndStartOfficialCount(leave)
+                                                                                    Toast.makeText(
+                                                                                        context,
+                                                                                        AppStrings.get("scheduled_leave_confirmed_toast", currentLang),
+                                                                                        Toast.LENGTH_SHORT
+                                                                                    ).show()
                                                                                 }
                                                                             },
                                                                             topClearance = 0.dp,

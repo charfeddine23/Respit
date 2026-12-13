@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
@@ -142,6 +145,60 @@ private data class PermanenceWeekRow(
     val weekendDays: List<PermanenceDayEvaluation>       // THURSDAY..SATURDAY
 )
 
+private data class PermanenceArchiveMonthEntry(
+    val yearMonth: String,
+    val monthTitle: String,
+    val archivedDays: List<PermanenceDayEvaluation>,
+    val weekRows: List<PermanenceWeekRow>,
+    val completedWeekendsCount: Int
+)
+
+private fun weekendBlockEndStartMillis(dayEval: PermanenceDayEvaluation): Long {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = Personnel.toStartOfDay(dayEval.dateMillis)
+    }
+    val addDays = when (cal.get(Calendar.DAY_OF_WEEK)) {
+        Calendar.THURSDAY -> 2
+        Calendar.FRIDAY -> 1
+        Calendar.SATURDAY -> 0
+        else -> 0
+    }
+    if (addDays != 0) {
+        cal.add(Calendar.DAY_OF_MONTH, addDays)
+    }
+    return Personnel.toStartOfDay(cal.timeInMillis)
+}
+
+private fun isPermanenceDayArchived(
+    dayEval: PermanenceDayEvaluation,
+    todayStart: Long
+): Boolean {
+    return if (dayEval.isWeekendDay) {
+        weekendBlockEndStartMillis(dayEval) < todayStart
+    } else {
+        Personnel.toStartOfDay(dayEval.dateMillis) < todayStart
+    }
+}
+
+private fun formatPermanenceMonthTitle(
+    year: Int,
+    monthZeroBased: Int,
+    lang: AppLanguage
+): String {
+    val locale = when (lang) {
+        AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+        AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
+        AppLanguage.ENGLISH -> Locale.ENGLISH
+    }
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, monthZeroBased)
+        set(Calendar.DAY_OF_MONTH, 1)
+    }
+    return SimpleDateFormat("MMMM yyyy", locale).format(cal.time)
+        .replaceFirstChar { it.uppercase() }
+}
+
 private data class PermanenceConflictPulse(
     val borderAlpha: Float,
     val borderWidthDp: Float,
@@ -201,10 +258,16 @@ fun PermanenceScreen(
 
     val selectedYearMonth by viewModel.selectedPermanenceYearMonth.collectAsState()
     val storedSummary by viewModel.permanenceMonthSummary.collectAsState()
+    val vmTodayMillis by viewModel.todayMillis.collectAsState()
     val allPersonnel by viewModel.allPersonnel.collectAsState()
     val allLeaves by viewModel.allLeaves.collectAsState()
     val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsState()
     val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsState()
+
+    val todayStart = remember(vmTodayMillis) { Personnel.toStartOfDay(vmTodayMillis) }
+    val currentActiveYearMonth = remember(todayStart) {
+        PermanenceScheduler.defaultActiveYearMonth(todayStart)
+    }
 
     val summary = remember(
         storedSummary,
@@ -213,7 +276,8 @@ fun PermanenceScreen(
         allPersonnel,
         allLeaves,
         allPermanenceAssignments,
-        customOrderIds
+        customOrderIds,
+        todayStart
     ) {
         if (isReadOnly && !PermanenceScheduler.isBeforeStartMonth(selectedYearMonth) &&
             storedSummary.eligiblePersonnelCount > 0 && storedSummary.totalAssignedDays == 0
@@ -233,6 +297,7 @@ fun PermanenceScreen(
                 allPersonnel = allPersonnel,
                 allLeaves = allLeaves,
                 historicalAssignments = chained.historyUpToTargetMonth,
+                todayMillis = todayStart,
                 customOrderIds = customOrderIds
             )
         } else {
@@ -242,12 +307,10 @@ fun PermanenceScreen(
 
     val isArchivedMonth = summary.isArchivedMonth
     val isEditingLocked = isReadOnly || summary.isReadOnlyMonth
-    val canPrevMonth = remember(selectedYearMonth) {
-        PermanenceScheduler.compareYearMonths(
-            selectedYearMonth,
-            PermanenceScheduler.PERMANENCE_START_YEAR_MONTH
-        ) > 0
+    val isViewingFutureMonth = remember(selectedYearMonth, currentActiveYearMonth) {
+        PermanenceScheduler.compareYearMonths(selectedYearMonth, currentActiveYearMonth) > 0
     }
+    val canPrevMonth = true
 
     // Automatically generate & persist smart schedule when viewing an unpopulated month from Dec 2026 onward as Administrator
     LaunchedEffect(isReadOnly, selectedYearMonth, storedSummary.eligiblePersonnelCount, storedSummary.totalAssignedDays) {
@@ -259,30 +322,87 @@ fun PermanenceScreen(
     }
 
     var activeTab by remember { mutableStateOf(PermanenceSubTab.CALENDAR) }
+    var showArchivePage by remember { mutableStateOf(false) }
+    var selectedArchiveYearMonth by remember { mutableStateOf("") }
     var selectedDayForEdit by remember { mutableStateOf<PermanenceDayEvaluation?>(null) }
     var showSwapDialog by remember { mutableStateOf(false) }
     var showOrderDialog by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = showArchivePage) {
+        showArchivePage = false
+    }
+
     val monthTitle = remember(summary.year, summary.monthZeroBased, currentLang) {
-        val locale = when (currentLang) {
-            AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
-            AppLanguage.FRENCH, AppLanguage.TAMAZIGHT -> Locale.FRENCH
-            AppLanguage.ENGLISH -> Locale.ENGLISH
-        }
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, summary.year)
-            set(Calendar.MONTH, summary.monthZeroBased)
-            set(Calendar.DAY_OF_MONTH, 1)
-        }
-        SimpleDateFormat("MMMM yyyy", locale).format(cal.time)
+        formatPermanenceMonthTitle(summary.year, summary.monthZeroBased, currentLang)
     }
 
-    val weekRows = remember(summary.dayEvaluations) {
-        buildWeekRows(summary.dayEvaluations)
+    val activeCalendarDays = remember(summary.dayEvaluations, todayStart) {
+        summary.dayEvaluations.filter { !isPermanenceDayArchived(it, todayStart) }
     }
 
-    val todayDayOfMonth = remember(summary.year, summary.monthZeroBased) {
-        val now = Calendar.getInstance()
+    val weekRows = remember(activeCalendarDays) {
+        buildWeekRows(activeCalendarDays)
+    }
+
+    val archiveMonthEntries = remember(
+        showArchivePage,
+        currentActiveYearMonth,
+        selectedYearMonth,
+        summary,
+        allPermanenceAssignments,
+        allPersonnel,
+        allLeaves,
+        customOrderIds,
+        todayStart,
+        currentLang
+    ) {
+        if (!showArchivePage) {
+            emptyList()
+        } else {
+            val months = PermanenceScheduler.monthsBetweenInclusive(
+                PermanenceScheduler.PERMANENCE_START_YEAR_MONTH,
+                currentActiveYearMonth
+            ).reversed()
+            months.map { ym ->
+                val monthEval = if (ym == selectedYearMonth) {
+                    summary
+                } else {
+                    val monthAssignments = allPermanenceAssignments.filter { it.yearMonth == ym }
+                    PermanenceScheduler.evaluateMonth(
+                        yearMonth = ym,
+                        monthAssignments = monthAssignments,
+                        allPersonnel = allPersonnel,
+                        allLeaves = allLeaves,
+                        historicalAssignments = allPermanenceAssignments,
+                        todayMillis = todayStart,
+                        customOrderIds = customOrderIds
+                    )
+                }
+                val archivedDays = monthEval.dayEvaluations.filter {
+                    isPermanenceDayArchived(it, todayStart)
+                }
+                val completedWeekends = archivedDays
+                    .filter { it.isWeekendDay }
+                    .mapNotNull { it.weekendGroupId.takeIf { id -> id.isNotBlank() } }
+                    .distinct()
+                    .size
+                PermanenceArchiveMonthEntry(
+                    yearMonth = ym,
+                    monthTitle = formatPermanenceMonthTitle(
+                        monthEval.year,
+                        monthEval.monthZeroBased,
+                        currentLang
+                    ),
+                    archivedDays = archivedDays,
+                    weekRows = buildWeekRows(archivedDays),
+                    completedWeekendsCount = completedWeekends
+                )
+            }
+        }
+    }
+
+    val todayDayOfMonth = remember(summary.year, summary.monthZeroBased, todayStart) {
+        val now = Calendar.getInstance().apply { timeInMillis = todayStart }
         if (now.get(Calendar.YEAR) == summary.year && now.get(Calendar.MONTH) == summary.monthZeroBased) {
             now.get(Calendar.DAY_OF_MONTH)
         } else {
@@ -300,6 +420,25 @@ fun PermanenceScreen(
         val maxContentWidth = if (isWide) 980.dp else 680.dp
         val horizPad = if (isWide) 24.dp else 16.dp
 
+        if (showArchivePage) {
+            PermanenceArchiveView(
+                entries = archiveMonthEntries,
+                selectedYearMonth = selectedArchiveYearMonth,
+                onSelectYearMonth = { selectedArchiveYearMonth = it },
+                onBack = { showArchivePage = false },
+                currentLang = currentLang,
+                effectiveDark = effectiveDark,
+                primaryAccent = primaryAccent,
+                secondaryAccent = secondaryAccent,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
+                animationsEnabled = animationsEnabled,
+                maxContentWidth = maxContentWidth,
+                horizPad = horizPad,
+                topBarClearance = topBarClearance,
+                bottomDockClearance = bottomDockClearance
+            )
+        } else {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -322,8 +461,16 @@ fun PermanenceScreen(
                     textPrimary = textPrimary,
                     monthTitle = monthTitle,
                     canPrevMonth = canPrevMonth,
+                    isArchiveEntryMode = !isViewingFutureMonth,
                     isArchivedMonth = isArchivedMonth,
-                    onPrevMonth = { viewModel.shiftPermanenceMonth(-1) },
+                    onPrevMonth = {
+                        if (isViewingFutureMonth) {
+                            viewModel.shiftPermanenceMonth(-1)
+                        } else {
+                            selectedArchiveYearMonth = currentActiveYearMonth
+                            showArchivePage = true
+                        }
+                    },
                     onNextMonth = { viewModel.shiftPermanenceMonth(1) },
                     onJumpCurrentMonth = { viewModel.resetPermanenceToCurrentMonth() }
                 )
@@ -492,6 +639,7 @@ fun PermanenceScreen(
                 }
             }
         }
+        }
     }
 
     // Day / Weekend Reassignment & Lock Dialog
@@ -607,6 +755,7 @@ private fun PermanenceHeaderCard(
     textPrimary: Color,
     monthTitle: String,
     canPrevMonth: Boolean,
+    isArchiveEntryMode: Boolean = false,
     isArchivedMonth: Boolean,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -658,18 +807,57 @@ private fun PermanenceHeaderCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    onClick = onPrevMonth,
-                    enabled = canPrevMonth,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("permanence_prev_month_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = AppStrings.get("permanence_prev_month", currentLang),
-                        tint = if (canPrevMonth) primaryAccent else primaryAccent.copy(alpha = 0.28f)
-                    )
+                if (isArchiveEntryMode) {
+                    Surface(
+                        onClick = onPrevMonth,
+                        enabled = canPrevMonth,
+                        shape = RoundedCornerShape(12.dp),
+                        color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.12f),
+                        border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("permanence_prev_month_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = AppStrings.get("permanence_archive_open_btn", currentLang),
+                                tint = primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = AppStrings.get("permanence_archive_open_btn", currentLang),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryAccent,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                } else {
+                    IconButton(
+                        onClick = onPrevMonth,
+                        enabled = canPrevMonth,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("permanence_prev_month_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = AppStrings.get("permanence_prev_month", currentLang),
+                            tint = if (canPrevMonth) primaryAccent else primaryAccent.copy(alpha = 0.28f)
+                        )
+                    }
                 }
 
                 Box(
@@ -1211,6 +1399,358 @@ private fun PermanenceLegendDot(
 }
 
 @Composable
+private fun PermanenceArchiveView(
+    entries: List<PermanenceArchiveMonthEntry>,
+    selectedYearMonth: String,
+    onSelectYearMonth: (String) -> Unit,
+    onBack: () -> Unit,
+    currentLang: AppLanguage,
+    effectiveDark: Boolean,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    animationsEnabled: Boolean,
+    maxContentWidth: Dp,
+    horizPad: Dp,
+    topBarClearance: Dp,
+    bottomDockClearance: Dp
+) {
+    val activeEntry = entries.firstOrNull { it.yearMonth == selectedYearMonth }
+        ?: entries.firstOrNull { it.archivedDays.isNotEmpty() }
+        ?: entries.firstOrNull()
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = maxContentWidth)
+            .testTag("permanence_archive_page"),
+        contentPadding = PaddingValues(
+            start = horizPad,
+            end = horizPad,
+            top = topBarClearance + 10.dp,
+            bottom = maxOf(bottomDockClearance + 24.dp, 112.dp)
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            val shape = RoundedCornerShape(22.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(
+                        shape = shape,
+                        elevation = 5.dp,
+                        isDark = effectiveDark,
+                        cornerRadius = 22.dp
+                    )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(primaryAccent.copy(alpha = if (effectiveDark) 0.18f else 0.11f))
+                            .testTag("permanence_archive_back_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = AppStrings.get("permanence_archive_back", currentLang),
+                            tint = primaryAccent
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = AppStrings.get("permanence_archive_title", currentLang),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = AppStrings.get("permanence_archive_sub", currentLang),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = AmberWarning.copy(alpha = if (effectiveDark) 0.20f else 0.13f),
+                        border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.42f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = AmberWarning,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = AppStrings.get("permanence_archived_chip", currentLang),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberWarning
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (entries.size > 1) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    entries.forEach { entry ->
+                        val isSelected = activeEntry?.yearMonth == entry.yearMonth
+                        Surface(
+                            onClick = { onSelectYearMonth(entry.yearMonth) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) {
+                                primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.15f)
+                            } else {
+                                if (effectiveDark) Color(0x8813202B) else Color(0xE8FFFFFF)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) primaryAccent else textSecondary.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("permanence_archive_month_chip_${entry.yearMonth}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = entry.monthTitle,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) primaryAccent else textPrimary
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = primaryAccent.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = "${entry.archivedDays.size}",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = primaryAccent,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val currentArchivedDays = activeEntry?.archivedDays.orEmpty()
+        val currentArchivedWeeks = activeEntry?.weekRows.orEmpty()
+        val currentArchivedWeekends = activeEntry?.completedWeekendsCount ?: 0
+
+        item {
+            val shape = RoundedCornerShape(18.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlass(
+                        shape = shape,
+                        elevation = 3.dp,
+                        isDark = effectiveDark,
+                        cornerRadius = 18.dp
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "${currentArchivedDays.size}",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = primaryAccent
+                                )
+                                Text(
+                                    text = AppStrings.get("permanence_archive_days_count", currentLang),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textSecondary,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = AmberWarning.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "$currentArchivedWeekends",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = AmberWarning
+                                )
+                                Text(
+                                    text = AppStrings.get("permanence_archive_weekends_count", currentLang),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textSecondary,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = AppStrings.get("permanence_archive_weekend_rule_note", currentLang),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        if (currentArchivedWeeks.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlass(
+                            shape = RoundedCornerShape(22.dp),
+                            elevation = 3.dp,
+                            isDark = effectiveDark,
+                            cornerRadius = 22.dp
+                        )
+                        .testTag("permanence_archive_empty")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(primaryAccent.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Text(
+                            text = AppStrings.get("permanence_archive_empty_title", currentLang),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = AppStrings.get("permanence_archive_empty_desc", currentLang),
+                            fontSize = 12.5.sp,
+                            color = textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
+            items(
+                items = currentArchivedWeeks,
+                key = { "archive_week_${activeEntry?.yearMonth}_${it.weekIndex}" }
+            ) { week ->
+                PermanenceWeekBlockCard(
+                    week = week,
+                    todayDayOfMonth = -1,
+                    currentLang = currentLang,
+                    effectiveDark = effectiveDark,
+                    primaryAccent = primaryAccent,
+                    secondaryAccent = secondaryAccent,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    animationsEnabled = animationsEnabled,
+                    isInteractive = false,
+                    tagPrefix = "permanence_archive",
+                    onDayClick = {}
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PermanenceWeekBlockCard(
     week: PermanenceWeekRow,
     todayDayOfMonth: Int,
@@ -1221,6 +1761,8 @@ private fun PermanenceWeekBlockCard(
     textPrimary: Color,
     textSecondary: Color,
     animationsEnabled: Boolean = true,
+    isInteractive: Boolean = true,
+    tagPrefix: String = "permanence",
     onDayClick: (PermanenceDayEvaluation) -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -1248,35 +1790,39 @@ private fun PermanenceWeekBlockCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Weekdays Grid Row: Sun | Mon | Tue | Wed
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                weekdayColumns.forEach { dow ->
-                    val cell = week.weekdaysByDow[dow]
-                    if (cell != null) {
-                        PermanenceWeekdayMiniCell(
-                            dayEval = cell,
-                            isToday = cell.dayOfMonth == todayDayOfMonth,
-                            currentLang = currentLang,
-                            effectiveDark = effectiveDark,
-                            primaryAccent = primaryAccent,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            animationsEnabled = animationsEnabled,
-                            onClick = { onDayClick(cell) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(90.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (effectiveDark) Color(0x221E293B) else Color(0x18CBD5E1)
-                                )
-                        )
+            if (week.weekdaysByDow.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    weekdayColumns.forEach { dow ->
+                        val cell = week.weekdaysByDow[dow]
+                        if (cell != null) {
+                            PermanenceWeekdayMiniCell(
+                                dayEval = cell,
+                                isToday = cell.dayOfMonth == todayDayOfMonth,
+                                currentLang = currentLang,
+                                effectiveDark = effectiveDark,
+                                primaryAccent = primaryAccent,
+                                textPrimary = textPrimary,
+                                textSecondary = textSecondary,
+                                animationsEnabled = animationsEnabled,
+                                isInteractive = isInteractive,
+                                tagPrefix = tagPrefix,
+                                onClick = { if (isInteractive) onDayClick(cell) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(90.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (effectiveDark) Color(0x221E293B) else Color(0x18CBD5E1)
+                                    )
+                            )
+                        }
                     }
                 }
             }
@@ -1298,9 +1844,13 @@ private fun PermanenceWeekBlockCard(
                 val dayNumbersLabel = week.weekendDays.joinToString(" • ") {
                     "${shortWeekdayLabel(it.dayOfWeek, currentLang)} ${it.dayOfMonth}"
                 }
+                val weekendTag = if (tagPrefix == "permanence") {
+                    "permanence_weekend_card_${rep.dayOfMonth}"
+                } else {
+                    "${tagPrefix}_weekend_${rep.dayOfMonth}"
+                }
 
                 Surface(
-                    onClick = { onDayClick(rep) },
                     shape = weekendShape,
                     color = weekendAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
                     border = BorderStroke(
@@ -1321,7 +1871,9 @@ private fun PermanenceWeekBlockCard(
                                 )
                             } else Modifier
                         )
-                        .testTag("permanence_weekend_card_${rep.dayOfMonth}")
+                        .clip(weekendShape)
+                        .then(if (isInteractive) Modifier.clickable { onDayClick(rep) } else Modifier)
+                        .testTag(weekendTag)
                 ) {
                     Row(
                         modifier = Modifier
@@ -1470,6 +2022,8 @@ private fun PermanenceWeekdayMiniCell(
     textPrimary: Color,
     textSecondary: Color,
     animationsEnabled: Boolean = true,
+    isInteractive: Boolean = true,
+    tagPrefix: String = "permanence",
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1497,9 +2051,13 @@ private fun PermanenceWeekdayMiniCell(
         isToday -> primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f)
         else -> if (effectiveDark) Color(0x8813202B) else Color(0xDDF8FCFC)
     }
+    val dayCellTag = if (tagPrefix == "permanence") {
+        "permanence_day_cell_${dayEval.dayOfMonth}"
+    } else {
+        "${tagPrefix}_day_${dayEval.dayOfMonth}"
+    }
 
     Surface(
-        onClick = onClick,
         shape = cellShape,
         color = cellBg,
         border = BorderStroke(borderWidth, borderColor),
@@ -1515,7 +2073,9 @@ private fun PermanenceWeekdayMiniCell(
                     )
                 } else Modifier
             )
-            .testTag("permanence_day_cell_${dayEval.dayOfMonth}")
+            .clip(cellShape)
+            .then(if (isInteractive) Modifier.clickable(onClick = onClick) else Modifier)
+            .testTag(dayCellTag)
     ) {
         Column(
             modifier = Modifier

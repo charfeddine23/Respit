@@ -2604,6 +2604,7 @@ class PermanenceAndRoleGateTest {
         val vm = createTestVm(context)
         vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
         vm.setDynamicAnimationsEnabled(false)
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
         vm.selectPermanenceMonth("2026-12")
         val summaryCollector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             vm.permanenceMonthSummary.collect {}
@@ -3708,6 +3709,344 @@ class PermanenceAndRoleGateTest {
             scenario.close()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `scheduled leave confirmation starts official countdown immediately with undo and preserves read-only guard`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+        val futureStart = todayStart + 86_400_000L * 5
+        val futureReturn = todayStart + 86_400_000L * 10
+        val shortFutureStart = todayStart + 86_400_000L * 3
+        val shortFutureReturn = todayStart + 86_400_000L * 5
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(
+                Personnel(
+                    id = 951L,
+                    fullName = "نسيم مؤكد",
+                    rank = "رقيب - Sergent",
+                    registrationNumber = "CNF-951",
+                    leaveType = "عطلة",
+                    startDateMillis = todayStart - 86_400_000L * 30,
+                    returnDateMillis = todayStart - 86_400_000L * 20,
+                    isReturnedToDuty = true
+                )
+            )
+            db.leaveRecordDao().insert(
+                LeaveRecord(
+                    id = 952L,
+                    personnelId = 951L,
+                    personnelName = "نسيم مؤكد",
+                    rank = "رقيب - Sergent",
+                    registrationNumber = "CNF-951",
+                    leaveType = "عطلة التخرج",
+                    startDateMillis = futureStart,
+                    returnDateMillis = futureReturn,
+                    durationDays = 5L,
+                    statusText = "مجدولة"
+                )
+            )
+            db.leaveRecordDao().insert(
+                LeaveRecord(
+                    id = 953L,
+                    personnelId = 951L,
+                    personnelName = "نسيم مؤكد",
+                    rank = "رقيب - Sergent",
+                    registrationNumber = "CNF-951",
+                    leaveType = "رخصة 48 ساعة",
+                    startDateMillis = shortFutureStart,
+                    returnDateMillis = shortFutureReturn,
+                    durationDays = 2L,
+                    statusText = "مجدولة"
+                )
+            )
+        }
+
+        // 1. User (read-only) must NOT see confirm button in ScheduledLeavesDialog
+        val userIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
+        }
+        ActivityScenario.launch<MainActivity>(userIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("scheduled_leave_item_952").assertIsDisplayed()
+            composeRule.onNodeWithTag("scheduled_leave_confirm_952").assertDoesNotExist()
+            composeRule.onNodeWithTag("scheduled_leaves_close_btn").performClick()
+            composeRule.waitForIdle()
+        }
+
+        // 2. Admin can confirm future leave -> starts today (preserving 5-day span) & supports Undo
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use {
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("scheduled_leave_confirm_952").assertIsDisplayed().performClick()
+            composeRule.waitUntil(timeoutMillis = 4_000L) {
+                composeRule.onAllNodesWithTag("scheduled_leave_item_952").fetchSemanticsNodes().isEmpty()
+            }
+
+            // Standard leave is now officially active starting today with same 5-day span
+            val updatedPerson = runBlocking(Dispatchers.IO) { db.personnelDao().getPersonnelById(951L) }!!
+            val updatedLeave = runBlocking(Dispatchers.IO) { db.leaveRecordDao().getLeavesForPersonnel(951L).first().first { it.id == 952L } }
+            assertFalse(updatedPerson.isReturnedToDuty)
+            assertEquals("عطلة التخرج", updatedPerson.leaveType)
+            assertEquals(todayStart, Personnel.toStartOfDay(updatedPerson.startDateMillis))
+            assertEquals(5L, (Personnel.toStartOfDay(updatedPerson.returnDateMillis) - Personnel.toStartOfDay(updatedPerson.startDateMillis) + 43_200_000L) / 86_400_000L)
+            assertEquals(todayStart, Personnel.toStartOfDay(updatedLeave.startDateMillis))
+            assertEquals(Personnel.inclusiveLeaveDays(updatedLeave.startDateMillis, updatedLeave.returnDateMillis), updatedLeave.durationDays)
+
+            // Confirming short future leave 953 starts its official countdown today without clobbering primary leave status
+            composeRule.onNodeWithTag("scheduled_leave_confirm_953").assertIsDisplayed().performClick()
+            composeRule.waitUntil(timeoutMillis = 4_000L) {
+                composeRule.onAllNodesWithTag("scheduled_leave_item_953").fetchSemanticsNodes().isEmpty()
+            }
+            val updatedShort = runBlocking(Dispatchers.IO) { db.leaveRecordDao().getLeavesForPersonnel(951L).first().first { it.id == 953L } }
+            assertEquals(todayStart, Personnel.toStartOfDay(updatedShort.startDateMillis))
+            assertEquals(Personnel.inclusiveLeaveDays(updatedShort.startDateMillis, updatedShort.returnDateMillis), updatedShort.durationDays)
+        }
+
+        // 3. ViewModel undo restores future scheduled dates cleanly
+        val vm = createTestVm(context)
+        assertTrue(vm.authenticateAdministratorForTest())
+        val shortRec = runBlocking(Dispatchers.IO) {
+            db.leaveRecordDao().insert(
+                LeaveRecord(
+                    id = 954L,
+                    personnelId = 951L,
+                    personnelName = "نسيم مؤكد",
+                    rank = "رقيب - Sergent",
+                    registrationNumber = "CNF-951",
+                    leaveType = "عطلة التخرج",
+                    startDateMillis = futureStart,
+                    returnDateMillis = futureReturn,
+                    durationDays = 5L,
+                    statusText = "مجدولة"
+                )
+            )
+            db.personnelDao().update(
+                db.personnelDao().getPersonnelById(951L)!!.copy(
+                    isReturnedToDuty = true,
+                    startDateMillis = todayStart - 86_400_000L * 30,
+                    returnDateMillis = todayStart - 86_400_000L * 20
+                )
+            )
+            db.leaveRecordDao().getLeavesForPersonnel(951L).first().first { it.id == 954L }
+        }
+        vm.confirmScheduledLeaveAndStartOfficialCount(shortRec)
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val cur = runBlocking(Dispatchers.IO) { db.leaveRecordDao().getLeavesForPersonnel(951L).first().first { it.id == 954L } }
+            if (Personnel.toStartOfDay(cur.startDateMillis) == todayStart) return@repeat
+            Thread.sleep(25)
+        }
+        assertEquals(todayStart, Personnel.toStartOfDay(runBlocking(Dispatchers.IO) { db.leaveRecordDao().getLeavesForPersonnel(951L).first().first { it.id == 954L } }.startDateMillis))
+        vm.undo()
+        repeat(40) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val cur = runBlocking(Dispatchers.IO) { db.leaveRecordDao().getLeavesForPersonnel(951L).first().first { it.id == 954L } }
+            if (Personnel.toStartOfDay(cur.startDateMillis) == futureStart) return@repeat
+            Thread.sleep(25)
+        }
+        assertEquals(futureStart, Personnel.toStartOfDay(runBlocking(Dispatchers.IO) { db.leaveRecordDao().getLeavesForPersonnel(951L).first().first { it.id == 954L } }.startDateMillis))
+        assertTrue(runBlocking(Dispatchers.IO) { db.personnelDao().getPersonnelById(951L) }!!.isReturnedToDuty)
+    }
+
+    @Test
+    fun `PersonnelDetailScreen and PersonnelLeaveHistoryDialog confirm scheduled leave triggers callback for Admin only`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+        val futureStart = todayStart + 86_400_000L * 6
+        val futureReturn = todayStart + 86_400_000L * 10
+        val person = Personnel(
+            id = 961L,
+            fullName = "بلال تفاصيل",
+            rank = "رقيب - Sergent",
+            registrationNumber = "DET-961",
+            startDateMillis = todayStart - 86_400_000L * 20,
+            returnDateMillis = todayStart - 86_400_000L * 10,
+            isReturnedToDuty = true
+        )
+        val scheduledRec = LeaveRecord(
+            id = 962L,
+            personnelId = 961L,
+            personnelName = person.fullName,
+            rank = person.rank,
+            registrationNumber = person.registrationNumber,
+            leaveType = "عطلة التخرج",
+            startDateMillis = futureStart,
+            returnDateMillis = futureReturn,
+            durationDays = 4L,
+            statusText = "مجدولة"
+        )
+
+        var confirmedFromDetail: LeaveRecord? = null
+        var confirmedFromHistory: LeaveRecord? = null
+
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        ActivityScenario.launch<MainActivity>(adminIntent).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    PersonnelDetailScreen(
+                        personnel = person,
+                        dutyThresholdDays = 30,
+                        effectiveDaysSinceDuty = 10L,
+                        lastShortLeaveInfo = null,
+                        leaveRecordsCount = 1,
+                        isDarkMode = false,
+                        currentLang = AppLanguage.ARABIC,
+                        isReadOnly = false,
+                        onBack = {},
+                        onConfirmDuty = {},
+                        onEdit = {},
+                        onDelete = {},
+                        onViewHistory = {},
+                        upcomingScheduledLeaves = listOf(scheduledRec),
+                        onConfirmScheduledLeave = { confirmedFromDetail = it }
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("personnel_detail_scroll").performScrollToNode(hasTestTag("personnel_upcoming_confirm_962"))
+            composeRule.onNodeWithTag("personnel_upcoming_confirm_962").assertIsDisplayed().performClick()
+            assertEquals(962L, confirmedFromDetail?.id)
+
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    PersonnelLeaveHistoryDialog(
+                        personnel = person,
+                        allLeaves = listOf(scheduledRec),
+                        onDismiss = {},
+                        isDarkMode = false,
+                        currentLang = AppLanguage.ARABIC,
+                        isReadOnly = false,
+                        onConfirmScheduledLeave = { confirmedFromHistory = it }
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("confirm_history_leave_btn_962").performScrollTo().assertIsDisplayed().performClick()
+            assertEquals(962L, confirmedFromHistory?.id)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `Permanence Calendar moves past weekdays to Archive via top button while keeping active weekend until all weekend days complete`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val roster = sampleRosterWithMixedRanks().filter { it.id <= 4L }
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            roster.forEach { db.personnelDao().insert(it) }
+            val rows = PermanenceScheduler.generateSchedule(
+                yearMonth = "2026-12",
+                allPersonnel = roster,
+                allLeaves = emptyList(),
+                todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+                customOrderIds = listOf(1L, 2L, 3L, 4L)
+            )
+            db.permanenceDao().replaceMonthAssignments("2026-12", rows)
+        }
+
+        val vm = createTestVm(context)
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.setDynamicAnimationsEnabled(false)
+        // Set today to Friday Dec 11, 2026:
+        // - Past weekdays (1, 2, 6, 7, 8, 9) and completed W1 (3-5) MUST be archived.
+        // - Active weekend W2 (Thu 10, Fri 11, Sat 12) has NOT finished Saturday 12 yet -> MUST remain in active Calendar!
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 11))
+        vm.selectPermanenceMonth("2026-12")
+        val collector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            vm.permanenceMonthSummary.collect {}
+        }
+        repeat(50) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (vm.permanenceMonthSummary.value.totalAssignedDays == 31) return@repeat
+            Thread.sleep(30)
+        }
+
+        val adminIntent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+        }
+        try {
+            ActivityScenario.launch<MainActivity>(adminIntent).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.example.ui.theme.LocalAnimationsEnabled provides false
+                        ) {
+                            PermanenceScreen(
+                                viewModel = vm,
+                                onBack = {},
+                                isReadOnly = false
+                            )
+                        }
+                    }
+                }
+                composeRule.waitForIdle()
+
+                // Completed past weekdays/weekends removed from active Calendar
+                composeRule.onNodeWithTag("permanence_day_cell_1").assertDoesNotExist()
+                composeRule.onNodeWithTag("permanence_weekend_card_3").assertDoesNotExist()
+                composeRule.onNodeWithTag("permanence_day_cell_8").assertDoesNotExist()
+
+                // Incomplete weekend W2 (Thu 10 - Sat 12) stays in active Calendar on Fri 11
+                composeRule.onNodeWithTag("permanence_weekend_card_10").performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag("permanence_day_cell_13").performScrollTo().assertIsDisplayed()
+
+                // Top "previous months" button opens Archive page with past weekdays & completed W1
+                composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_prev_month_btn"))
+                composeRule.onNodeWithTag("permanence_prev_month_btn").performClick()
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithTag("permanence_archive_page").assertIsDisplayed()
+                composeRule.onNodeWithTag("permanence_archive_day_1").assertExists()
+                composeRule.onNodeWithTag("permanence_archive_weekend_3").performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag("permanence_archive_day_8").performScrollTo().assertIsDisplayed()
+                // Incomplete weekend W2 must NOT be in Archive yet
+                composeRule.onNodeWithTag("permanence_archive_weekend_10").assertDoesNotExist()
+
+                // Navigate back to active Calendar
+                composeRule.onNodeWithTag("permanence_archive_back_btn").performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_weekend_card_10").performScrollTo().assertIsDisplayed()
+
+                // On Saturday Dec 12 (person still serving last day of W2), W2 STILL must not disappear from Calendar
+                vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 12))
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_weekend_card_10").performScrollTo().assertIsDisplayed()
+
+                // Once Sunday Dec 13 arrives (person completed ALL days Thu-Fri-Sat of W2), W2 moves to Archive
+                vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 13))
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_weekend_card_10").assertDoesNotExist()
+                composeRule.onNodeWithTag("permanence_day_cell_13").performScrollTo().assertIsDisplayed()
+
+                composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_prev_month_btn"))
+                composeRule.onNodeWithTag("permanence_prev_month_btn").performClick()
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("permanence_archive_weekend_10").performScrollTo().assertIsDisplayed()
+            }
+        } finally {
+            collector.cancel()
+        }
+    }
 }
+
 
 

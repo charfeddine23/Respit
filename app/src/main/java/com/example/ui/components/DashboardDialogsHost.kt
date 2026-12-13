@@ -174,6 +174,16 @@ fun DashboardDialogsHost(
                     onOpenScheduleFutureLeaveFromList()
                 }
             },
+            onConfirmScheduledLeave = { leave ->
+                if (!isReadOnlyUser) {
+                    viewModel.confirmScheduledLeaveAndStartOfficialCount(leave)
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("scheduled_leave_confirmed_toast", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
             onDeleteScheduledLeave = { leave ->
                 if (!isReadOnlyUser) {
                     viewModel.deleteLeaveRecord(leave)
@@ -204,6 +214,18 @@ fun DashboardDialogsHost(
             } else {
                 { record ->
                     onOpenExtendRecordFromHistory(liveTargetPerson to record)
+                }
+            },
+            onConfirmScheduledLeave = if (isReadOnlyUser) {
+                null
+            } else {
+                { record ->
+                    viewModel.confirmScheduledLeaveAndStartOfficialCount(record)
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("scheduled_leave_confirmed_toast", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             },
             onDeleteRecord = if (isReadOnlyUser) {

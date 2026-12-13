@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
@@ -85,6 +86,7 @@ fun ScheduledLeavesDialog(
     isNoScreenshotEnabled: Boolean,
     onSelectPerson: (Long) -> Unit,
     onScheduleNewFutureLeave: () -> Unit,
+    onConfirmScheduledLeave: (LeaveRecord) -> Unit = {},
     onDeleteScheduledLeave: (LeaveRecord) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -299,15 +301,14 @@ fun ScheduledLeavesDialog(
                                         .defaultMinSize(minHeight = 64.dp)
                                         .testTag("scheduled_leave_item_${entry.leave.id}")
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Column(
-                                            modifier = Modifier.weight(1f),
+                                            modifier = Modifier.fillMaxWidth(),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Row(
@@ -376,17 +377,60 @@ fun ScheduledLeavesDialog(
                                         }
 
                                         if (!isReadOnly) {
-                                            IconButton(
-                                                onClick = { onDeleteScheduledLeave(entry.leave) },
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .testTag("scheduled_leave_delete_${entry.leave.id}")
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.DeleteOutline,
-                                                    contentDescription = AppStrings.get("scheduled_leaves_cancel_btn", currentLang),
-                                                    tint = RedDanger
-                                                )
+                                                Surface(
+                                                    onClick = { onConfirmScheduledLeave(entry.leave) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("scheduled_leave_confirm_${entry.leave.id}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                        horizontalArrangement = Arrangement.Center,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = EmeraldSuccess,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text(
+                                                            text = AppStrings.get("confirm_scheduled_leave_start_btn", currentLang),
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = EmeraldSuccess,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+
+                                                Surface(
+                                                    onClick = { onDeleteScheduledLeave(entry.leave) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .testTag("scheduled_leave_delete_${entry.leave.id}")
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.DeleteOutline,
+                                                            contentDescription = AppStrings.get("scheduled_leaves_cancel_btn", currentLang),
+                                                            tint = RedDanger,
+                                                            modifier = Modifier.size(19.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }

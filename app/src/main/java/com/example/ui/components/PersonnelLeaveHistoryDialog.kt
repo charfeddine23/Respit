@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.History
@@ -100,6 +101,7 @@ fun PersonnelLeaveHistoryDialog(
     isNoScreenshotEnabled: Boolean = false,
     isReadOnly: Boolean = false,
     onExtendRecord: ((LeaveRecord) -> Unit)? = null,
+    onConfirmScheduledLeave: ((LeaveRecord) -> Unit)? = null,
     onDeleteRecord: ((LeaveRecord) -> Unit)? = null
 ) {
     val personLeaves = remember(personnel, allLeaves) {
@@ -682,12 +684,47 @@ fun PersonnelLeaveHistoryDialog(
                                                         }
                                                     }
 
-                                                    if (onExtendRecord != null || (!isReadOnly && onDeleteRecord != null)) {
+                                                    val showConfirmScheduled = isFutureScheduled && !isReadOnly && onConfirmScheduledLeave != null
+                                                    if (showConfirmScheduled || onExtendRecord != null || (!isReadOnly && onDeleteRecord != null)) {
                                                         Row(
                                                             modifier = Modifier.fillMaxWidth(),
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
+                                                            if (showConfirmScheduled) {
+                                                                Surface(
+                                                                    onClick = { onConfirmScheduledLeave?.invoke(record) },
+                                                                    shape = RoundedCornerShape(12.dp),
+                                                                    color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
+                                                                    modifier = Modifier
+                                                                        .weight(1f)
+                                                                        .defaultMinSize(minHeight = 48.dp)
+                                                                        .testTag("confirm_history_leave_btn_${record.id}")
+                                                                ) {
+                                                                    Row(
+                                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.Center
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = Icons.Default.CheckCircle,
+                                                                            contentDescription = null,
+                                                                            tint = EmeraldSuccess,
+                                                                            modifier = Modifier.size(16.dp)
+                                                                        )
+                                                                        Spacer(modifier = Modifier.width(5.dp))
+                                                                        Text(
+                                                                            text = AppStrings.get("confirm_scheduled_leave_start_btn", currentLang),
+                                                                            fontSize = 11.sp,
+                                                                            fontWeight = FontWeight.ExtraBold,
+                                                                            color = EmeraldSuccess,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+
                                                             if (!isReadOnly && onDeleteRecord != null) {
                                                                 Surface(
                                                                     onClick = { recordPendingDelete = record },

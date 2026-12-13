@@ -174,6 +174,10 @@ sealed class UndoAction(val description: String) {
         val leave: LeaveRecord,
         val previousPersonnel: Personnel?
     ) : UndoAction("تراجع عن حذف سجل الإجازة")
+    data class ConfirmedScheduledLeave(
+        val previousPersonnel: Personnel?,
+        val previousLeave: LeaveRecord
+    ) : UndoAction("تراجع عن تأكيد الإجازة المجدولة")
     data class Imported(
         val previousList: List<Personnel>,
         val previousPermanence: List<PermanenceAssignment> = emptyList(),
@@ -187,6 +191,7 @@ sealed class UndoAction(val description: String) {
         is ReturnedToDuty -> AppStrings.get("undo_returned", lang)
         is ExtendedLeave -> AppStrings.get("undo_extended", lang)
         is DeletedLeave -> AppStrings.get("undo_deleted_leave", lang)
+        is ConfirmedScheduledLeave -> AppStrings.get("undo_confirmed_leave", lang)
         is Imported -> AppStrings.get("undo_imported", lang)
     }
 }
@@ -2742,6 +2747,12 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                         repository.update(action.previousPersonnel)
                     }
                 }
+                is UndoAction.ConfirmedScheduledLeave -> {
+                    if (action.previousPersonnel != null) {
+                        repository.update(action.previousPersonnel)
+                    }
+                    repository.updateLeave(action.previousLeave)
+                }
                 is UndoAction.Imported -> {
                     val todayStart = dayRefreshTrigger.value
                     withContext(Dispatchers.IO) {
@@ -2976,6 +2987,103 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         )
         if (anyActivated) {
             notifyLocalDataModified()
+        }
+    }
+
+    /**
+     * Marks a scheduled future leave as confirmed right now and starts the official leave
+     * countdown immediately while preserving the originally scheduled duration.
+     */
+    fun confirmScheduledLeaveAndStartOfficialCount(record: LeaveRecord) {
+        if (isReadOnlyUser) return
+        viewModelScope.launch {
+            val targetPerson = (if (record.personnelId > 0L) {
+                repository.getPersonnelById(record.personnelId)
+            } else null) ?: if (record.registrationNumber.isNotBlank()) {
+                repository.allPersonnel.first().firstOrNull {
+                    !it.isDeleted && it.registrationNumber.trim().equals(record.registrationNumber.trim(), ignoreCase = true)
+                }
+            } else {
+                null
+            } ?: return@launch
+
+            val lang = currentLanguage.value
+            val todayStart = Personnel.toStartOfDay(System.currentTimeMillis())
+            val origStart = Personnel.toStartOfDay(record.startDateMillis)
+            val origReturn = maxOf(origStart, Personnel.toStartOfDay(record.returnDateMillis))
+            val spanDays = Personnel.signedDaysBetween(origStart, origReturn).coerceAtLeast(0L)
+            val officialStart = if (origStart > todayStart) todayStart else origStart
+            val officialReturn = if (origStart > todayStart) {
+                val cal = Calendar.getInstance().apply {
+                    timeInMillis = officialStart
+                    add(Calendar.DAY_OF_YEAR, spanDays.toInt())
+                }
+                Personnel.toStartOfDay(cal.timeInMillis)
+            } else {
+                origReturn
+            }
+            val officialDuration = Personnel.inclusiveLeaveDays(officialStart, officialReturn)
+
+            if (com.example.data.isShortLeaveType(record.leaveType)) {
+                lastUndoAction.value = UndoAction.ConfirmedScheduledLeave(
+                    previousPersonnel = null,
+                    previousLeave = record
+                )
+                val preview = targetPerson.copy(
+                    leaveType = record.leaveType,
+                    startDateMillis = officialStart,
+                    returnDateMillis = officialReturn,
+                    isReturnedToDuty = false
+                )
+                val updatedRecord = record.copy(
+                    personnelId = targetPerson.id,
+                    personnelName = targetPerson.fullName.ifBlank { targetPerson.fullNameLatin },
+                    personnelNameLatin = targetPerson.fullNameLatin,
+                    rank = targetPerson.rank,
+                    registrationNumber = targetPerson.registrationNumber,
+                    startDateMillis = officialStart,
+                    returnDateMillis = officialReturn,
+                    durationDays = officialDuration,
+                    statusText = preview.status.getCompactBadgeLabel(lang),
+                    destinationWilaya = targetPerson.wilaya
+                )
+                repository.updateLeave(updatedRecord)
+                notifyLocalDataModified()
+                return@launch
+            }
+
+            lastUndoAction.value = UndoAction.ConfirmedScheduledLeave(
+                previousPersonnel = targetPerson,
+                previousLeave = record
+            )
+            val updatedPerson = targetPerson.copy(
+                leaveType = record.leaveType,
+                startDateMillis = officialStart,
+                returnDateMillis = officialReturn,
+                isReturnedToDuty = false
+            )
+            repository.update(updatedPerson)
+
+            val updatedRecord = record.copy(
+                personnelId = updatedPerson.id,
+                personnelName = updatedPerson.fullName.ifBlank { updatedPerson.fullNameLatin },
+                personnelNameLatin = updatedPerson.fullNameLatin,
+                rank = updatedPerson.rank,
+                registrationNumber = updatedPerson.registrationNumber,
+                startDateMillis = officialStart,
+                returnDateMillis = officialReturn,
+                durationDays = officialDuration,
+                statusText = updatedPerson.status.getCompactBadgeLabel(lang),
+                destinationWilaya = updatedPerson.wilaya
+            )
+            repository.updateLeave(updatedRecord)
+            notifyLocalDataModified()
+
+            LeaveNotificationHelper.notifyLeaveApproved(
+                getApplication(),
+                updatedPerson,
+                lang.code
+            )
         }
     }
 

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventAvailable
@@ -123,6 +124,7 @@ fun PersonnelDetailScreen(
     onQuickAddLeave: (() -> Unit)? = null,
     upcomingScheduledLeaves: List<LeaveRecord> = emptyList(),
     onScheduleFutureLeave: (() -> Unit)? = null,
+    onConfirmScheduledLeave: ((LeaveRecord) -> Unit)? = null,
     topClearance: Dp = 0.dp,
     bottomClearance: Dp = 0.dp,
     respectStatusBarInset: Boolean = true,
@@ -994,35 +996,73 @@ fun PersonnelDetailScreen(
                                             Personnel.toStartOfDay(rec.startDateMillis)
                                         ).coerceAtLeast(1L)
                                         val dur = Personnel.inclusiveLeaveDays(rec.startDateMillis, rec.returnDateMillis)
-                                        Row(
+                                        Column(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "${formatLeaveType(rec.leaveType, currentLang)} • $dur ${AppStrings.get("days", currentLang)}",
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "\u200E${rec.formattedStartDate} → ${rec.formattedReturnDate}\u200E",
+                                                        fontSize = 10.5.sp,
+                                                        color = textSecondary
+                                                    )
+                                                }
                                                 Text(
-                                                    text = "${formatLeaveType(rec.leaveType, currentLang)} • $dur ${AppStrings.get("days", currentLang)}",
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "\u200E${rec.formattedStartDate} → ${rec.formattedReturnDate}\u200E",
+                                                    text = "${AppStrings.get("future_leave_starts_in_days", currentLang)} $daysUntil ${AppStrings.get("days", currentLang)}",
                                                     fontSize = 10.5.sp,
-                                                    color = textSecondary
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = upcomingAccent
                                                 )
                                             }
-                                            Text(
-                                                text = "${AppStrings.get("future_leave_starts_in_days", currentLang)} $daysUntil ${AppStrings.get("days", currentLang)}",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = upcomingAccent
-                                            )
+                                            if (!isReadOnly && onConfirmScheduledLeave != null) {
+                                                Surface(
+                                                    onClick = { onConfirmScheduledLeave(rec) },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.18f else 0.11f),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .defaultMinSize(minHeight = 48.dp)
+                                                        .testTag("personnel_upcoming_confirm_${rec.id}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                        horizontalArrangement = Arrangement.Center,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = EmeraldSuccess,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text(
+                                                            text = AppStrings.get("confirm_scheduled_leave_start_btn", currentLang),
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = EmeraldSuccess,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
