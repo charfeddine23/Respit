@@ -997,6 +997,14 @@ object AppStrings {
         "account_persona_locked_badge" to "الحساب مربوط بهذا الفرد من قِبل الإدارة (لا يمكن التبديل)",
         "account_leave_workspace_btn" to "مغادرة مساحة العمل الحالية",
         "workspace_manage_btn" to "إدارة المفتاح والأعضاء",
+        "workspace_qr_tap_hint" to "اضغط للتكبير",
+        "workspace_controls_open" to "مفتوح للانضمام",
+        "workspace_controls_auto_short" to "تلقائي",
+        "workspace_controls_manual_short" to "يدوي",
+        "workspace_members_count_fmt" to "%d أعضاء",
+        "workspace_members_search_hint" to "ابحث بالاسم أو البريد أو الجهاز...",
+        "workspace_filter_all" to "الكل",
+        "workspace_no_matching_members" to "لا يوجد أعضاء مطابقون للبحث",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. مفتاح مساحة العمل (إلزامي للانضمام الجديد)",
@@ -2055,6 +2063,14 @@ object AppStrings {
         "account_persona_locked_badge" to "Compte verrouillé sur cette fiche par l'administrateur",
         "account_leave_workspace_btn" to "Quitter l'espace actuel",
         "workspace_manage_btn" to "Gérer la clé & les membres",
+        "workspace_qr_tap_hint" to "Appuyer pour agrandir",
+        "workspace_controls_open" to "Ouvert",
+        "workspace_controls_auto_short" to "Auto",
+        "workspace_controls_manual_short" to "Manuel",
+        "workspace_members_count_fmt" to "%d membres",
+        "workspace_members_search_hint" to "Rechercher par nom, e-mail ou appareil...",
+        "workspace_filter_all" to "Tous",
+        "workspace_no_matching_members" to "Aucun membre correspondant",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. Clé de l'espace de travail (requise)",
@@ -3114,6 +3130,14 @@ object AppStrings {
         "account_persona_locked_badge" to "Profile locked to this member by administration",
         "account_leave_workspace_btn" to "Leave Current Workspace",
         "workspace_manage_btn" to "Manage Key & Members",
+        "workspace_qr_tap_hint" to "Tap to enlarge",
+        "workspace_controls_open" to "Open",
+        "workspace_controls_auto_short" to "Auto",
+        "workspace_controls_manual_short" to "Manual",
+        "workspace_members_count_fmt" to "%d members",
+        "workspace_members_search_hint" to "Search by name, email, or device...",
+        "workspace_filter_all" to "All",
+        "workspace_no_matching_members" to "No matching members found",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. Workspace Key (Required for New Join)",
@@ -4171,6 +4195,14 @@ object AppStrings {
         "account_persona_locked_badge" to "Amaɣnu yeqqen ɣer umdan-a sɣur unedbal",
         "account_leave_workspace_btn" to "Ffeɣ si tallunt tamirant",
         "workspace_manage_btn" to "Sefrek tasarut & iɛeggalen",
+        "workspace_qr_tap_hint" to "Sit i ussemɣer",
+        "workspace_controls_open" to "Yeldi",
+        "workspace_controls_auto_short" to "Awurman",
+        "workspace_controls_manual_short" to "S ufus",
+        "workspace_members_count_fmt" to "%d n yiɛeggalen",
+        "workspace_members_search_hint" to "Nadi s yisem, imayl neɣ ibenk...",
+        "workspace_filter_all" to "Akk",
+        "workspace_no_matching_members" to "Ulac iɛeggalen yemṣadan",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. Tasarut n tallunt n umahil (ilaq)",

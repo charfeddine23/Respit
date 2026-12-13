@@ -3594,5 +3594,120 @@ class PermanenceAndRoleGateTest {
             scenario.close()
         }
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `WorkspaceKeyManagementContent compact hero expands QR controls and filters members cleanly`() {
+        var pausedToggled = false
+        var approvalToggled = false
+        var expirySelected = -1L
+        var maxCapSelected = -1
+        var rotatedRevokeAll: Boolean? = null
+
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    com.example.ui.components.WorkspaceKeyManagementContent(
+                        workspaceConfig = com.example.cloud.WorkspaceActivationConfig(
+                            keyCode = "39VK-3X79",
+                            adminUid = "admin_1",
+                            adminEmail = "admin@gmail.com",
+                            paused = false,
+                            requireApproval = false,
+                            maxMembers = 15,
+                            activeMembersCount = 3,
+                            keyEpoch = 1
+                        ),
+                        members = listOf(
+                            com.example.cloud.WorkspaceMember(
+                                memberUid = "m1",
+                                displayName = "Charfeddine Ka",
+                                email = "charfeddine23aa@gmail.com",
+                                deviceInfo = "samsung SM-S918B",
+                                status = com.example.cloud.WorkspaceMemberStatus.APPROVED,
+                                lastActiveAtMillis = 1700000000000L
+                            ),
+                            com.example.cloud.WorkspaceMember(
+                                memberUid = "m2",
+                                displayName = "Amine Benali",
+                                email = "amine@gmail.com",
+                                deviceInfo = "Pixel 9",
+                                status = com.example.cloud.WorkspaceMemberStatus.REVOKED
+                            ),
+                            com.example.cloud.WorkspaceMember(
+                                memberUid = "m3",
+                                displayName = "Youssef Karim",
+                                email = "youssef@gmail.com",
+                                deviceInfo = "Galaxy A55",
+                                status = com.example.cloud.WorkspaceMemberStatus.APPROVED
+                            )
+                        ),
+                        allPersonnel = emptyList(),
+                        isLoading = false,
+                        currentLang = AppLanguage.ENGLISH,
+                        isDarkMode = true,
+                        embeddedInHub = true,
+                        onBack = {},
+                        onEnsureInitialized = {},
+                        onTogglePaused = { pausedToggled = true },
+                        onToggleRequireApproval = { approvalToggled = true },
+                        onSetExpiryHours = { expirySelected = it },
+                        onSetMaxMembers = { maxCapSelected = it },
+                        onRotateKey = { rotatedRevokeAll = it },
+                        onApproveMember = {},
+                        onRevokeMember = {},
+                        onRemoveMember = {},
+                        onAssignMemberPersonnel = { _, _ -> }
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Hero card, key, QR thumbnail, controls summary, and first member are all present immediately
+            composeRule.onNodeWithTag("workspace_key_hero_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_key_code_text").assertTextContains("39VK-3X79")
+            composeRule.onNodeWithTag("workspace_qr_code").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_controls_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_member_card_m1").performScrollTo().assertIsDisplayed()
+
+            // Expand QR thumbnail -> shows full-screen QR modal
+            composeRule.onNodeWithTag("workspace_qr_code").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_qr_fullscreen_dialog").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Cancel").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_qr_fullscreen_dialog").assertDoesNotExist()
+
+            // Controls start collapsed; tapping toggle expands switches & segmented presets
+            composeRule.onNodeWithTag("workspace_pause_switch").assertDoesNotExist()
+            composeRule.onNodeWithTag("workspace_controls_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_pause_switch").performScrollTo().assertIsOff().performClick()
+            composeRule.onNodeWithTag("workspace_approval_switch").performScrollTo().assertIsOff().performClick()
+            composeRule.onNodeWithTag("workspace_expiry_168h").performScrollTo().performClick()
+            composeRule.onNodeWithTag("workspace_cap_30").performScrollTo().performClick()
+            assertTrue(pausedToggled)
+            assertTrue(approvalToggled)
+            assertEquals(168L, expirySelected)
+            assertEquals(30, maxCapSelected)
+
+            // Search filters members cleanly
+            composeRule.onNodeWithTag("workspace_members_search_field").performScrollTo().performTextInput("Amine")
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_member_card_m2").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_member_card_m1").assertDoesNotExist()
+
+            // Rotate dialog works from compact rotate button
+            composeRule.onNodeWithTag("workspace_rotate_key_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_rotate_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_rotate_keep_btn").performClick()
+            assertEquals(false, rotatedRevokeAll)
+        } finally {
+            scenario.close()
+        }
+    }
 }
+
 
