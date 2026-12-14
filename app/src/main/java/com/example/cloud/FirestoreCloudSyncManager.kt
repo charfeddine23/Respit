@@ -95,6 +95,7 @@ class FirestoreCloudSyncManager(
 
     private val settingsDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
     private val dataDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
+    private val flushDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
 
     private var activeSessionJob: Job? = null
     private var activeUid: String? = null
@@ -124,6 +125,7 @@ class FirestoreCloudSyncManager(
         private const val KEY_INITIAL_MERGE_UID = "pref_cloud_initial_merge_uid"
         private const val KEY_LAST_SYNC_TIME = "pref_cloud_last_sync_time"
         private const val KEY_DIRTY_LOCAL_EDITS = "pref_cloud_dirty_local_edits"
+        private const val KEY_DIRTY_PERMANENCE_EDITS = "pref_cloud_dirty_permanence_edits"
         private const val KEY_LAST_APPLIED_SETTINGS_TS = "pref_cloud_last_applied_settings_ts"
         private const val KEY_PENDING_DELETED_LEAVE_IDS = "pref_cloud_pending_deleted_leave_ids"
         private const val KEY_PENDING_DELETED_PERSONNEL_IDS = "pref_cloud_pending_deleted_personnel_ids"
@@ -136,6 +138,10 @@ class FirestoreCloudSyncManager(
     private var hasDirtyLocalEdits: Boolean
         get() = syncPrefs.getBoolean(KEY_DIRTY_LOCAL_EDITS, false)
         set(value) = syncPrefs.edit { putBoolean(KEY_DIRTY_LOCAL_EDITS, value) }
+
+    private var hasDirtyPermanenceEdits: Boolean
+        get() = syncPrefs.getBoolean(KEY_DIRTY_PERMANENCE_EDITS, false)
+        set(value) = syncPrefs.edit { putBoolean(KEY_DIRTY_PERMANENCE_EDITS, value) }
 
     private var initialMergeUid: String
         get() = syncPrefs.getString(KEY_INITIAL_MERGE_UID, "") ?: ""
@@ -266,6 +272,7 @@ class FirestoreCloudSyncManager(
         val valid = keys.filter { it.isNotBlank() }
         if (valid.isEmpty()) return
         addPendingDeletedPermanenceKeys(valid)
+        hasDirtyPermanenceEdits = true
         hasDirtyLocalEdits = true
         dataDirtyTrigger.tryEmit(Unit)
     }
@@ -276,18 +283,46 @@ class FirestoreCloudSyncManager(
         removePendingDeletedPermanenceKeys(valid)
     }
 
-    fun markLocalDataChanged() {
+    fun markLocalDataChanged(immediate: Boolean = false) {
         if (remoteApplyDepth.get() > 0) return
         if (activeIsReadOnly) return
         hasDirtyLocalEdits = true
-        dataDirtyTrigger.tryEmit(Unit)
+        if (immediate) {
+            flushDirtyTrigger.tryEmit(Unit)
+        } else {
+            dataDirtyTrigger.tryEmit(Unit)
+        }
     }
 
-    fun markLocalSettingsChanged() {
+    fun markLocalPermanenceChanged(immediate: Boolean = false) {
+        if (remoteApplyDepth.get() > 0) return
+        if (activeIsReadOnly) return
+        hasDirtyPermanenceEdits = true
+        hasDirtyLocalEdits = true
+        if (immediate) {
+            flushDirtyTrigger.tryEmit(Unit)
+        } else {
+            dataDirtyTrigger.tryEmit(Unit)
+        }
+    }
+
+    fun markLocalSettingsChanged(immediate: Boolean = false) {
         if (remoteApplyDepth.get() > 0) return
         if (activeIsReadOnly) return
         hasDirtyLocalEdits = true
-        settingsDirtyTrigger.tryEmit(Unit)
+        if (immediate) {
+            flushDirtyTrigger.tryEmit(Unit)
+        } else {
+            settingsDirtyTrigger.tryEmit(Unit)
+        }
+    }
+
+    fun isInitialCloudSyncPendingForAutoGen(): Boolean {
+        if (firestore == null || activeIsReadOnly) return false
+        val authUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: return false
+        val hostUid = activeHostUid?.takeIf { it.isNotBlank() } ?: authUid
+        if (initialMergeUid != hostUid) return true
+        return _syncState.value.phase == CloudSyncPhase.SYNCING
     }
 
     fun startOrRefreshSession(
@@ -427,6 +462,12 @@ class FirestoreCloudSyncManager(
                         .debounce(400L)
                         .collect {
                             pushLocalSettingsOnly(db, resolvedHostUid)
+                        }
+                }
+                launch {
+                    flushDirtyTrigger
+                        .collect {
+                            pushLocalDeltaToCloud(db, resolvedHostUid)
                         }
                 }
             }
@@ -679,6 +720,7 @@ class FirestoreCloudSyncManager(
                     )
                     initialMergeUid = uid
                     hasDirtyLocalEdits = false
+                    hasDirtyPermanenceEdits = false
                     markSyncedSuccess(
                         personnelCount = localPersonnel.size,
                         leavesCount = localLeaves.size,
@@ -686,6 +728,7 @@ class FirestoreCloudSyncManager(
                     )
                 } else if (isFirstSyncForUid || pendingEdits) {
                     // Smart bidirectional merge preserving local offline edits and pulling remote items
+                    val preferCloudPermanenceOnColdStart = isFirstSyncForUid && !hasDirtyPermanenceEdits
                     val mergeSucceeded = mergeLocalAndRemoteAdmin(
                         db = db,
                         uid = uid,
@@ -697,11 +740,15 @@ class FirestoreCloudSyncManager(
                         remoteLeaves = remoteLeaves,
                         remotePermanence = remotePermanence,
                         remoteSettings = remoteSettings,
-                        preferLocalSettings = pendingEdits && remoteSettings == null ||
-                            (pendingEdits && localSettings.updatedAtMillis >= (remoteSettings?.updatedAtMillis ?: 0L))
+                        preferLocalSettings = (pendingEdits && remoteSettings == null) ||
+                            (pendingEdits && localSettings.updatedAtMillis >= (remoteSettings?.updatedAtMillis ?: 0L)),
+                        preferCloudPermanenceOnColdStart = preferCloudPermanenceOnColdStart
                     )
                     initialMergeUid = uid
                     hasDirtyLocalEdits = !mergeSucceeded
+                    if (mergeSucceeded) {
+                        hasDirtyPermanenceEdits = false
+                    }
                 } else {
                     // Clean synced device: apply cloud state so multi-device edits propagate reliably
                     applyRemoteStateAuthoritativeToLocal(
@@ -747,7 +794,8 @@ class FirestoreCloudSyncManager(
         remoteLeaves: List<Pair<LeaveRecord, Long>>,
         remotePermanence: List<PermanenceAssignment>,
         remoteSettings: SyncedAppSettings?,
-        preferLocalSettings: Boolean
+        preferLocalSettings: Boolean,
+        preferCloudPermanenceOnColdStart: Boolean = false
     ): Boolean {
         val remoteById = remotePersonnel.associate { it.first.id to it }.toMutableMap()
         val remoteByReg = remotePersonnel
@@ -887,6 +935,7 @@ class FirestoreCloudSyncManager(
         val effectivePendingDeletedPermKeys = pendingDeletedPermKeys.filter { it !in localPermMap.keys }.toSet()
         removePendingDeletedPermanenceKeys(pendingDeletedPermKeys.filter { it in localPermMap.keys })
 
+        val remoteMonthsWithData = remotePermanence.map { it.yearMonth }.toSet()
         val allPermKeys = (localPermMap.keys + remotePermMap.keys).distinct()
         val finalPermanence = mutableListOf<PermanenceAssignment>()
         val permToPush = mutableListOf<PermanenceAssignment>()
@@ -898,13 +947,26 @@ class FirestoreCloudSyncManager(
             val rp = remotePermMap[key]
             when {
                 lp != null && rp != null -> {
-                    val chosen = if (lp.updatedAtMillis >= rp.updatedAtMillis) lp else rp
+                    val chosen = if (preferCloudPermanenceOnColdStart) {
+                        rp
+                    } else if (lp.updatedAtMillis >= rp.updatedAtMillis) {
+                        lp
+                    } else {
+                        rp
+                    }
                     finalPermanence.add(chosen)
-                    if (chosen == lp && FirestoreSyncMapper.permanenceSignature(lp) != FirestoreSyncMapper.permanenceSignature(rp)) {
+                    if (!preferCloudPermanenceOnColdStart &&
+                        chosen == lp &&
+                        FirestoreSyncMapper.permanenceSignature(lp) != FirestoreSyncMapper.permanenceSignature(rp)
+                    ) {
                         permToPush.add(lp)
                     }
                 }
                 lp != null -> {
+                    // On cold start / fresh install, never clobber an already cloud-backed month with unedited auto-generated rows
+                    if (preferCloudPermanenceOnColdStart && lp.yearMonth in remoteMonthsWithData && !lp.isLocked) {
+                        continue
+                    }
                     finalPermanence.add(lp)
                     permToPush.add(lp)
                 }
@@ -1118,6 +1180,7 @@ class FirestoreCloudSyncManager(
 
                 if (allDeletesSucceeded) {
                     hasDirtyLocalEdits = false
+                    hasDirtyPermanenceEdits = false
                     if (anyPushed) {
                         markSyncedSuccess(
                             personnelCount = localPersonnel.size,

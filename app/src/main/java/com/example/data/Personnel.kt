@@ -137,8 +137,35 @@ data class Personnel(
             todayMillis: Long = System.currentTimeMillis()
         ): List<LeaveRecord> {
             val todayStart = toStartOfDay(todayMillis)
-            return findLeavesForPersonnel(person, allLeaves)
+            val fromRecords = findLeavesForPersonnel(person, allLeaves)
                 .filter { it.startDateMillis > 0L && it.returnDateMillis > 0L && toStartOfDay(it.startDateMillis) > todayStart }
+                .toMutableList()
+            if (!person.isReturnedToDuty && person.startDateMillis > 0L && person.returnDateMillis >= person.startDateMillis) {
+                val pStart = toStartOfDay(person.startDateMillis)
+                val pReturn = toStartOfDay(person.returnDateMillis)
+                if (pStart > todayStart) {
+                    val alreadyListed = fromRecords.any { rec ->
+                        toStartOfDay(rec.startDateMillis) == pStart && toStartOfDay(rec.returnDateMillis) == pReturn
+                    }
+                    if (!alreadyListed) {
+                        val syntheticDuration = inclusiveLeaveDays(pStart, pReturn)
+                        fromRecords += LeaveRecord(
+                            id = -person.id.coerceAtLeast(1L),
+                            personnelId = person.id,
+                            personnelName = person.fullName,
+                            personnelNameLatin = person.fullNameLatin,
+                            rank = person.rank,
+                            registrationNumber = person.registrationNumber,
+                            leaveType = person.leaveType.ifBlank { "عطلة" },
+                            startDateMillis = pStart,
+                            returnDateMillis = pReturn,
+                            durationDays = syntheticDuration
+                        )
+                    }
+                }
+            }
+            return fromRecords
+                .distinctBy { "${toStartOfDay(it.startDateMillis)}|${toStartOfDay(it.returnDateMillis)}|${it.leaveType.trim()}" }
                 .sortedWith(
                     compareBy<LeaveRecord> { toStartOfDay(it.startDateMillis) }
                         .thenByDescending { it.createdAtMillis }

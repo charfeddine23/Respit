@@ -32,8 +32,14 @@ data class PermanenceRosterMemberStat(
     val fairTargetDays: Double,
     val minRestGapDays: Int?,
     val cumulativeHistoricalDays: Int,
-    val cumulativeHistoricalWeekends: Int
-)
+    val cumulativeHistoricalWeekends: Int,
+    val upcomingDepartureStartMillis: Long? = null,
+    val upcomingDepartureReturnMillis: Long? = null,
+    val upcomingDepartureLeaveType: String? = null
+) {
+    val isProgrammedToGoHome: Boolean
+        get() = upcomingDepartureStartMillis != null
+}
 
 data class PermanenceScheduleConflict(
     val dayOfMonth: Int,
@@ -53,7 +59,8 @@ data class PermanenceDayEvaluation(
     val assignedPersonnel: Personnel?,
     val restGapFromPreviousShiftDays: Int?,
     val hasLeaveConflict: Boolean,
-    val conflictingLeave: LeaveRecord? = null
+    val conflictingLeave: LeaveRecord? = null,
+    val assignedMemberUpcomingDeparture: LeaveRecord? = null
 )
 
 data class PermanenceMonthSummary(
@@ -296,6 +303,29 @@ object PermanenceScheduler {
                 return leave
             }
         }
+        if (!person.isReturnedToDuty && person.startDateMillis > 0L && person.returnDateMillis >= person.startDateMillis) {
+            val pStart = Personnel.toStartOfDay(person.startDateMillis)
+            val pReturn = maxOf(pStart, Personnel.toStartOfDay(person.returnDateMillis))
+            val overlapsPersonWindow = if (pStart == pReturn) {
+                day == pStart
+            } else {
+                day >= pStart && day < pReturn
+            }
+            if (overlapsPersonWindow) {
+                return LeaveRecord(
+                    id = -person.id.coerceAtLeast(1L),
+                    personnelId = person.id,
+                    personnelName = person.fullName,
+                    personnelNameLatin = person.fullNameLatin,
+                    rank = person.rank,
+                    registrationNumber = person.registrationNumber,
+                    leaveType = person.leaveType.ifBlank { "عطلة" },
+                    startDateMillis = pStart,
+                    returnDateMillis = pReturn,
+                    durationDays = Personnel.inclusiveLeaveDays(pStart, pReturn)
+                )
+            }
+        }
         return null
     }
 
@@ -492,7 +522,8 @@ object PermanenceScheduler {
         historicalAssignments: List<PermanenceAssignment> = emptyList(),
         preserveLocked: Boolean = true,
         todayMillis: Long = System.currentTimeMillis(),
-        customOrderIds: List<Long> = emptyList()
+        customOrderIds: List<Long> = emptyList(),
+        freezeElapsedBeforeToday: Boolean = false
     ): List<PermanenceAssignment> {
         return generateScheduleWithHistory(
             yearMonth = yearMonth,
@@ -502,7 +533,8 @@ object PermanenceScheduler {
             historicalAssignments = historicalAssignments,
             preserveLocked = preserveLocked,
             todayMillis = todayMillis,
-            customOrderIds = customOrderIds
+            customOrderIds = customOrderIds,
+            freezeElapsedBeforeToday = freezeElapsedBeforeToday
         ).targetMonthAssignments
     }
 
@@ -514,7 +546,8 @@ object PermanenceScheduler {
         historicalAssignments: List<PermanenceAssignment> = emptyList(),
         preserveLocked: Boolean = true,
         todayMillis: Long = System.currentTimeMillis(),
-        customOrderIds: List<Long> = emptyList()
+        customOrderIds: List<Long> = emptyList(),
+        freezeElapsedBeforeToday: Boolean = false
     ): PermanenceChainedResult {
         if (isBeforeStartMonth(yearMonth)) {
             return PermanenceChainedResult(emptyList(), historicalAssignments)
@@ -562,7 +595,8 @@ object PermanenceScheduler {
                     initialCursorState = cursorState,
                     preserveLocked = preserveLocked,
                     replayExistingOnly = false,
-                    todayMillis = todayMillis
+                    todayMillis = todayMillis,
+                    freezeElapsedBeforeToday = freezeElapsedBeforeToday
                 )
                 accumulatedHistory += targetRows
                 return PermanenceChainedResult(
@@ -727,6 +761,7 @@ object PermanenceScheduler {
             .filter { it.dateMillis < monthStartMillis }
             .sortedWith(compareBy<PermanenceAssignment> { it.dateMillis }.thenBy { it.dayOfMonth })
         val prevMonthTail = priorBeforeMonth.filter { it.dateMillis >= monthStartMillis - 10 * DAY_MS }
+        val priorTotalDaysByPerson = priorBeforeMonth.groupingBy { it.personnelId }.eachCount()
 
         val workingByDay = existingMonthAssignments.associateBy { it.dayOfMonth }.toMutableMap()
         val daysToResolve = mutableListOf<Int>()
@@ -737,6 +772,9 @@ object PermanenceScheduler {
             val dCal = Calendar.getInstance().apply { timeInMillis = dMillis }
             val dow = dCal.get(Calendar.DAY_OF_WEEK)
             dayMeta[d] = dMillis to dow
+
+            // Completed past days (< todayStart) are immutable
+            if (dMillis < todayStart) continue
 
             // Weekend days are manual-only -> NEVER auto-modify
             if (isWeekendDayOfWeek(dow)) continue
@@ -830,6 +868,8 @@ object PermanenceScheduler {
                     analyzeRestProximityForDay(p.id, dMillis).first.coerceAtMost(4)
                 }.thenByDescending { p ->
                     workingByDay.values.count { it.personnelId == p.id }
+                }.thenByDescending { p ->
+                    (priorTotalDaysByPerson[p.id] ?: 0) + workingByDay.values.count { it.personnelId == p.id }
                 }.thenBy { p ->
                     elapsedSinceLastShift(p.id, dMillis)
                 }.thenByDescending { p ->
@@ -876,7 +916,8 @@ object PermanenceScheduler {
         todayMillis: Long,
         freezeThroughDayInclusive: Int = 0,
         anchorEditedWeekday: Int? = null,
-        preserveExistingWeekends: Boolean = false
+        preserveExistingWeekends: Boolean = false,
+        freezeElapsedBeforeToday: Boolean = false
     ): Pair<List<PermanenceAssignment>, MonthChainCursorState> {
         val (year, monthZeroBased) = parseYearMonth(yearMonth)
         val cal = Calendar.getInstance().apply {
@@ -996,6 +1037,18 @@ object PermanenceScheduler {
                     blockAssignments[i] = frozenDay.personnelId
                     blockLocked[i] = frozenDay.isLocked
                     blockFixed[i] = true
+                    continue
+                }
+            }
+
+            if (freezeElapsedBeforeToday && block.startMillis < todayStart) {
+                val elapsedRow = block.days.firstNotNullOfOrNull { d ->
+                    existingByDay[d]?.takeIf { it.personnelId > 0L }
+                }
+                if (elapsedRow != null) {
+                    blockAssignments[i] = elapsedRow.personnelId
+                    blockLocked[i] = elapsedRow.isLocked
+                    blockFixed[i] = true
                 }
             }
         }
@@ -1070,13 +1123,38 @@ object PermanenceScheduler {
             return sum
         }
 
+        val priorTotalDaysByPerson = priorBeforeMonth.groupingBy { it.personnelId }.eachCount()
+        val priorWeekendBlocksByPerson = priorBeforeMonth
+            .filter { it.isWeekendDay }
+            .groupBy { it.personnelId }
+            .mapValues { (_, list) ->
+                list.map { it.weekendGroupId.ifBlank { it.dateMillis.toString() } }.distinct().size
+            }
+
+        fun countAssignedWeekendBlocksInMonth(personId: Long): Int {
+            val groups = HashSet<String>()
+            for (i in blocks.indices) {
+                if (blocks[i].isWeekend && blockAssignments[i] == personId) {
+                    groups += blocks[i].weekendGroupId.ifBlank { blocks[i].id }
+                }
+            }
+            return groups.size
+        }
+
+        fun cumulativeDaysCount(personId: Long): Int =
+            (priorTotalDaysByPerson[personId] ?: 0) + countAssignedDaysInMonth(personId)
+
+        fun cumulativeWeekendBlocksCount(personId: Long): Int =
+            (priorWeekendBlocksByPerson[personId] ?: 0) + countAssignedWeekendBlocksInMonth(personId)
+
         // =========================================================================
         // STAGE 1: Weekend Blocks (Thu+Fri+Sat) continuing strictly from `initialCursorState`
         // Cross-month weekends (Thu 31 -> Fri 1 + Sat 2) ALWAYS continue with the exact
         // same person from the previous month WITHOUT consuming an extra Duty Order turn.
-        // Strict Duty Order Rule: if a weekend block is manually swapped, reassigned, or
-        // locked (`blockFixed[idx]`), `weekendCursor` still advances strictly by its
-        // natural Duty Order turn so future weekends are NEVER affected by swaps.
+        // Strict Duty Order Rule + Ultra-Fair Returnee Guard:
+        // When cumulative weekend/burden counts are balanced (<=1 weekend block diff and <4 days diff),
+        // strictly follow Duty Order round-robin; if a member fell significantly behind (e.g., returned
+        // from extended leave), intelligently balance weekends to the under-allocated safe candidate.
         // =========================================================================
         fun findNaturalWeekendOrderIdx(startCursor: Int, block: DutyBlock): Int? {
             for (offset in 0 until dutyOrder.size) {
@@ -1094,6 +1172,39 @@ object PermanenceScheduler {
                 }
             }
             return null
+        }
+
+        fun findSmartFairWeekendOrderIdx(startCursor: Int, block: DutyBlock): Int? {
+            val naturalIdx = findNaturalWeekendOrderIdx(startCursor, block) ?: return null
+            val lookaheadPool = (0 until dutyOrder.size).mapNotNull { offset ->
+                val candIdx = (startCursor + offset) % dutyOrder.size
+                val cand = dutyOrder[candIdx]
+                if (isPersonAvailableForBlock(cand.id, block) && isPersonAlsoAvailableNextMonth(cand.id, block)) candIdx else null
+            }
+            val pool = lookaheadPool.ifEmpty {
+                (0 until dutyOrder.size).mapNotNull { offset ->
+                    val candIdx = (startCursor + offset) % dutyOrder.size
+                    val cand = dutyOrder[candIdx]
+                    if (isPersonAvailableForBlock(cand.id, block)) candIdx else null
+                }
+            }
+            if (pool.size <= 1) return naturalIdx
+
+            val naturalCand = dutyOrder[naturalIdx]
+            val natWks = cumulativeWeekendBlocksCount(naturalCand.id)
+            val natDays = cumulativeDaysCount(naturalCand.id)
+            val minWks = pool.minOf { cumulativeWeekendBlocksCount(dutyOrder[it].id) }
+            val minDays = pool.minOf { cumulativeDaysCount(dutyOrder[it].id) }
+
+            val clearlyOverloaded = natWks >= minWks + 2 || (natWks > minWks && natDays >= minDays + 4)
+            if (!clearlyOverloaded) return naturalIdx
+
+            return pool
+                .filter { cumulativeWeekendBlocksCount(dutyOrder[it].id) == minWks }
+                .minWithOrNull(
+                    compareBy<Int> { cumulativeDaysCount(dutyOrder[it].id) }
+                        .thenBy { (it - startCursor + dutyOrder.size) % dutyOrder.size }
+                ) ?: naturalIdx
         }
 
         var weekendCursor = initialCursorState.nextWeekendCursor.coerceIn(0, dutyOrder.lastIndex)
@@ -1125,7 +1236,7 @@ object PermanenceScheduler {
                 continue
             }
 
-            val chosenOrderIdx = findNaturalWeekendOrderIdx(weekendCursor, block)
+            val chosenOrderIdx = findSmartFairWeekendOrderIdx(weekendCursor, block)
             if (chosenOrderIdx != null) {
                 blockAssignments[idx] = dutyOrder[chosenOrderIdx].id
                 weekendCursor = (chosenOrderIdx + 1) % dutyOrder.size
@@ -1134,7 +1245,7 @@ object PermanenceScheduler {
 
         // =========================================================================
         // STAGE 2: Regular Weekdays (Sun-Wed) continuing seamlessly from `initialCursorState`
-        // Uses `dutyOrder` as all-time sequence + One-Day Temporary Swap + Longest-Rest Fallback
+        // Uses `dutyOrder` as all-time sequence + One-Day Temporary Swap + Burden-Aware Balancing + Longest-Rest Fallback
         // =========================================================================
         var weekdayCursor = initialCursorState.nextWeekdayCursor.coerceIn(0, dutyOrder.lastIndex)
         val deferredQueue = initialCursorState.deferredQueue
@@ -1206,35 +1317,66 @@ object PermanenceScheduler {
                 chosenFromPayback = true
             }
 
-            // 2. Normal `dutyOrder` walk starting from `weekdayCursor`:
+            // 2. Normal `dutyOrder` walk starting from `weekdayCursor` with ultra-fair burden balancing:
             //    - Unavailable members are excluded naturally WITHOUT entering `deferredQueue`.
             //    - Available members with a proximity/back-to-back conflict trigger a 1-day temporary swap
             //      (queued for later priority payback) while picking the next safe candidate in `dutyOrder`.
+            //    - If the next safe candidate has significantly higher duty load than an equally safe
+            //      available peer (e.g. >= +2 month days or >= +3 cumulative days), rebalance cleanly.
             if (chosenPid == null) {
-                val newlyDeferred = mutableListOf<Long>()
+                val safeCandidates = mutableListOf<Personnel>()
+                val newlyDeferredBeforeFirstSafe = mutableListOf<Long>()
+                var foundFirstSafe = false
+
                 for (offset in 0 until dutyOrder.size) {
                     val candIdx = (weekdayCursor + offset) % dutyOrder.size
                     val cand = dutyOrder[candIdx]
                     if (cand.id !in availableIdsToday) continue
 
                     if (!hasSchedulingConflict(cand.id)) {
-                        chosenPid = cand.id
-                        break
-                    } else {
-                        newlyDeferred += cand.id
+                        safeCandidates += cand
+                        foundFirstSafe = true
+                    } else if (!foundFirstSafe) {
+                        newlyDeferredBeforeFirstSafe += cand.id
                     }
                 }
 
-                if (chosenPid != null) {
-                    newlyDeferred.forEach { dId ->
-                        if (dId !in deferredQueue) deferredQueue += dId
+                if (safeCandidates.isNotEmpty()) {
+                    val firstSafe = safeCandidates.first()
+                    val minSafeMonthDays = safeCandidates.minOf { countAssignedDaysInMonth(it.id) }
+                    val minSafeTotalDays = safeCandidates.minOf { cumulativeDaysCount(it.id) }
+                    val needsRebalance = countAssignedDaysInMonth(firstSafe.id) >= minSafeMonthDays + 2 ||
+                        cumulativeDaysCount(firstSafe.id) >= minSafeTotalDays + 3
+
+                    chosenPid = if (needsRebalance) {
+                        safeCandidates.firstOrNull { cand ->
+                            countAssignedDaysInMonth(cand.id) <= minSafeMonthDays + 1 &&
+                                cumulativeDaysCount(cand.id) <= minSafeTotalDays + 1
+                        }?.id ?: safeCandidates.minBy { cumulativeDaysCount(it.id) }.id
+                    } else {
+                        firstSafe.id
+                    }
+
+                    // Queue only those actually skipped due to proximity conflicts before the chosen candidate
+                    if (chosenPid == firstSafe.id) {
+                        newlyDeferredBeforeFirstSafe.forEach { dId ->
+                            if (dId !in deferredQueue) deferredQueue += dId
+                        }
+                    } else {
+                        for (offset in 0 until dutyOrder.size) {
+                            val cand = dutyOrder[(weekdayCursor + offset) % dutyOrder.size]
+                            if (cand.id == chosenPid) break
+                            if (cand.id in availableIdsToday && hasSchedulingConflict(cand.id) && cand.id !in deferredQueue) {
+                                deferredQueue += cand.id
+                            }
+                        }
                     }
                 }
             }
 
             // 3. Edge-case Fallback Rule (الحماية ضد الحالات الحدية):
             //    No available candidate met the ideal rest gap -> pick the available candidate with the
-            //    longest rest period since their last shift (never back-to-back if any non-consecutive exists).
+            //    longest rest period & lowest cumulative burden since their last shift (never back-to-back if any non-consecutive exists).
             if (chosenPid == null) {
                 val fallbackWinner = availableToday.maxWithOrNull(
                     compareBy<Personnel> { p ->
@@ -1246,10 +1388,12 @@ object PermanenceScheduler {
                         }
                     }.thenBy { p ->
                         analyzeRestProximity(p.id, idx).first
-                    }.thenBy { p ->
-                        elapsedDaysSinceLastShiftBefore(p.id, block.startMillis)
                     }.thenByDescending { p ->
                         countAssignedDaysInMonth(p.id)
+                    }.thenByDescending { p ->
+                        cumulativeDaysCount(p.id)
+                    }.thenBy { p ->
+                        elapsedDaysSinceLastShiftBefore(p.id, block.startMillis)
                     }.thenByDescending { p ->
                         val idxInOrder = orderIndexById[p.id] ?: 0
                         (idxInOrder - weekdayCursor + dutyOrder.size) % dutyOrder.size
@@ -1595,6 +1739,10 @@ object PermanenceScheduler {
                 activeBlockWeekendGroup = null
             }
 
+            val upcomingDepartureForAssigned = person?.let {
+                Personnel.findUpcomingScheduledLeaves(it, allLeaves, todayStart).firstOrNull()
+            }
+
             dayEvaluations += PermanenceDayEvaluation(
                 dayOfMonth = d,
                 dateMillis = dMillis,
@@ -1605,7 +1753,8 @@ object PermanenceScheduler {
                 assignedPersonnel = person,
                 restGapFromPreviousShiftDays = gapFromPrev,
                 hasLeaveConflict = hasConflict,
-                conflictingLeave = conflictingLeave
+                conflictingLeave = conflictingLeave,
+                assignedMemberUpcomingDeparture = upcomingDepartureForAssigned
             )
         }
 
@@ -1628,6 +1777,7 @@ object PermanenceScheduler {
                 else -> PermanenceRosterAvailability.AVAILABLE_ALL_MONTH
             }
             val leaveWindow = findActiveOrUpcomingLeaveWindow(p, monthStartMillis, monthEndMillis, allLeaves, todayStart)
+            val nextUpcomingDeparture = Personnel.findUpcomingScheduledLeaves(p, allLeaves, todayStart).firstOrNull()
             val personDays = dayEvaluations.filter { it.assignedPersonnel?.id == p.id }
             val weekdayCount = personDays.count { !it.isWeekendDay }
             val weekendDaysCount = personDays.count { it.isWeekendDay }
@@ -1659,7 +1809,10 @@ object PermanenceScheduler {
                 fairTargetDays = fairTarget,
                 minRestGapDays = minGapByPerson[p.id],
                 cumulativeHistoricalDays = histDays + totalDays,
-                cumulativeHistoricalWeekends = histWeekends + weekendBlocksCount
+                cumulativeHistoricalWeekends = histWeekends + weekendBlocksCount,
+                upcomingDepartureStartMillis = nextUpcomingDeparture?.startDateMillis,
+                upcomingDepartureReturnMillis = nextUpcomingDeparture?.returnDateMillis,
+                upcomingDepartureLeaveType = nextUpcomingDeparture?.leaveType
             )
         }
 

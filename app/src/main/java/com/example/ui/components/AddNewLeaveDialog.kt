@@ -1300,16 +1300,17 @@ fun AddNewLeaveDialog(
                                         }
                                     }
 
-                                    // Live Permanence Overlap Warning Card
+                                    // Live Permanence Overlap Warning Card (calm luxury soft-red frame)
                                     AnimatedVisibility(
                                         visible = overlappingPermanenceDays.isNotEmpty(),
                                         enter = if (animationsEnabled) fadeIn(tween(150)) else EnterTransition.None,
                                         exit = if (animationsEnabled) fadeOut(tween(120)) else ExitTransition.None
                                     ) {
+                                        val calmSoftRed = if (effectiveDark) Color(0xFFD2707D) else Color(0xFFB94D5C)
                                         Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = RedDanger.copy(alpha = if (effectiveDark) 0.18f else 0.10f),
-                                            border = BorderStroke(1.3.dp, RedDanger.copy(alpha = 0.72f)),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = calmSoftRed.copy(alpha = if (effectiveDark) 0.08f else 0.05f),
+                                            border = BorderStroke(1.25.dp, calmSoftRed.copy(alpha = 0.75f)),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("add_leave_permanence_conflict_warn")
@@ -1324,8 +1325,8 @@ fun AddNewLeaveDialog(
                                                 Icon(
                                                     imageVector = Icons.Default.Warning,
                                                     contentDescription = null,
-                                                    tint = RedDanger,
-                                                    modifier = Modifier.size(20.dp)
+                                                    tint = calmSoftRed,
+                                                    modifier = Modifier.size(19.dp)
                                                 )
                                                 Column(
                                                     modifier = Modifier.weight(1f),
@@ -1334,7 +1335,7 @@ fun AddNewLeaveDialog(
                                                     Text(
                                                         text = AppStrings.get("add_leave_permanence_conflict_warn", currentLang),
                                                         fontSize = 11.5.sp,
-                                                        fontWeight = FontWeight.Bold,
+                                                        fontWeight = FontWeight.SemiBold,
                                                         color = textPrimary,
                                                         lineHeight = 16.sp
                                                     )
@@ -1346,8 +1347,8 @@ fun AddNewLeaveDialog(
                                                             text = "\u200E$conflictDatesLabel\u200E",
                                                             fontSize = 10.5.sp,
                                                             fontFamily = FontFamily.Monospace,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            color = RedDanger
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = calmSoftRed
                                                         )
                                                     }
                                                 }

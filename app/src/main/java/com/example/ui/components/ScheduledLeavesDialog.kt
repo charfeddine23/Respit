@@ -286,8 +286,9 @@ fun ScheduledLeavesDialog(
                                 key = { "${it.personnel.id}_${it.leave.id}_${it.leave.startDateMillis}" }
                             ) { entry ->
                                 val isShort = isShortLeaveType(entry.leave.leaveType)
+                                val calmSoftRed = if (effectiveDark) Color(0xFFD2707D) else Color(0xFFB94D5C)
                                 val borderAccent = when {
-                                    entry.hasPermanenceOverlap -> RedDanger.copy(alpha = 0.75f)
+                                    entry.hasPermanenceOverlap -> calmSoftRed.copy(alpha = 0.78f)
                                     isShort -> EmeraldSuccess.copy(alpha = 0.45f)
                                     else -> PurpleAccent.copy(alpha = 0.45f)
                                 }
@@ -295,7 +296,7 @@ fun ScheduledLeavesDialog(
                                     onClick = { onSelectPerson(entry.personnel.id) },
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC),
-                                    border = BorderStroke(if (entry.hasPermanenceOverlap) 1.5.dp else 1.dp, borderAccent),
+                                    border = BorderStroke(if (entry.hasPermanenceOverlap) 1.25.dp else 1.dp, borderAccent),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 64.dp)
@@ -363,14 +364,14 @@ fun ScheduledLeavesDialog(
                                                     Icon(
                                                         imageVector = Icons.Default.Warning,
                                                         contentDescription = AppStrings.get("permanence_conflict_day_badge", currentLang),
-                                                        tint = RedDanger,
+                                                        tint = calmSoftRed,
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                     Text(
                                                         text = AppStrings.get("permanence_conflict_day_badge", currentLang),
                                                         fontSize = 10.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = RedDanger
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = calmSoftRed
                                                     )
                                                 }
                                             }
@@ -417,7 +418,8 @@ fun ScheduledLeavesDialog(
                                                 Surface(
                                                     onClick = { onDeleteScheduledLeave(entry.leave) },
                                                     shape = RoundedCornerShape(12.dp),
-                                                    color = RedDanger.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                                                    color = calmSoftRed.copy(alpha = if (effectiveDark) 0.12f else 0.08f),
+                                                    border = BorderStroke(1.dp, calmSoftRed.copy(alpha = 0.42f)),
                                                     modifier = Modifier
                                                         .size(48.dp)
                                                         .testTag("scheduled_leave_delete_${entry.leave.id}")
@@ -426,7 +428,7 @@ fun ScheduledLeavesDialog(
                                                         Icon(
                                                             imageVector = Icons.Default.DeleteOutline,
                                                             contentDescription = AppStrings.get("scheduled_leaves_cancel_btn", currentLang),
-                                                            tint = RedDanger,
+                                                            tint = calmSoftRed,
                                                             modifier = Modifier.size(19.dp)
                                                         )
                                                     }

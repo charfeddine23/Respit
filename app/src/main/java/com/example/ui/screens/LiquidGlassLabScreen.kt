@@ -1,11 +1,7 @@
 package com.example.ui.screens
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -29,26 +25,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -79,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LiquidGlassOpticsConfig
 import com.example.ui.theme.CyanGlow
-import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
@@ -87,7 +74,6 @@ import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.liquidGlassOpticsLayer
-import com.example.ui.theme.liquidGlassPanel
 import com.example.ui.theme.supportsAgslRuntimeShader
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -121,11 +107,12 @@ fun LiquidGlassLabScreen(
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
 
+    BackHandler { onBack() }
+
     val optics = remember(config) { config.clamped() }
     val backdropLayer = rememberGraphicsLayer()
     var backdropOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     var lensOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    var showControlsSheet by remember { mutableStateOf(true) }
     val agslActive = remember { supportsAgslRuntimeShader() }
 
     val specimenCards = remember {
@@ -177,8 +164,8 @@ fun LiquidGlassLabScreen(
             .testTag("liquid_glass_lab_screen")
     ) {
         val availableHeight = maxHeight
-        val previewLensHeight = (availableHeight * 0.21f).coerceIn(128.dp, 166.dp)
-        val controlsSheetMaxHeight = (availableHeight * 0.33f).coerceIn(150.dp, 260.dp)
+        val previewLensHeight = (availableHeight * 0.24f).coerceIn(138.dp, 180.dp)
+        val controlsSheetMaxHeight = (availableHeight * 0.44f).coerceIn(200.dp, 360.dp)
 
         Column(
             modifier = Modifier
@@ -188,243 +175,8 @@ fun LiquidGlassLabScreen(
             if (topBarClearance > 0.dp) {
                 Spacer(modifier = Modifier.height(topBarClearance))
             } else {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
-
-        // Header
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .liquidGlass(
-                    shape = RoundedCornerShape(22.dp),
-                    elevation = 5.dp,
-                    isDark = effectiveDark,
-                    cornerRadius = 22.dp
-                )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onBack()
-                    },
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .liquidGlassPanel(
-                            shape = CircleShape,
-                            cornerRadius = 24.dp,
-                            isDark = effectiveDark,
-                            accent = accentColor,
-                            secondaryAccent = RoyalBlueAccent
-                        )
-                        .testTag("liquid_glass_lab_back_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = AppStrings.get("back", currentLang),
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .liquidGlassPanel(
-                            shape = RoundedCornerShape(12.dp),
-                            cornerRadius = 12.dp,
-                            isDark = effectiveDark,
-                            accent = accentColor,
-                            secondaryAccent = RoyalBlueAccent,
-                            isSelected = true,
-                            softTintWhenSelected = true
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = AppStrings.get("liquid_glass_lab_title", currentLang),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = AppStrings.get(
-                            if (agslActive) "optics_agsl_active_badge" else "optics_agsl_fallback_badge",
-                            currentLang
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (agslActive) EmeraldSuccess else accentColor,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showControlsSheet = !showControlsSheet
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("optics_controls_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (showControlsSheet) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = AppStrings.get(
-                            if (showControlsSheet) "optics_toggle_hide" else "optics_toggle_show",
-                            currentLang
-                        ),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Full-App AGSL Glass Activation Toggle Banner
-        Surface(
-            onClick = {
-                val nextEnabled = !optics.isFullAppGlassEnabled
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onUpdateConfig { it.copy(isFullAppGlassEnabled = nextEnabled) }
-                Toast.makeText(
-                    context,
-                    AppStrings.get(
-                        if (nextEnabled) "full_app_glass_enabled_toast" else "full_app_glass_disabled_toast",
-                        currentLang
-                    ),
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            shape = RoundedCornerShape(20.dp),
-            color = Color.Transparent,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .liquidGlass(
-                    shape = RoundedCornerShape(20.dp),
-                    elevation = 4.dp,
-                    isDark = effectiveDark,
-                    cornerRadius = 20.dp
-                )
-                .testTag("liquid_glass_full_app_toggle_card")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .liquidGlassPanel(
-                                shape = RoundedCornerShape(12.dp),
-                                cornerRadius = 12.dp,
-                                isDark = effectiveDark,
-                                accent = if (optics.isFullAppGlassEnabled) RoyalBlueAccent else accentColor,
-                                secondaryAccent = accentColor,
-                                isSelected = optics.isFullAppGlassEnabled,
-                                softTintWhenSelected = true
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = AppStrings.get("full_app_glass_title", currentLang),
-                            tint = if (optics.isFullAppGlassEnabled) RoyalBlueAccent else accentColor,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.padding(end = 8.dp)) {
-                        Text(
-                            text = AppStrings.get("full_app_glass_title", currentLang),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = AppStrings.get(
-                                if (optics.isFullAppGlassEnabled) "full_app_glass_active_sub" else "full_app_glass_inactive_sub",
-                                currentLang
-                            ),
-                            fontSize = 10.5.sp,
-                            fontWeight = if (optics.isFullAppGlassEnabled) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (optics.isFullAppGlassEnabled) RoyalBlueAccent else textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Switch(
-                    checked = optics.isFullAppGlassEnabled,
-                    onCheckedChange = { enabled ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onUpdateConfig { it.copy(isFullAppGlassEnabled = enabled) }
-                        Toast.makeText(
-                            context,
-                            AppStrings.get(
-                                if (enabled) "full_app_glass_enabled_toast" else "full_app_glass_disabled_toast",
-                                currentLang
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = RoyalBlueAccent
-                    ),
-                    modifier = Modifier.testTag("liquid_glass_full_app_switch")
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         // Optical Stage: Colorful scrolling backdrop cards + real-time AGSL refractive lens floating on top
         Box(
@@ -609,25 +361,20 @@ fun LiquidGlassLabScreen(
             }
         }
 
-        // Optics & Shader Controls Bottom Sheet / Panel
-        AnimatedVisibility(
-            visible = showControlsSheet,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
+        // Optics & Shader Controls Panel
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .heightIn(max = controlsSheetMaxHeight)
+                .liquidGlass(
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = 8.dp,
+                    isDark = effectiveDark,
+                    cornerRadius = 24.dp
+                )
+                .testTag("optics_controls_sheet")
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .heightIn(max = controlsSheetMaxHeight)
-                    .liquidGlass(
-                        shape = RoundedCornerShape(24.dp),
-                        elevation = 8.dp,
-                        isDark = effectiveDark,
-                        cornerRadius = 24.dp
-                    )
-                    .testTag("optics_controls_sheet")
-            ) {
                 val sheetScroll = rememberScrollState()
                 Column(
                     modifier = Modifier
@@ -902,7 +649,6 @@ fun LiquidGlassLabScreen(
                         sliderTag = "optics_slider_chromatic_dispersion",
                         onValueChange = { v -> onUpdateConfig { it.copy(dispersion = v) } }
                     )
-                    }
                 }
             }
         }

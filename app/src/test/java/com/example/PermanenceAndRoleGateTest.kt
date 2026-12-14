@@ -4089,6 +4089,287 @@ class PermanenceAndRoleGateTest {
             collector.cancel()
         }
     }
+
+    @Test
+    fun `permanence schedule remains immutable during background personnel or non-conflicting updates`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val initialRoster = sampleRosterWithMixedRanks().filter { it.id <= 4L }
+
+        val originalRows = runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            initialRoster.forEach { db.personnelDao().insert(it) }
+            val rows = PermanenceScheduler.generateSchedule(
+                yearMonth = "2026-12",
+                allPersonnel = initialRoster,
+                allLeaves = emptyList(),
+                todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+                customOrderIds = listOf(1L, 2L, 3L, 4L)
+            )
+            db.permanenceDao().replaceMonthAssignments("2026-12", rows)
+            rows
+        }
+
+        val vm = createTestVm(context)
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 5))
+        vm.selectPermanenceMonth("2026-12")
+        val collector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            vm.permanenceMonthSummary.collect {}
+        }
+        try {
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.permanenceMonthSummary.value.totalAssignedDays == 31) return@repeat
+                Thread.sleep(25)
+            }
+
+            // Simulate background roster update: add 5th and 6th eligible personnel + update existing member notes
+            runBlocking(Dispatchers.IO) {
+                sampleRosterWithMixedRanks().filter { it.id in 5L..6L }.forEach {
+                    db.personnelDao().insert(it)
+                }
+                db.personnelDao().update(initialRoster.first().copy(notes = "updated profile"))
+            }
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.allPersonnel.value.size >= 6) return@repeat
+                Thread.sleep(25)
+            }
+            // Give auto-sync coroutine time to settle if it would try to run
+            repeat(20) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+
+            val storedAfter = runBlocking(Dispatchers.IO) {
+                db.permanenceDao().getAssignmentsForMonthOnce("2026-12").sortedBy { it.dayOfMonth }
+            }
+            assertEquals(originalRows.size, storedAfter.size)
+            assertEquals(
+                originalRows.sortedBy { it.dayOfMonth }.map { it.dayOfMonth to it.personnelId },
+                storedAfter.map { it.dayOfMonth to it.personnelId }
+            )
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `pullToRefreshPermanenceByOrder updates upcoming unlocked slots by order while preserving elapsed and locked days`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val roster = sampleRosterWithMixedRanks().filter { it.id <= 4L }
+
+        val seededRows = runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            roster.forEach { db.personnelDao().insert(it) }
+            val rows = PermanenceScheduler.generateSchedule(
+                yearMonth = "2026-12",
+                allPersonnel = roster,
+                allLeaves = emptyList(),
+                todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+                customOrderIds = listOf(1L, 2L, 3L, 4L)
+            ).map { row ->
+                // Lock future weekday Dec 15 with personnel 4L
+                if (row.dayOfMonth == 15) row.copy(personnelId = 4L, isLocked = true) else row
+            }
+            db.permanenceDao().replaceMonthAssignments("2026-12", rows)
+            rows
+        }
+
+        SettingsManager(context).permanenceCustomOrderIds = listOf(4L, 3L, 2L, 1L)
+
+        val vm = createTestVm(context)
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 14))
+        vm.selectPermanenceMonth("2026-12")
+        val collector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            vm.permanenceMonthSummary.collect {}
+        }
+        try {
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.permanenceMonthSummary.value.totalAssignedDays == 31) return@repeat
+                Thread.sleep(25)
+            }
+
+            // Reversed order saved in settings
+            vm.updatePermanenceCustomOrder(listOf(4L, 3L, 2L, 1L))
+            var refreshedOk = false
+            vm.pullToRefreshPermanenceByOrder { refreshedOk = it }
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (refreshedOk && !vm.isPermanenceRefreshing.value) return@repeat
+                Thread.sleep(25)
+            }
+            assertTrue(refreshedOk)
+
+            val updated = runBlocking(Dispatchers.IO) {
+                db.permanenceDao().getAssignmentsForMonthOnce("2026-12").associateBy { it.dayOfMonth }
+            }
+            // All elapsed days before Dec 14 stay identical to seededRows
+            for (d in 1..13) {
+                assertEquals(
+                    seededRows.first { it.dayOfMonth == d }.personnelId,
+                    updated[d]?.personnelId
+                )
+            }
+            // Locked day Dec 15 remains locked on 4L
+            assertEquals(4L, updated[15]?.personnelId)
+            assertTrue(updated[15]?.isLocked == true)
+            // First upcoming unlocked weekday Dec 14 follows the new custom order head (4L or next non-adjacent after Dec 13)
+            val futureIds = (14..31).mapNotNull { updated[it]?.personnelId }.toSet()
+            assertTrue(futureIds.containsAll(setOf(1L, 2L, 3L, 4L)))
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `permanence smart algorithm catches up returning member fairly across months`() {
+        val roster = sampleRosterWithMixedRanks().filter { it.id <= 4L }
+        val member4 = roster.first { it.id == 4L }
+        // Member 4 is on leave for all of Dec 2026, then returns for Jan 2027
+        val decLeave = LeaveRecord(
+            id = 701L,
+            personnelId = 4L,
+            personnelName = member4.fullName,
+            rank = member4.rank,
+            registrationNumber = member4.registrationNumber,
+            leaveType = "إجازة سنوية",
+            startDateMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            returnDateMillis = dateMillis(2026, Calendar.DECEMBER, 31),
+            durationDays = 31L
+        )
+        val decAssignments = PermanenceScheduler.generateSchedule(
+            yearMonth = "2026-12",
+            allPersonnel = roster,
+            allLeaves = listOf(decLeave),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = listOf(1L, 2L, 3L, 4L)
+        )
+        assertTrue(decAssignments.none { it.personnelId == 4L })
+
+        val janChained = PermanenceScheduler.generateScheduleWithHistory(
+            yearMonth = "2027-01",
+            allPersonnel = roster,
+            allLeaves = listOf(decLeave),
+            existingMonthAssignments = emptyList(),
+            historicalAssignments = decAssignments,
+            preserveLocked = true,
+            customOrderIds = listOf(1L, 2L, 3L, 4L)
+        )
+        val janSummary = PermanenceScheduler.evaluateMonth(
+            yearMonth = "2027-01",
+            monthAssignments = janChained.targetMonthAssignments,
+            allPersonnel = roster,
+            allLeaves = listOf(decLeave),
+            historicalAssignments = janChained.historyUpToTargetMonth,
+            todayMillis = dateMillis(2027, Calendar.JANUARY, 1),
+            customOrderIds = listOf(1L, 2L, 3L, 4L)
+        )
+        val janStat4 = janSummary.rosterStats.first { it.personnel.id == 4L }
+        val decTotal = decAssignments.size
+        val janTotal = janChained.targetMonthAssignments.size
+        // Catch-up ensures returning member 4 receives at least as many days/weekends in January as members who served in December
+        val maxJanOther = janSummary.rosterStats.filter { it.personnel.id != 4L }.maxOf { it.totalDaysCount }
+        assertTrue("Returning member should get strong catch-up allocation in Jan", janStat4.totalDaysCount >= maxJanOther)
+        assertTrue("Total assigned days match calendar month", decTotal == 31 && janTotal == 31)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun `permanence detects programmed home departure from Personnel record and displays calm soft-red badge on Roster`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val today = dateMillis(2026, Calendar.DECEMBER, 10)
+
+        // Member 2 has upcoming leave stored directly on Personnel (not yet in LeaveRecord table)
+        val memberWithUpcomingHome = Personnel(
+            id = 2L,
+            fullName = "كريم جندي",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DZ-002",
+            startDateMillis = dateMillis(2026, Calendar.DECEMBER, 20),
+            returnDateMillis = dateMillis(2026, Calendar.DECEMBER, 28),
+            leaveType = "إجازة سنوية",
+            isReturnedToDuty = false
+        )
+        val roster = sampleRosterWithMixedRanks().filter { it.id <= 4L }.map {
+            if (it.id == 2L) memberWithUpcomingHome else it
+        }
+
+        // Verify Personnel.findUpcomingScheduledLeaves picks it up automatically
+        val detectedUpcoming = Personnel.findUpcomingScheduledLeaves(
+            person = memberWithUpcomingHome,
+            allLeaves = emptyList(),
+            todayMillis = today
+        )
+        assertEquals(1, detectedUpcoming.size)
+        assertEquals(dateMillis(2026, Calendar.DECEMBER, 20), detectedUpcoming.first().startDateMillis)
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            roster.forEach { db.personnelDao().insert(it) }
+            val rows = PermanenceScheduler.generateSchedule(
+                yearMonth = "2026-12",
+                allPersonnel = roster,
+                allLeaves = emptyList(),
+                todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+                customOrderIds = listOf(1L, 2L, 3L, 4L)
+            )
+            db.permanenceDao().replaceMonthAssignments("2026-12", rows)
+        }
+
+        val vm = createTestVm(context)
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.setDynamicAnimationsEnabled(false)
+        vm.refreshDateSensitiveState(today)
+        vm.selectPermanenceMonth("2026-12")
+        val collector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            vm.permanenceMonthSummary.collect {}
+        }
+        try {
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.permanenceMonthSummary.value.totalAssignedDays == 31) return@repeat
+                Thread.sleep(25)
+            }
+            val rosterStat2 = vm.permanenceMonthSummary.value.rosterStats.first { it.personnel.id == 2L }
+            assertTrue(rosterStat2.isProgrammedToGoHome)
+
+            val adminIntent = Intent(context, MainActivity::class.java).apply {
+                putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
+            }
+            ActivityScenario.launch<MainActivity>(adminIntent).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.example.ui.theme.LocalAnimationsEnabled provides false
+                        ) {
+                            PermanenceScreen(
+                                viewModel = vm,
+                                onBack = {},
+                                isReadOnly = false
+                            )
+                        }
+                    }
+                }
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithTag("permanence_pull_refresh").assertExists()
+                composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_tab_roster"))
+                composeRule.onNodeWithTag("permanence_tab_roster").performClick()
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_roster_home_departure_2"))
+                composeRule.onNodeWithTag("permanence_roster_home_departure_2").assertIsDisplayed()
+            }
+        } finally {
+            collector.cancel()
+        }
+    }
 }
 
 

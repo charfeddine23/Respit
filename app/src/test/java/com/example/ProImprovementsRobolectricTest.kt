@@ -802,7 +802,7 @@ class ProImprovementsRobolectricTest {
         val adminIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
         }
-        ActivityScenario.launch<MainActivity>(adminIntent).use {
+        ActivityScenario.launch<MainActivity>(adminIntent).use { scenario ->
             composeRule.waitUntil(timeoutMillis = 5000L) {
                 composeRule.onAllNodesWithTag("bottom_nav_settings").fetchSemanticsNodes().isNotEmpty()
             }
@@ -829,7 +829,10 @@ class ProImprovementsRobolectricTest {
             composeRule.waitUntil(timeoutMillis = 5000L) {
                 composeRule.onAllNodesWithTag("liquid_glass_lab_screen").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("liquid_glass_full_app_switch").assertIsDisplayed()
+            composeRule.onNodeWithTag("liquid_glass_full_app_toggle_card").assertDoesNotExist()
+            composeRule.onNodeWithTag("liquid_glass_full_app_switch").assertDoesNotExist()
+            composeRule.onNodeWithTag("liquid_glass_lab_back_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("optics_controls_toggle").assertDoesNotExist()
             composeRule.onNodeWithTag("liquid_glass_lens_preview").assertIsDisplayed()
             composeRule.onNodeWithTag("optics_controls_sheet").assertIsDisplayed()
 
@@ -867,19 +870,11 @@ class ProImprovementsRobolectricTest {
             assertEquals(2.5f, resetConfig.refractionCurve, 0.001f)
             assertEquals(0.12f, resetConfig.dispersion, 0.001f)
 
-            // Verify toggling switch inside the Lab disables AGSL glass cleanly
-            composeRule.onNodeWithTag("liquid_glass_full_app_switch").performClick()
-            composeRule.waitForIdle()
-            assertFalse(SettingsManager(context).liquidGlassOpticsConfig.isFullAppGlassEnabled)
-
-            // Turn AGSL optics back ON and verify bottom bar + top Notifications & Theme buttons remain displayed
-            composeRule.onNodeWithTag("liquid_glass_full_app_switch").performClick()
-            composeRule.waitForIdle()
-            assertTrue(SettingsManager(context).liquidGlassOpticsConfig.isFullAppGlassEnabled)
-            composeRule.onNodeWithTag("liquid_glass_lab_back_button").performClick()
+            // Navigate back from The Lab via system back -> returns to Appearance page cleanly
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             composeRule.waitForIdle()
             composeRule.waitUntil(timeoutMillis = 5000L) {
-                composeRule.onAllNodesWithTag("header_notifications_button").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("appearance_liquid_glass_agsl_switch").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("bottom_nav_panel").assertIsDisplayed()
             composeRule.onNodeWithTag("header_notifications_button").assertIsDisplayed()
