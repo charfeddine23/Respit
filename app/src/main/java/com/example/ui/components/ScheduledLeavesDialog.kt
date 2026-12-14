@@ -108,7 +108,7 @@ fun ScheduledLeavesDialog(
                 leaves.forEach { leave ->
                     val lStart = Personnel.toStartOfDay(leave.startDateMillis)
                     val lReturn = maxOf(lStart, Personnel.toStartOfDay(leave.returnDateMillis))
-                    val daysAway = ((lStart - todayStart) / 86_400_000L).coerceAtLeast(1L)
+                    val daysAway = Personnel.signedDaysBetween(todayStart, lStart).coerceAtLeast(1L)
                     val overlapsPermanence = personPerm.any { slot ->
                         val slotDay = Personnel.toStartOfDay(slot.dateMillis)
                         if (lStart == lReturn) slotDay == lStart else slotDay in lStart until lReturn

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -115,7 +117,7 @@ fun BiometricLockScreen(
     fun triggerBiometricPrompt() {
         authErrorFeedback = null
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        val activity = context as? FragmentActivity
+        val activity = context.findFragmentActivity()
         if (activity != null) {
             BiometricAuthHelper.authenticate(
                 activity = activity,
@@ -127,7 +129,7 @@ fun BiometricLockScreen(
                 onFailed = { authErrorFeedback = AppStrings.get("biometric_auth_failed", currentLang) }
             )
         } else {
-            onUnlockSuccess()
+            authErrorFeedback = AppStrings.get("biometric_default_error", currentLang)
         }
     }
 
@@ -555,4 +557,10 @@ fun BiometricLockScreen(
             }
         }
     }
+}
+
+internal tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext?.findFragmentActivity()
+    else -> null
 }

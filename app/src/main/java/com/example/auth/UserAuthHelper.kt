@@ -2,6 +2,7 @@ package com.example.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -45,7 +46,16 @@ object UserAuthHelper {
             ?: cachedGooglePhotoUrl
 
     fun isSignedIn(): Boolean =
-        runCatching { Firebase.auth.currentUser != null }.getOrDefault(false)
+        runCatching {
+            val user = Firebase.auth.currentUser
+            user != null && user.isEmailVerified
+        }.getOrDefault(false)
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext?.findActivity()
+        else -> null
+    }
 
     fun authInstanceOrNull(): FirebaseAuth? =
         runCatching { Firebase.auth }.getOrNull()
@@ -180,14 +190,20 @@ object UserAuthHelper {
                     val authResult = Firebase.auth
                         .signInWithCredential(GoogleAuthProvider.getCredential(googleCred.idToken, null))
                         .await()
-                    if (pictureUri != null && authResult.user?.photoUrl == null) {
+                    val signedInUser = authResult.user
+                    if (signedInUser == null || !signedInUser.isEmailVerified) {
+                        runCatching { Firebase.auth.signOut() }
+                        onUnauthenticated()
+                        return@launch
+                    }
+                    if (pictureUri != null && signedInUser.photoUrl == null) {
                         runCatching {
-                            authResult.user?.updateProfile(
+                            signedInUser.updateProfile(
                                 userProfileChangeRequest { photoUri = pictureUri }
-                            )?.await()
+                            ).await()
                         }
                     }
-                    onAuthSuccess(authResult.user?.email ?: currentSignedInEmail())
+                    onAuthSuccess(signedInUser.email ?: currentSignedInEmail())
                 } else {
                     onUnauthenticated()
                 }
@@ -213,7 +229,7 @@ object UserAuthHelper {
             onAuthError(null)
             return
         }
-        val activity = context as? Activity
+        val activity = context.findActivity()
         if (activity == null) {
             onAuthError(null)
             return
@@ -235,14 +251,20 @@ object UserAuthHelper {
                     val authResult = Firebase.auth
                         .signInWithCredential(GoogleAuthProvider.getCredential(googleCred.idToken, null))
                         .await()
-                    if (pictureUri != null && authResult.user?.photoUrl == null) {
+                    val signedInUser = authResult.user
+                    if (signedInUser == null || !signedInUser.isEmailVerified) {
+                        runCatching { Firebase.auth.signOut() }
+                        onAuthError("Please verify your email address before signing in.")
+                        return@launch
+                    }
+                    if (pictureUri != null && signedInUser.photoUrl == null) {
                         runCatching {
-                            authResult.user?.updateProfile(
+                            signedInUser.updateProfile(
                                 userProfileChangeRequest { photoUri = pictureUri }
-                            )?.await()
+                            ).await()
                         }
                     }
-                    onAuthSuccess(authResult.user?.email ?: currentSignedInEmail())
+                    onAuthSuccess(signedInUser.email ?: currentSignedInEmail())
                 } else {
                     onAuthError(null)
                 }

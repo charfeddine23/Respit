@@ -293,6 +293,7 @@ fun SideNavigationDrawerContent(
             selectedThemeId = selectedThemeEngineId,
             isDarkMode = isDarkMode,
             currentLang = currentLang,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
             onSelectTheme = { presetId -> onSelectThemeEngine(presetId) },
             onResetDefault = { onSelectThemeEngine("") },
             onDismiss = { showThemeEngineDialog = false }
@@ -309,6 +310,7 @@ fun SideNavigationDrawerContent(
             accentColor = CoralRedAccent,
             isDarkMode = isDarkMode,
             currentLang = currentLang,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
             dialogTestTag = "clear_user_access_logs_dialog",
             confirmTestTag = "confirm_clear_user_access_logs",
             cancelTestTag = "cancel_clear_user_access_logs",

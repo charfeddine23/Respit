@@ -322,7 +322,7 @@ fun UserLoginScreen(
                             if (!infoMessage.isNullOrBlank()) {
                                 AuthFeedbackBanner(
                                     message = infoMessage,
-                                    isError = true,
+                                    isError = false,
                                     textTestTag = "user_login_info_text"
                                 )
                             }

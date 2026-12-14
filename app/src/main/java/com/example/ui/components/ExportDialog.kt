@@ -137,25 +137,43 @@ fun ExportDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    stream.bufferedReader(Charsets.UTF_8).readText()
+            scope.launch {
+                val maxImportBytes = 5 * 1024 * 1024
+                val readResult = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val buffer = ByteArray(8192)
+                            val out = java.io.ByteArrayOutputStream()
+                            var total = 0
+                            while (true) {
+                                val read = stream.read(buffer)
+                                if (read <= 0) break
+                                total += read
+                                if (total > maxImportBytes) {
+                                    throw IllegalStateException("File exceeds 5 MB limit")
+                                }
+                                out.write(buffer, 0, read)
+                            }
+                            out.toString(Charsets.UTF_8.name())
+                        }
+                    }
                 }
-            }.onSuccess { loadedText ->
-                if (!loadedText.isNullOrBlank()) {
-                    importJsonText = loadedText
+                readResult.onSuccess { loadedText ->
+                    if (!loadedText.isNullOrBlank()) {
+                        importJsonText = loadedText
+                        Toast.makeText(
+                            context,
+                            AppStrings.get("import_pasted_toast", currentLang),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }.onFailure {
                     Toast.makeText(
                         context,
-                        AppStrings.get("import_pasted_toast", currentLang),
+                        AppStrings.get("import_file_error", currentLang),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
-            }.onFailure {
-                Toast.makeText(
-                    context,
-                    AppStrings.get("import_file_error", currentLang),
-                    Toast.LENGTH_SHORT
-                ).show()
             }
         }
     }

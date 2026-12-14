@@ -344,8 +344,10 @@ fun AuthPortalFlow(
                 isNoScreenshotEnabled = isNoScreenshotEnabled,
                 isSigningIn = isGoogleAuthLoading,
                 initialRememberLogin = rememberUserSession,
-                errorMessage = authErrorMessage,
-                infoMessage = if (userRevokedNotice) AppStrings.get("activation_error_revoked", currentLang) else null,
+                errorMessage = authErrorMessage ?: if (userRevokedNotice) {
+                    AppStrings.get("activation_error_revoked", currentLang)
+                } else null,
+                infoMessage = null,
                 onBack = {
                     clearAuthFeedback()
                     viewModel.clearUserRevokedNotice()

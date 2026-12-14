@@ -19,6 +19,7 @@ import com.example.cloud.AdminCodeRedeemResult
 import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.cloud.FirestoreCloudSyncManager
+import com.example.cloud.FirestoreSyncMapper
 import com.example.cloud.SyncedAppSettings
 import com.example.cloud.UserAccessLogEntry
 import com.example.cloud.WorkspaceActivationCodec
@@ -2751,6 +2752,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             when (action) {
                 is UndoAction.Deleted -> {
+                    cloudSyncManager.clearPendingPersonnelDeletion(action.personnel.id)
                     val existing = repository.getPersonnelById(action.personnel.id)
                     if (existing != null) {
                         repository.restoreFromTrash(action.personnel.id)
@@ -2764,6 +2766,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 is UndoAction.Added -> {
                     val p = repository.getPersonnelById(action.id)
                     if (p != null) {
+                        cloudSyncManager.markPersonnelDeletedLocally(p.id)
                         repository.delete(p)
                     }
                 }
@@ -2795,6 +2798,17 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     val todayStart = dayRefreshTrigger.value
                     withContext(Dispatchers.IO) {
                         permanenceSyncMutex.withLock {
+                            val currentPersonnelIds = repository.getAllPersonnelIncludingDeletedOnce().map { it.id }
+                            val currentPermanenceKeys = repository.getAllPermanenceOnce()
+                                .map { FirestoreSyncMapper.permanenceDocId(it) }
+                            val restoredPersonnelIds = action.previousList.map { it.id }.toSet()
+                            val restoredPermanenceKeys = action.previousPermanence
+                                .map { FirestoreSyncMapper.permanenceDocId(it) }
+                                .toSet()
+                            cloudSyncManager.markPersonnelDeletedLocally(currentPersonnelIds.filter { it !in restoredPersonnelIds })
+                            cloudSyncManager.clearPendingPersonnelDeletions(restoredPersonnelIds)
+                            cloudSyncManager.markPermanenceDeletedLocally(currentPermanenceKeys.filter { it !in restoredPermanenceKeys })
+                            cloudSyncManager.clearPendingPermanenceDeletions(restoredPermanenceKeys)
                             repository.restorePersonnelAndPermanenceSnapshot(
                                 personnelList = action.previousList,
                                 permanenceList = action.previousPermanence
@@ -3404,6 +3418,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun deletePersonnelPermanently(personnel: Personnel) {
         if (isReadOnlyUser) return
         viewModelScope.launch {
+            cloudSyncManager.markPersonnelDeletedLocally(personnel.id)
             repository.delete(personnel)
             notifyLocalDataModified()
         }
@@ -3412,6 +3427,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun emptyTrash() {
         if (isReadOnlyUser) return
         viewModelScope.launch {
+            val trashedIds = repository.getAllPersonnelIncludingDeletedOnce()
+                .filter { it.isDeleted }
+                .map { it.id }
+            cloudSyncManager.markPersonnelDeletedLocally(trashedIds)
             repository.emptyTrash()
             notifyLocalDataModified()
         }
@@ -3488,6 +3507,16 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             }
 
             return list.sortedWith(pinFirstComparator.thenComparing(secondaryComparator))
+        }
+
+        internal fun formatCsvCell(value: String): String {
+            val normalized = value.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ')
+            val firstChar = normalized.firstOrNull()
+            val firstNonWhitespace = normalized.trimStart(' ', '\t').firstOrNull()
+            val needsNeutralize = (firstChar != null && firstChar in charArrayOf('=', '+', '-', '@', '\t', '\r')) ||
+                (firstNonWhitespace != null && firstNonWhitespace in charArrayOf('=', '+', '-', '@'))
+            val safeValue = if (needsNeutralize) "'$normalized" else normalized
+            return "\"${safeValue.replace("\"", "\"\"")}\""
         }
     }
 
@@ -3600,13 +3629,17 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     notes = "قيادة الأركان"
                 )
             )
+            val prevPersonnelIds = repository.getAllPersonnelIncludingDeletedOnce().map { it.id }
+            val prevPermanenceKeys = repository.getAllPermanenceOnce().map { FirestoreSyncMapper.permanenceDocId(it) }
+            cloudSyncManager.markPersonnelDeletedLocally(prevPersonnelIds)
+            cloudSyncManager.markPermanenceDeletedLocally(prevPermanenceKeys)
             repository.clearAndReset(seed)
             notifyLocalDataModified()
         }
     }
 
     fun generateCsvContent(): String {
-        fun csvCell(value: String): String = "\"${value.replace("\"", "\"\"")}\""
+        fun csvCell(value: String): String = formatCsvCell(value)
         val lang = currentLanguage.value
         val list = allPersonnel.value
         val sb = StringBuilder()
@@ -3720,6 +3753,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                             }
 
                             if (replaceAll) {
+                                cloudSyncManager.markPersonnelDeletedLocally(previousPersonnelSnapshot.map { it.id })
                                 repository.clearPersonnel()
                             }
 
@@ -3787,6 +3821,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                                 }
                             }
                             if (replaceAll) {
+                                cloudSyncManager.markPermanenceDeletedLocally(
+                                    previousPermanenceSnapshot.map { FirestoreSyncMapper.permanenceDocId(it) }
+                                )
                                 repository.clearAllPermanence()
                             }
 
@@ -4008,6 +4045,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun deletePersonnelFromRoom(personnel: Personnel) {
         if (isReadOnlyUser) return
         viewModelScope.launch {
+            cloudSyncManager.markPersonnelDeletedLocally(personnel.id)
             repository.delete(personnel)
             notifyLocalDataModified()
         }
@@ -4018,6 +4056,11 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 permanenceSyncMutex.withLock {
+                    val prevPersonnelIds = repository.getAllPersonnelIncludingDeletedOnce().map { it.id }
+                    val prevPermanenceKeys = repository.getAllPermanenceOnce()
+                        .map { FirestoreSyncMapper.permanenceDocId(it) }
+                    cloudSyncManager.markPersonnelDeletedLocally(prevPersonnelIds)
+                    cloudSyncManager.markPermanenceDeletedLocally(prevPermanenceKeys)
                     // Clear personnel and permanence tables; leave records are permanent and can NEVER be deleted
                     repository.clearPersonnel()
                     repository.clearAllPermanence()

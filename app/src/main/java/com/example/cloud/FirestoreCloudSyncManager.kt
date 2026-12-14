@@ -126,6 +126,8 @@ class FirestoreCloudSyncManager(
         private const val KEY_DIRTY_LOCAL_EDITS = "pref_cloud_dirty_local_edits"
         private const val KEY_LAST_APPLIED_SETTINGS_TS = "pref_cloud_last_applied_settings_ts"
         private const val KEY_PENDING_DELETED_LEAVE_IDS = "pref_cloud_pending_deleted_leave_ids"
+        private const val KEY_PENDING_DELETED_PERSONNEL_IDS = "pref_cloud_pending_deleted_personnel_ids"
+        private const val KEY_PENDING_DELETED_PERMANENCE_KEYS = "pref_cloud_pending_deleted_permanence_keys"
 
         fun isSuperAdminEmail(email: String?): Boolean =
             email?.trim()?.equals(SUPER_ADMIN_EMAIL, ignoreCase = true) == true
@@ -178,6 +180,100 @@ class FirestoreCloudSyncManager(
     fun clearPendingLeaveDeletion(leaveId: Long) {
         if (leaveId <= 0L) return
         removePendingDeletedLeaveIds(listOf(leaveId))
+    }
+
+    private fun getPendingDeletedPersonnelIds(): Set<Long> =
+        syncPrefs.getStringSet(KEY_PENDING_DELETED_PERSONNEL_IDS, emptySet())
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.filter { it > 0L }
+            ?.toSet()
+            ?: emptySet()
+
+    private fun addPendingDeletedPersonnelIds(personnelIds: Collection<Long>) {
+        val valid = personnelIds.filter { it > 0L }
+        if (valid.isEmpty()) return
+        val updated = (syncPrefs.getStringSet(KEY_PENDING_DELETED_PERSONNEL_IDS, emptySet()) ?: emptySet())
+            .toMutableSet()
+        valid.forEach { updated.add(it.toString()) }
+        syncPrefs.edit { putStringSet(KEY_PENDING_DELETED_PERSONNEL_IDS, updated) }
+    }
+
+    private fun removePendingDeletedPersonnelIds(personnelIds: Collection<Long>) {
+        if (personnelIds.isEmpty()) return
+        val current = (syncPrefs.getStringSet(KEY_PENDING_DELETED_PERSONNEL_IDS, emptySet()) ?: emptySet())
+            .toMutableSet()
+        var changed = false
+        for (id in personnelIds) {
+            if (current.remove(id.toString())) changed = true
+        }
+        if (changed) {
+            syncPrefs.edit { putStringSet(KEY_PENDING_DELETED_PERSONNEL_IDS, current) }
+        }
+    }
+
+    fun markPersonnelDeletedLocally(personnelId: Long) {
+        markPersonnelDeletedLocally(listOf(personnelId))
+    }
+
+    fun markPersonnelDeletedLocally(personnelIds: Collection<Long>) {
+        if (remoteApplyDepth.get() > 0) return
+        if (activeIsReadOnly) return
+        val valid = personnelIds.filter { it > 0L }
+        if (valid.isEmpty()) return
+        addPendingDeletedPersonnelIds(valid)
+        hasDirtyLocalEdits = true
+        dataDirtyTrigger.tryEmit(Unit)
+    }
+
+    fun clearPendingPersonnelDeletion(personnelId: Long) {
+        if (personnelId <= 0L) return
+        removePendingDeletedPersonnelIds(listOf(personnelId))
+    }
+
+    fun clearPendingPersonnelDeletions(personnelIds: Collection<Long>) {
+        val valid = personnelIds.filter { it > 0L }
+        if (valid.isEmpty()) return
+        removePendingDeletedPersonnelIds(valid)
+    }
+
+    private fun getPendingDeletedPermanenceKeys(): Set<String> =
+        syncPrefs.getStringSet(KEY_PENDING_DELETED_PERMANENCE_KEYS, emptySet())
+            ?.filter { it.isNotBlank() }
+            ?.toSet()
+            ?: emptySet()
+
+    private fun addPendingDeletedPermanenceKeys(keys: Collection<String>) {
+        val valid = keys.filter { it.isNotBlank() }
+        if (valid.isEmpty()) return
+        val updated = (syncPrefs.getStringSet(KEY_PENDING_DELETED_PERMANENCE_KEYS, emptySet()) ?: emptySet())
+            .toMutableSet()
+        updated.addAll(valid)
+        syncPrefs.edit { putStringSet(KEY_PENDING_DELETED_PERMANENCE_KEYS, updated) }
+    }
+
+    private fun removePendingDeletedPermanenceKeys(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val current = (syncPrefs.getStringSet(KEY_PENDING_DELETED_PERMANENCE_KEYS, emptySet()) ?: emptySet())
+            .toMutableSet()
+        if (current.removeAll(keys.toSet())) {
+            syncPrefs.edit { putStringSet(KEY_PENDING_DELETED_PERMANENCE_KEYS, current) }
+        }
+    }
+
+    fun markPermanenceDeletedLocally(keys: Collection<String>) {
+        if (remoteApplyDepth.get() > 0) return
+        if (activeIsReadOnly) return
+        val valid = keys.filter { it.isNotBlank() }
+        if (valid.isEmpty()) return
+        addPendingDeletedPermanenceKeys(valid)
+        hasDirtyLocalEdits = true
+        dataDirtyTrigger.tryEmit(Unit)
+    }
+
+    fun clearPendingPermanenceDeletions(keys: Collection<String>) {
+        val valid = keys.filter { it.isNotBlank() }
+        if (valid.isEmpty()) return
+        removePendingDeletedPermanenceKeys(valid)
     }
 
     fun markLocalDataChanged() {
@@ -590,7 +686,7 @@ class FirestoreCloudSyncManager(
                     )
                 } else if (isFirstSyncForUid || pendingEdits) {
                     // Smart bidirectional merge preserving local offline edits and pulling remote items
-                    mergeLocalAndRemoteAdmin(
+                    val mergeSucceeded = mergeLocalAndRemoteAdmin(
                         db = db,
                         uid = uid,
                         localPersonnel = localPersonnel,
@@ -605,7 +701,7 @@ class FirestoreCloudSyncManager(
                             (pendingEdits && localSettings.updatedAtMillis >= (remoteSettings?.updatedAtMillis ?: 0L))
                     )
                     initialMergeUid = uid
-                    hasDirtyLocalEdits = false
+                    hasDirtyLocalEdits = !mergeSucceeded
                 } else {
                     // Clean synced device: apply cloud state so multi-device edits propagate reliably
                     applyRemoteStateAuthoritativeToLocal(
@@ -652,7 +748,7 @@ class FirestoreCloudSyncManager(
         remotePermanence: List<PermanenceAssignment>,
         remoteSettings: SyncedAppSettings?,
         preferLocalSettings: Boolean
-    ) {
+    ): Boolean {
         val remoteById = remotePersonnel.associate { it.first.id to it }.toMutableMap()
         val remoteByReg = remotePersonnel
             .filter { it.first.registrationNumber.isNotBlank() }
@@ -722,10 +818,16 @@ class FirestoreCloudSyncManager(
             }
         }
 
-        // Add any remote personnel that didn't exist locally (always local pin = false)
+        // Add any remote personnel that didn't exist locally (always local pin = false),
+        // excluding items explicitly deleted offline while disconnected.
+        val pendingDeletedPersonnelIds = getPendingDeletedPersonnelIds()
+        val localPersonnelIdsBefore = localPersonnel.map { it.id }.toSet()
+        val effectivePendingDeletedPersonnelIds = pendingDeletedPersonnelIds.filter { it !in localPersonnelIdsBefore }.toSet()
+        removePendingDeletedPersonnelIds(pendingDeletedPersonnelIds.filter { it in localPersonnelIdsBefore })
+
         val localIdsAfterMerge = finalLocalPersonnel.map { it.id }.toSet()
         for ((rp, _) in remotePersonnel) {
-            if (rp.id !in localIdsAfterMerge) {
+            if (rp.id !in localIdsAfterMerge && rp.id !in effectivePendingDeletedPersonnelIds) {
                 finalLocalPersonnel.add(stripPinForCloud(rp))
             }
         }
@@ -781,6 +883,10 @@ class FirestoreCloudSyncManager(
         // Merge permanence slots by natural key YYYY-MM_day
         val localPermMap = localPermanence.associateBy { FirestoreSyncMapper.permanenceDocId(it) }
         val remotePermMap = remotePermanence.associateBy { FirestoreSyncMapper.permanenceDocId(it) }
+        val pendingDeletedPermKeys = getPendingDeletedPermanenceKeys()
+        val effectivePendingDeletedPermKeys = pendingDeletedPermKeys.filter { it !in localPermMap.keys }.toSet()
+        removePendingDeletedPermanenceKeys(pendingDeletedPermKeys.filter { it in localPermMap.keys })
+
         val allPermKeys = (localPermMap.keys + remotePermMap.keys).distinct()
         val finalPermanence = mutableListOf<PermanenceAssignment>()
         val permToPush = mutableListOf<PermanenceAssignment>()
@@ -802,7 +908,7 @@ class FirestoreCloudSyncManager(
                     finalPermanence.add(lp)
                     permToPush.add(lp)
                 }
-                rp != null -> {
+                rp != null && key !in effectivePendingDeletedPermKeys -> {
                     finalPermanence.add(rp)
                 }
             }
@@ -839,17 +945,48 @@ class FirestoreCloudSyncManager(
             }
         }
 
-        // Push local deltas to Cloud
+        // Push local deltas & propagate pending deletions to Cloud
+        var allDeletesSucceeded = true
+
+        val remotePersonnelIdsSet = remotePersonnel.map { it.first.id }.toSet()
+        val deletedPersonnelSucceeded = mutableListOf<Long>()
+        for (delId in effectivePendingDeletedPersonnelIds) {
+            val needsRemoteDelete = delId in remotePersonnelIdsSet || delId.toString() in knownRemotePersonnelIds
+            if (!needsRemoteDelete || deletePersonnelDoc(db, uid, delId.toString())) {
+                deletedPersonnelSucceeded.add(delId)
+            } else {
+                allDeletesSucceeded = false
+            }
+        }
+        removePendingDeletedPersonnelIds(deletedPersonnelSucceeded)
         personnelToPush.forEach { pushPersonnelDoc(db, uid, it) }
-        val leavesToDeleteInMerge = effectivePendingDeletedLeaveIds.filter { delId ->
-            remoteLeaves.any { it.first.id == delId } || delId.toString() in knownRemoteLeaveIds
+
+        val remoteLeaveIdsSet = remoteLeaves.map { it.first.id }.toSet()
+        val deletedLeavesSucceeded = mutableListOf<Long>()
+        for (delId in effectivePendingDeletedLeaveIds) {
+            val needsRemoteDelete = delId in remoteLeaveIdsSet || delId.toString() in knownRemoteLeaveIds
+            if (!needsRemoteDelete || deleteLeaveDoc(db, uid, delId.toString())) {
+                deletedLeavesSucceeded.add(delId)
+            } else {
+                allDeletesSucceeded = false
+            }
         }
-        for (delId in leavesToDeleteInMerge) {
-            deleteLeaveDoc(db, uid, delId.toString())
-        }
-        removePendingDeletedLeaveIds(effectivePendingDeletedLeaveIds)
+        removePendingDeletedLeaveIds(deletedLeavesSucceeded)
+        removePendingDeletedLeaveIds(pendingDeletedLeaveIds.filter { it in localLeaveIds })
         leavesToPush.forEach { pushLeaveDoc(db, uid, it) }
+
+        val deletedPermSucceeded = mutableListOf<String>()
+        for (delKey in effectivePendingDeletedPermKeys) {
+            val needsRemoteDelete = delKey in remotePermMap.keys || delKey in knownRemotePermanenceIds
+            if (!needsRemoteDelete || deletePermanenceDoc(db, uid, delKey)) {
+                deletedPermSucceeded.add(delKey)
+            } else {
+                allDeletesSucceeded = false
+            }
+        }
+        removePendingDeletedPermanenceKeys(deletedPermSucceeded)
         permToPush.forEach { pushPermanenceDoc(db, uid, it) }
+
         if (remoteSettings == null || preferLocalSettings || idRemap.isNotEmpty()) {
             pushSettingsDoc(db, uid, readLocalSettings())
         }
@@ -865,6 +1002,7 @@ class FirestoreCloudSyncManager(
             leavesCount = finalLocalLeaves.size,
             permanenceCount = finalPermanence.size
         )
+        return allDeletesSucceeded
     }
 
     private suspend fun pushAllLocalRecordsToCloud(
@@ -895,16 +1033,24 @@ class FirestoreCloudSyncManager(
                 val localSettings = readLocalSettings()
 
                 var anyPushed = false
+                var allDeletesSucceeded = true
 
                 // 1. Personnel upserts & deletions
                 val currentPersonnelIds = localPersonnel.map { it.id }.toSet()
-                val deletedPersonnelIds = syncedPersonnelSignatures.keys.filter { it !in currentPersonnelIds }
+                val pendingDelPersonnel = getPendingDeletedPersonnelIds().filter { it !in currentPersonnelIds }
+                val deletedPersonnelIds = (syncedPersonnelSignatures.keys.filter { it !in currentPersonnelIds } + pendingDelPersonnel).distinct()
                 for (delId in deletedPersonnelIds) {
-                    deletePersonnelDoc(db, uid, delId.toString())
-                    syncedPersonnelSignatures.remove(delId)
-                    anyPushed = true
+                    if (deletePersonnelDoc(db, uid, delId.toString())) {
+                        removePendingDeletedPersonnelIds(listOf(delId))
+                        syncedPersonnelSignatures.remove(delId)
+                        anyPushed = true
+                    } else {
+                        addPendingDeletedPersonnelIds(listOf(delId))
+                        allDeletesSucceeded = false
+                    }
                 }
                 for (p in localPersonnel) {
+                    removePendingDeletedPersonnelIds(listOf(p.id))
                     val cloudPersonnel = stripPinForCloud(p)
                     val sig = FirestoreSyncMapper.personnelSignature(cloudPersonnel)
                     if (syncedPersonnelSignatures[p.id] != sig) {
@@ -921,9 +1067,12 @@ class FirestoreCloudSyncManager(
                 for (delId in deletedLeaveIds) {
                     if (deleteLeaveDoc(db, uid, delId.toString())) {
                         removePendingDeletedLeaveIds(listOf(delId))
+                        syncedLeaveSignatures.remove(delId)
+                        anyPushed = true
+                    } else {
+                        addPendingDeletedLeaveId(delId)
+                        allDeletesSucceeded = false
                     }
-                    syncedLeaveSignatures.remove(delId)
-                    anyPushed = true
                 }
                 for (leave in localLeaves) {
                     removePendingDeletedLeaveIds(listOf(leave.id))
@@ -937,13 +1086,20 @@ class FirestoreCloudSyncManager(
 
                 // 3. Permanence assignments upserts & deletions
                 val currentPermMap = localPermanence.associateBy { FirestoreSyncMapper.permanenceDocId(it) }
-                val deletedPermKeys = syncedPermanenceSignatures.keys.filter { it !in currentPermMap.keys }
+                val pendingDelPerm = getPendingDeletedPermanenceKeys().filter { it !in currentPermMap.keys }
+                val deletedPermKeys = (syncedPermanenceSignatures.keys.filter { it !in currentPermMap.keys } + pendingDelPerm).distinct()
                 for (delKey in deletedPermKeys) {
-                    deletePermanenceDoc(db, uid, delKey)
-                    syncedPermanenceSignatures.remove(delKey)
-                    anyPushed = true
+                    if (deletePermanenceDoc(db, uid, delKey)) {
+                        removePendingDeletedPermanenceKeys(listOf(delKey))
+                        syncedPermanenceSignatures.remove(delKey)
+                        anyPushed = true
+                    } else {
+                        addPendingDeletedPermanenceKeys(listOf(delKey))
+                        allDeletesSucceeded = false
+                    }
                 }
                 for ((key, pa) in currentPermMap) {
+                    removePendingDeletedPermanenceKeys(listOf(key))
                     val sig = FirestoreSyncMapper.permanenceSignature(pa)
                     if (syncedPermanenceSignatures[key] != sig) {
                         pushPermanenceDoc(db, uid, pa)
@@ -960,12 +1116,20 @@ class FirestoreCloudSyncManager(
                     anyPushed = true
                 }
 
-                hasDirtyLocalEdits = false
-                if (anyPushed) {
-                    markSyncedSuccess(
-                        personnelCount = localPersonnel.size,
-                        leavesCount = localLeaves.size,
-                        permanenceCount = localPermanence.size
+                if (allDeletesSucceeded) {
+                    hasDirtyLocalEdits = false
+                    if (anyPushed) {
+                        markSyncedSuccess(
+                            personnelCount = localPersonnel.size,
+                            leavesCount = localLeaves.size,
+                            permanenceCount = localPermanence.size
+                        )
+                    }
+                } else {
+                    hasDirtyLocalEdits = true
+                    _syncState.value = _syncState.value.copy(
+                        phase = CloudSyncPhase.OFFLINE_PENDING,
+                        errorMessage = null
                     )
                 }
             } catch (ce: CancellationException) {
@@ -1000,7 +1164,12 @@ class FirestoreCloudSyncManager(
                         permanenceCount = _syncState.value.syncedPermanenceCount
                     )
                 }
-                hasDirtyLocalEdits = false
+                val hasPendingDeletes = getPendingDeletedPersonnelIds().isNotEmpty() ||
+                    getPendingDeletedLeaveIds().isNotEmpty() ||
+                    getPendingDeletedPermanenceKeys().isNotEmpty()
+                if (!hasPendingDeletes) {
+                    hasDirtyLocalEdits = false
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -1078,15 +1247,17 @@ class FirestoreCloudSyncManager(
         )
     }
 
-    private suspend fun deletePersonnelDoc(db: FirebaseFirestore, uid: String, docId: String) {
+    private suspend fun deletePersonnelDoc(db: FirebaseFirestore, uid: String, docId: String): Boolean {
         val path = "users/$uid/personnel/$docId"
-        try {
+        return try {
             db.collection("users").document(uid).collection("personnel").document(docId).delete().await()
             knownRemotePersonnelIds.remove(docId)
+            true
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            false
         }
     }
 
@@ -1163,15 +1334,17 @@ class FirestoreCloudSyncManager(
         )
     }
 
-    private suspend fun deletePermanenceDoc(db: FirebaseFirestore, uid: String, docId: String) {
+    private suspend fun deletePermanenceDoc(db: FirebaseFirestore, uid: String, docId: String): Boolean {
         val path = "users/$uid/permanence/$docId"
-        try {
+        return try {
             db.collection("users").document(uid).collection("permanence").document(docId).delete().await()
             knownRemotePermanenceIds.remove(docId)
+            true
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            false
         }
     }
 
@@ -1449,11 +1622,13 @@ class FirestoreCloudSyncManager(
         allowDeleteMissing: Boolean
     ) {
         withRemoteApplySuppressed {
+            val pendingDeletedIds = getPendingDeletedPersonnelIds()
+            val effectiveRemote = remoteList.filter { it.id !in pendingDeletedIds }
             val localList = repository.getAllPersonnelIncludingDeletedOnce()
             val localById = localList.associateBy { it.id }
-            val remoteIds = remoteList.map { it.id }.toSet()
+            val remoteIds = effectiveRemote.map { it.id }.toSet()
 
-            val toUpsert = remoteList.mapNotNull { rawRp ->
+            val toUpsert = effectiveRemote.mapNotNull { rawRp ->
                 val lp = localById[rawRp.id]
                 // Never overwrite phone-local pinning from Cloud Sync
                 val merged = stripPinForCloud(rawRp).copy(
@@ -1512,11 +1687,13 @@ class FirestoreCloudSyncManager(
         allowDeleteMissing: Boolean
     ) {
         withRemoteApplySuppressed {
+            val pendingDeletedKeys = getPendingDeletedPermanenceKeys()
+            val effectiveRemote = remoteList.filter { FirestoreSyncMapper.permanenceDocId(it) !in pendingDeletedKeys }
             val localList = repository.getAllPermanenceOnce()
             val localByKey = localList.associateBy { FirestoreSyncMapper.permanenceDocId(it) }
-            val remoteByKey = remoteList.associateBy { FirestoreSyncMapper.permanenceDocId(it) }
+            val remoteByKey = effectiveRemote.associateBy { FirestoreSyncMapper.permanenceDocId(it) }
 
-            val toUpsert = remoteList.mapNotNull { rp ->
+            val toUpsert = effectiveRemote.mapNotNull { rp ->
                 val key = FirestoreSyncMapper.permanenceDocId(rp)
                 val lp = localByKey[key]
                 if (lp == null || FirestoreSyncMapper.permanenceSignature(lp) != FirestoreSyncMapper.permanenceSignature(rp)) {
@@ -1528,12 +1705,12 @@ class FirestoreCloudSyncManager(
             if (toUpsert.isNotEmpty()) {
                 repository.upsertPermanenceAll(toUpsert)
             }
-            if (allowDeleteMissing && remoteList.isEmpty() && localList.isNotEmpty()) {
+            if (allowDeleteMissing && effectiveRemote.isEmpty() && localList.isNotEmpty()) {
                 repository.clearAllPermanence()
             } else if (allowDeleteMissing) {
                 val missingKeys = localByKey.keys.filter { it !in remoteByKey.keys }
                 if (missingKeys.isNotEmpty()) {
-                    val remaining = remoteList.map { rp ->
+                    val remaining = effectiveRemote.map { rp ->
                         val lp = localByKey[FirestoreSyncMapper.permanenceDocId(rp)]
                         rp.copy(id = lp?.id ?: 0L)
                     }
@@ -1658,7 +1835,7 @@ class FirestoreCloudSyncManager(
                     .map { it.memberUid }
                     .distinct()
                     .take(100)
-                activeAllowedMemberUids = emptyList()
+                activeAllowedMemberUids = approvedUids
                 val syncedConfig = if (existingConfig.activeMembersCount != approvedUids.size) {
                     existingConfig.copy(activeMembersCount = approvedUids.size).also { updated ->
                         runCatching {
@@ -2161,6 +2338,9 @@ class FirestoreCloudSyncManager(
         val db = firestore ?: return ActivationJoinResult.Failed(ActivationKeyJoinError.NETWORK_ERROR)
         val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
             ?: return ActivationJoinResult.Failed(ActivationKeyJoinError.UNKNOWN, "Not signed in")
+        if (!authUser.isEmailVerified) {
+            return ActivationJoinResult.Failed(ActivationKeyJoinError.UNKNOWN, "Verified email required")
+        }
 
         return try {
             val keySnap = db.collection("activation_keys").document(normalizedKey).get().await()
@@ -2187,7 +2367,8 @@ class FirestoreCloudSyncManager(
             }
             val isAlreadyApprovedOnSameKey = existingMember != null &&
                 existingMember.status == WorkspaceMemberStatus.APPROVED &&
-                existingMember.joinedKeyCode == config.keyCode
+                existingMember.joinedKeyCode == config.keyCode &&
+                existingMember.joinedKeyEpoch >= config.minValidEpoch
             if (!isAlreadyApprovedOnSameKey &&
                 config.maxMembers > 0 &&
                 config.activeMembersCount >= config.maxMembers
@@ -2195,10 +2376,10 @@ class FirestoreCloudSyncManager(
                 return ActivationJoinResult.Failed(ActivationKeyJoinError.MAX_MEMBERS_REACHED)
             }
 
-            val desiredStatus = if (config.requireApproval) {
-                WorkspaceMemberStatus.PENDING
-            } else {
+            val desiredStatus = if (isAlreadyApprovedOnSameKey || !config.requireApproval) {
                 WorkspaceMemberStatus.APPROVED
+            } else {
+                WorkspaceMemberStatus.PENDING
             }
             val nextBoundPersonnel = when {
                 existingMember == null -> 0L
@@ -2483,8 +2664,8 @@ class FirestoreCloudSyncManager(
         val authUser = runCatching { Firebase.auth.currentUser }.getOrNull()
             ?: return Result.failure(IllegalStateException("Not signed in"))
         val email = authUser.email?.trim().orEmpty()
-        if (email.isBlank()) {
-            return Result.failure(IllegalStateException("Missing email"))
+        if (email.isBlank() || !authUser.isEmailVerified) {
+            return Result.failure(IllegalStateException("Verified email required"))
         }
         val uid = authUser.uid
         val displayName = authUser.displayName?.takeIf { it.isNotBlank() } ?: email.substringBefore('@')

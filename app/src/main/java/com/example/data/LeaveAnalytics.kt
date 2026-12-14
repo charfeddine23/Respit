@@ -283,6 +283,7 @@ object LeaveAnalyticsCalculator {
                 PersonnelAnnualLeaveStat(
                     personnelId = latest.personnelId,
                     fullName = latest.personnelName,
+                    fullNameLatin = latest.personnelNameLatin,
                     rankRaw = normalizeRank(latest.rank),
                     registrationNumber = latest.registrationNumber,
                     wilayaRaw = latest.destinationWilaya,

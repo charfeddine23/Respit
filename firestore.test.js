@@ -1090,5 +1090,115 @@ test("security PoC: unverified emails are denied, persona lock cannot reset, and
   );
 });
 
+test("security PoC: unverified member cannot read workspace even if pre-marked APPROVED, same-key rejoin preserves APPROVED with requireApproval, and unverified applicant cannot delete request", async () => {
+  const adminDb = testEnv
+    .authenticatedContext("admin-sec", { email: "charfeddine23aa@gmail.com", email_verified: true })
+    .firestore(DATABASE_ID);
+  const unverifiedMemberDb = testEnv
+    .authenticatedContext("unverified-m1", { email: "unverifiedm1@example.com", email_verified: false })
+    .firestore(DATABASE_ID);
+  const approvedMemberDb = testEnv
+    .authenticatedContext("approved-m1", { email: "approvedm1@example.com", email_verified: true })
+    .firestore(DATABASE_ID);
+  const unverifiedApplicantDb = testEnv
+    .authenticatedContext("unverified-req1", { email: "unverifiedreq1@example.com", email_verified: false })
+    .firestore(DATABASE_ID);
+
+  // Admin creates workspace & key with requireApproval = true
+  await assertSucceeds(
+    adminDb.collection("activation_keys").doc("APPR-9911").set(
+      makeActivationKeyPayload({
+        keyCode: "APPR-9911",
+        adminUid: "admin-sec",
+        adminEmail: "charfeddine23aa@gmail.com",
+        requireApproval: true,
+        maxMembers: 5,
+        activeMembersCount: 1,
+      })
+    )
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-sec").collection("workspace").doc("activation").set(
+      makeActivationKeyPayload({
+        keyCode: "APPR-9911",
+        adminUid: "admin-sec",
+        adminEmail: "charfeddine23aa@gmail.com",
+        requireApproval: true,
+        maxMembers: 5,
+        activeMembersCount: 1,
+      })
+    )
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-sec").collection("personnel").doc("1").set(makePersonnelPayload())
+  );
+
+  // Admin seeds an APPROVED member doc whose account currently has email_verified = false -> reads must FAIL
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-sec").collection("members").doc("unverified-m1").set(
+      makeWorkspaceMemberPayload({
+        memberUid: "unverified-m1",
+        email: "unverifiedm1@example.com",
+        joinedKeyCode: "APPR-9911",
+        status: "APPROVED",
+      })
+    )
+  );
+  await assertFails(
+    unverifiedMemberDb.collection("users").doc("admin-sec").collection("personnel").get()
+  );
+
+  // Admin seeds an APPROVED member with verified email and checks same-key rejoin under requireApproval = true
+  const mRef = approvedMemberDb.collection("users").doc("admin-sec").collection("members").doc("approved-m1");
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-sec").collection("members").doc("approved-m1").set(
+      makeWorkspaceMemberPayload({
+        memberUid: "approved-m1",
+        email: "approvedm1@example.com",
+        joinedKeyCode: "APPR-9911",
+        joinedKeyEpoch: 1,
+        joinedAtMillis: 1732000000000,
+        status: "APPROVED",
+      })
+    )
+  );
+
+  // Rejoining on the same active key while requireApproval = true preserves APPROVED
+  await assertSucceeds(
+    mRef.update({
+      lastActiveAtMillis: 1732000500000,
+      updatedAt: nowServerTs(),
+    })
+  );
+  // Attempting to alter joinedAtMillis on self-update fails
+  await assertFails(
+    mRef.update({
+      joinedAtMillis: 1732000100000,
+      lastActiveAtMillis: 1732000600000,
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Seed a PENDING admin_access_requests doc via security-rules-disabled helper, then test unverified delete fails
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore(DATABASE_ID).collection("admin_access_requests").doc("unverified-req1").set({
+      applicantUid: "unverified-req1",
+      email: "unverifiedreq1@example.com",
+      displayName: "Req 1",
+      workspaceTitle: "Test",
+      deviceInfo: "Pixel",
+      status: "PENDING",
+      assignedCode: "",
+      requestedAtMillis: 1732000000000,
+      reviewedAtMillis: 0,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    });
+  });
+  await assertFails(
+    unverifiedApplicantDb.collection("admin_access_requests").doc("unverified-req1").delete()
+  );
+});
+
 
 

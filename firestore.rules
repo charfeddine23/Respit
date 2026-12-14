@@ -112,7 +112,7 @@ service cloud.firestore {
     }
 
     function isActiveApprovedMember(adminUid) {
-      return isSignedIn()
+      return hasVerifiedEmail()
         && exists(workspaceDocPath(adminUid))
         && exists(memberDocPath(adminUid, request.auth.uid))
         && (!exists(approvedAdminPath(adminUid)) || get(approvedAdminPath(adminUid)).data.status == 'ACTIVE')
@@ -270,7 +270,22 @@ service cloud.firestore {
         )
         && data.joinedKeyEpoch == keyData.keyEpoch
         && data.joinedKeyEpoch >= keyData.minValidEpoch
-        && data.status == (keyData.requireApproval ? 'PENDING' : 'APPROVED');
+        && (
+          (
+            prev.status == 'APPROVED'
+            && prev.joinedKeyCode == data.joinedKeyCode
+            && prev.joinedKeyEpoch >= keyData.minValidEpoch
+            && data.status == 'APPROVED'
+          )
+          || (
+            !(
+              prev.status == 'APPROVED'
+              && prev.joinedKeyCode == data.joinedKeyCode
+              && prev.joinedKeyEpoch >= keyData.minValidEpoch
+            )
+            && data.status == (keyData.requireApproval ? 'PENDING' : 'APPROVED')
+          )
+        );
     }
 
     function isValidUserBinding(data, userId) {
@@ -475,7 +490,7 @@ service cloud.firestore {
             && incoming().email.lower() == authEmail().lower()
           )
         );
-      allow delete: if isSuperAdmin() || (isOwner(applicantUid) && existing().status == 'PENDING');
+      allow delete: if isSuperAdmin() || (isOwner(applicantUid) && hasVerifiedEmail() && existing().status == 'PENDING');
     }
 
     // Super Admin issued 16-character activation codes (single-code get, no list for non-super-admins)
@@ -618,6 +633,7 @@ service cloud.firestore {
               && existing().status != 'REVOKED'
               && hasVerifiedEmail()
               && incoming().email.lower() == authEmail().lower()
+              && incoming().joinedAtMillis == existing().joinedAtMillis
               && (
                 (
                   incoming().joinedKeyCode == existing().joinedKeyCode
