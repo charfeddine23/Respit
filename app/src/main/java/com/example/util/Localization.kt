@@ -1017,6 +1017,10 @@ object AppStrings {
         "workspace_members_search_hint" to "ابحث بالاسم أو البريد أو الجهاز...",
         "workspace_filter_all" to "الكل",
         "workspace_no_matching_members" to "لا يوجد أعضاء مطابقون للبحث",
+        "workspace_nav_qr_key_title" to "رمز QR وتدوير المفتاح",
+        "workspace_pending_empty" to "لا توجد طلبات انضمام معلّقة حالياً",
+        "workspace_key_capacity_label" to "السعة المستخدمة",
+        "workspace_bind_search_hint" to "ابحث عن فرد...",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. مفتاح مساحة العمل (إلزامي للانضمام الجديد)",
@@ -2095,6 +2099,10 @@ object AppStrings {
         "workspace_members_search_hint" to "Rechercher par nom, e-mail ou appareil...",
         "workspace_filter_all" to "Tous",
         "workspace_no_matching_members" to "Aucun membre correspondant",
+        "workspace_nav_qr_key_title" to "Code QR & Rotation",
+        "workspace_pending_empty" to "Aucune demande en attente pour le moment",
+        "workspace_key_capacity_label" to "Membres actifs",
+        "workspace_bind_search_hint" to "Rechercher un personnel...",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. Clé de l'espace de travail (requise)",
@@ -3174,6 +3182,10 @@ object AppStrings {
         "workspace_members_search_hint" to "Search by name, email, or device...",
         "workspace_filter_all" to "All",
         "workspace_no_matching_members" to "No matching members found",
+        "workspace_nav_qr_key_title" to "QR Code & Rotation",
+        "workspace_pending_empty" to "No pending join requests right now",
+        "workspace_key_capacity_label" to "Capacity",
+        "workspace_bind_search_hint" to "Search personnel...",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. Workspace Key (Required for New Join)",
@@ -4251,6 +4263,10 @@ object AppStrings {
         "workspace_members_search_hint" to "Nadi s yisem, imayl neɣ ibenk...",
         "workspace_filter_all" to "Akk",
         "workspace_no_matching_members" to "Ulac iɛeggalen yemṣadan",
+        "workspace_nav_qr_key_title" to "Tangalt QR & Abeddel",
+        "workspace_pending_empty" to "Ulac isutar yettraǧun tura",
+        "workspace_key_capacity_label" to "Talast yettwasqedcen",
+        "workspace_bind_search_hint" to "Nadi amdan...",
 
         // User Pre-Key Login
         "user_login_prekey_step_title" to "1. Tasarut n tallunt n umahil (ilaq)",

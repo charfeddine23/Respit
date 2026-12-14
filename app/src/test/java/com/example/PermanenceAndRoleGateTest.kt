@@ -3598,12 +3598,13 @@ class PermanenceAndRoleGateTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp")
-    fun `WorkspaceKeyManagementContent compact hero expands QR controls and filters members cleanly`() {
+    fun `WorkspaceKeyManagementContent minimal hub navigates via buttons to dedicated sub-pages without accordions`() {
         var pausedToggled = false
         var approvalToggled = false
         var expirySelected = -1L
         var maxCapSelected = -1
         var rotatedRevokeAll: Boolean? = null
+        var assignedPair: Pair<String, Long>? = null
 
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -3618,7 +3619,7 @@ class PermanenceAndRoleGateTest {
                             requireApproval = false,
                             maxMembers = 15,
                             activeMembersCount = 3,
-                            keyEpoch = 1
+                            keyEpoch = 2
                         ),
                         members = listOf(
                             com.example.cloud.WorkspaceMember(
@@ -3641,10 +3642,21 @@ class PermanenceAndRoleGateTest {
                                 displayName = "Youssef Karim",
                                 email = "youssef@gmail.com",
                                 deviceInfo = "Galaxy A55",
-                                status = com.example.cloud.WorkspaceMemberStatus.APPROVED
+                                status = com.example.cloud.WorkspaceMemberStatus.PENDING
                             )
                         ),
-                        allPersonnel = emptyList(),
+                        allPersonnel = listOf(
+                            Personnel(
+                                id = 44L,
+                                fullName = "كريم بن علي",
+                                rank = "عريف أول - Caporal-chef",
+                                registrationNumber = "MAT-044",
+                                leaveType = "عطلة",
+                                startDateMillis = 1700000000000L,
+                                returnDateMillis = 1700864000000L,
+                                isReturnedToDuty = true
+                            )
+                        ),
                         isLoading = false,
                         currentLang = AppLanguage.ENGLISH,
                         isDarkMode = true,
@@ -3659,31 +3671,44 @@ class PermanenceAndRoleGateTest {
                         onApproveMember = {},
                         onRevokeMember = {},
                         onRemoveMember = {},
-                        onAssignMemberPersonnel = { _, _ -> }
+                        onAssignMemberPersonnel = { uid, pid -> assignedPair = uid to pid }
                     )
                 }
             }
             composeRule.waitForIdle()
 
-            // Hero card, key, QR thumbnail, controls summary, and first member are all present immediately
+            // Minimal HOME shows hero key card + 4 clean navigation buttons, zero inline QR/controls/members/accordions
             composeRule.onNodeWithTag("workspace_key_hero_card").assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_key_code_text").assertTextContains("39VK-3X79")
-            composeRule.onNodeWithTag("workspace_qr_code").assertIsDisplayed()
-            composeRule.onNodeWithTag("workspace_controls_card").assertIsDisplayed()
-            composeRule.onNodeWithTag("workspace_member_card_m1").performScrollTo().assertIsDisplayed()
-
-            // Expand QR thumbnail -> shows full-screen QR modal
-            composeRule.onNodeWithTag("workspace_qr_code").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("workspace_qr_fullscreen_dialog").assertIsDisplayed()
-            composeRule.onNodeWithContentDescription("Cancel").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("workspace_qr_fullscreen_dialog").assertDoesNotExist()
-
-            // Controls start collapsed; tapping toggle expands switches & segmented presets
+            composeRule.onNodeWithTag("workspace_nav_qr_key").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_nav_controls").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_nav_members").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_nav_pending").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_controls_toggle").assertDoesNotExist()
+            composeRule.onNodeWithTag("workspace_qr_code").assertDoesNotExist()
             composeRule.onNodeWithTag("workspace_pause_switch").assertDoesNotExist()
-            composeRule.onNodeWithTag("workspace_controls_toggle").performScrollTo().performClick()
+            composeRule.onNodeWithTag("workspace_member_card_m1").assertDoesNotExist()
+
+            // 1. Navigate to QR Code & Rotation -> then to Rotate Key page -> rotate & return
+            composeRule.onNodeWithTag("workspace_nav_qr_key").performScrollTo().performClick()
             composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_subpage_qr_key").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_qr_code").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_rotate_key_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_subpage_rotate_key").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_rotate_keep_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(false, rotatedRevokeAll)
+            composeRule.onNodeWithTag("workspace_subpage_qr_key").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_subpage_back_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_nav_controls").assertIsDisplayed()
+
+            // 2. Navigate to Controls sub-page -> interact with switches, expiry, and capacity
+            composeRule.onNodeWithTag("workspace_nav_controls").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_subpage_controls").assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_pause_switch").performScrollTo().assertIsOff().performClick()
             composeRule.onNodeWithTag("workspace_approval_switch").performScrollTo().assertIsOff().performClick()
             composeRule.onNodeWithTag("workspace_expiry_168h").performScrollTo().performClick()
@@ -3692,19 +3717,37 @@ class PermanenceAndRoleGateTest {
             assertTrue(approvalToggled)
             assertEquals(168L, expirySelected)
             assertEquals(30, maxCapSelected)
+            composeRule.onNodeWithTag("workspace_subpage_back_btn").performClick()
+            composeRule.waitForIdle()
 
-            // Search filters members cleanly
+            // 3. Navigate to Members sub-page -> search & navigate to Bind Personnel page -> select -> back
+            composeRule.onNodeWithTag("workspace_nav_members").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_subpage_members").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_member_card_m1").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_members_search_field").performScrollTo().performTextInput("Amine")
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("workspace_member_card_m2").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_member_card_m1").assertDoesNotExist()
-
-            // Rotate dialog works from compact rotate button
-            composeRule.onNodeWithTag("workspace_rotate_key_btn").performScrollTo().performClick()
+            composeRule.onNodeWithTag("workspace_bind_persona_m2").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("workspace_rotate_dialog").assertIsDisplayed()
-            composeRule.onNodeWithTag("workspace_rotate_keep_btn").performClick()
-            assertEquals(false, rotatedRevokeAll)
+            composeRule.onNodeWithTag("workspace_subpage_bind_persona").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_bind_option_44").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals("m2" to 44L, assignedPair)
+            composeRule.onNodeWithTag("workspace_subpage_members").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_subpage_back_btn").performClick()
+            composeRule.waitForIdle()
+
+            // 4. Navigate to Pending Requests sub-page & test BackHandler return to HOME
+            composeRule.onNodeWithTag("workspace_nav_pending").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_subpage_pending").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_member_card_m3").performScrollTo().assertIsDisplayed()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("workspace_key_hero_card").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_subpage_pending").assertDoesNotExist()
         } finally {
             scenario.close()
         }
