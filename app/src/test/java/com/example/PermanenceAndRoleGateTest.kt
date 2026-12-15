@@ -408,6 +408,7 @@ class PermanenceAndRoleGateTest {
 
         val vm = createTestVm(context)
         assertTrue(vm.authenticateAdministratorForTest())
+        vm.refreshDateSensitiveState(dateMillis(2026, Calendar.DECEMBER, 1))
         vm.selectPermanenceMonth("2026-12")
 
         var genOk = false
@@ -2200,8 +2201,10 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("action_btn_add_leave").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
+            composeRule.waitForIdle()
             composeRule.onNodeWithTag("action_btn_room_db").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_add_leave").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
@@ -3006,14 +3009,16 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        // 1. User (View-Only) mode: only Scheduled Leaves & Urgent Alerts visible; dialog shows entry without add/delete controls
+        // 1. User (View-Only) mode: Quick Actions menu shows Scheduled Leaves without Add Person / Add Leave
         val userIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.onNodeWithTag("home_quick_actions_btn").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
             composeRule.onNodeWithTag("action_btn_add_personnel").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_add_leave").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_scheduled_leaves").assertIsDisplayed().performClick()
@@ -3028,40 +3033,29 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
         }
 
-        // 2. Administrator mode: all 4 Quick Actions appear in ONE horizontally swipeable row
-        //    with narrower width and exact order: Add person -> Add New Leave -> Scheduled Leaves -> Urgent alerts
+        // 2. Administrator mode: Home shows minimalist utility strip [Filters] ... [+ Actions] [Sort by] and + Actions opens Add Leave, Add Person, Scheduled Leaves, Analytics
         val adminIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
         }
         ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("action_btn_add_personnel").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("home_menu_shortcut_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("home_tab_overview_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_status_pills_row").assertIsDisplayed()
+            composeRule.onNodeWithTag("filter_sort_dialog_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_sort_by_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_today_duty_now_card").assertIsDisplayed()
+
+            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("action_btn_add_leave").assertIsDisplayed()
+            composeRule.onNodeWithTag("action_btn_add_personnel").assertIsDisplayed()
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_analytics_button").assertIsDisplayed()
-            composeRule.onNodeWithTag("home_tab_duty_pill").assertIsDisplayed()
-            composeRule.onNodeWithTag("home_progress_section_title").assertDoesNotExist()
-            composeRule.onNodeWithTag("home_progress_summary_card").assertDoesNotExist()
 
-            val scrollRowBounds = composeRule.onNodeWithTag("quick_actions_scroll_row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val addPersonBounds = composeRule.onNodeWithTag("action_btn_add_personnel").fetchSemanticsNode().boundsInRoot
-            val addLeaveBounds = composeRule.onNodeWithTag("action_btn_add_leave").fetchSemanticsNode().boundsInRoot
-            val scheduledBounds = composeRule.onNodeWithTag("action_btn_scheduled_leaves").fetchSemanticsNode().boundsInRoot
-            val urgentBounds = composeRule.onNodeWithTag("action_btn_urgent_alerts").fetchSemanticsNode().boundsInRoot
-
-            // All 4 tiles sit on the exact same horizontal row (not stacked in 2 rows)
-            assertTrue("All quick actions must share one row", kotlin.math.abs(addPersonBounds.top - scheduledBounds.top) <= 2f)
-            assertTrue("All quick actions must share one row", kotlin.math.abs(addLeaveBounds.top - urgentBounds.top) <= 2f)
-            // Each tile has reduced width (narrower than 40% of row width) and overflows horizontally for swipe
-            assertTrue("Quick action width must be compact", addPersonBounds.width < scrollRowBounds.width * 0.42f)
-            // Arabic RTL horizontal order: Add person (rightmost) -> Add New Leave -> Scheduled Leaves -> Urgent alerts (leftmost)
-            assertTrue("Add person precedes Add New Leave", addPersonBounds.left > addLeaveBounds.left)
-            assertTrue("Add New Leave precedes Scheduled Leaves", addLeaveBounds.left > scheduledBounds.left)
-            assertTrue("Scheduled Leaves precedes Urgent alerts", scheduledBounds.left > urgentBounds.left)
-
-            // Scroll/swipe to Scheduled Leaves and open dialog as Admin -> full controls visible (Add + Delete)
-            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().performClick()
+            // Open Scheduled Leaves dialog as Admin -> full controls visible (Add + Delete)
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("scheduled_leaves_dialog").assertIsDisplayed()
             composeRule.onNodeWithTag("scheduled_leaves_readonly_banner").assertDoesNotExist()
@@ -3109,27 +3103,22 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("dashboard_user_name_text").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("dashboard_user_name_text", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("home_menu_shortcut_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
+            composeRule.onNodeWithTag("top_bar_glass_capsule").assertDoesNotExist()
 
-            val greetingBounds = composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val userNameBounds = composeRule.onNodeWithTag("dashboard_user_name_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val headerTitleBounds = composeRule.onNodeWithTag("home_header_title").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val userNameBounds = composeRule.onNodeWithTag("dashboard_user_name_text", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue(
-                "Expected user name (${userNameBounds.top}) directly and closely below greeting (${greetingBounds.bottom})",
-                userNameBounds.top >= greetingBounds.bottom - 2f &&
-                    (userNameBounds.top - greetingBounds.bottom) <= 40f
+                "Expected user subline (${userNameBounds.top}) directly below home header title (${headerTitleBounds.bottom})",
+                userNameBounds.top >= headerTitleBounds.bottom - 2f &&
+                    (userNameBounds.top - headerTitleBounds.bottom) <= 48f
             )
 
-            val homeTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
-
-            // Verify avatar container is enlarged (>= 54dp) and tapping opens Account page with Account Information
-            val avatarNode = composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed()
-            val avatarWidthDp = avatarNode.fetchSemanticsNode().boundsInRoot.width / context.resources.displayMetrics.density
-            assertTrue("Expected enlarged home avatar container (>= 54dp), got $avatarWidthDp", avatarWidthDp >= 54f)
-
-            avatarNode.performClick()
+            // Tapping user subline opens Account Profile
+            composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
             composeRule.onNodeWithTag("account_profile_hero_card").assertIsDisplayed()
@@ -3145,15 +3134,11 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
 
-            // Navigate to Personnel Directory -> check TopBar height matches Home & displays Respite below Personnel Directory
+            // Navigate to Personnel Directory -> verify TopBar displays Respite below Personnel Directory
             composeRule.onNodeWithTag("bottom_nav_records").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("personnel_hero_header").assertIsDisplayed()
-            val recordsTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
-            assertTrue(
-                "Expected Personnel Directory top bar height ($recordsTopBarHeight) to match Home ($homeTopBarHeight)",
-                kotlin.math.abs(recordsTopBarHeight - homeTopBarHeight) <= 4f
-            )
+            composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed()
             val dirSubtitleBounds = composeRule.onNodeWithText("Personnel Directory").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val dirAppTitleBounds = composeRule.onNodeWithText("Respite").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue(
@@ -3814,8 +3799,10 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
+            composeRule.waitForIdle()
             composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("scheduled_leave_item_952").assertIsDisplayed()
@@ -3830,9 +3817,11 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().performClick()
+            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("scheduled_leave_confirm_952").assertIsDisplayed().performClick()
@@ -4366,6 +4355,126 @@ class PermanenceAndRoleGateTest {
                 composeRule.onNodeWithTag("permanence_lazy_column").performScrollToNode(hasTestTag("permanence_roster_home_departure_2"))
                 composeRule.onNodeWithTag("permanence_roster_home_departure_2").assertIsDisplayed()
             }
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `locked and archived permanence days obey strict immutability laws`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val decRoster = listOf(
+            Personnel(id = 1L, fullName = "عضو 1", rank = "جندي - Djoundi / Soldat", registrationNumber = "DZ-901", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true),
+            Personnel(id = 2L, fullName = "عضو 2", rank = "عريف - Caporal", registrationNumber = "DZ-902", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true),
+            Personnel(id = 3L, fullName = "عضو 3", rank = "عريف أول - Caporal-Chef", registrationNumber = "DZ-903", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true),
+            Personnel(id = 4L, fullName = "عضو 4", rank = "جندي - Djoundi / Soldat", registrationNumber = "DZ-904", startDateMillis = 0L, returnDateMillis = 0L, isReturnedToDuty = true)
+        )
+        // Dec 15 2026 is Tuesday: Dec 1..14 weekdays & completed weekends (Dec 3-5, Dec 10-12) are archived;
+        // Dec 15..31 are active/upcoming.
+        val todayDec15 = dateMillis(2026, Calendar.DECEMBER, 15)
+        val initialDecRows = PermanenceScheduler.generateSchedule(
+            yearMonth = "2026-12",
+            allPersonnel = decRoster,
+            allLeaves = emptyList(),
+            todayMillis = dateMillis(2026, Calendar.DECEMBER, 1),
+            customOrderIds = listOf(1L, 2L, 3L, 4L)
+        ).map { row ->
+            if (row.dayOfMonth == 22) row.copy(personnelId = 4L, isLocked = true) else row
+        }
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            decRoster.forEach { db.personnelDao().insert(it) }
+            db.permanenceDao().replaceMonthAssignments("2026-12", initialDecRows)
+        }
+
+        val vm = createTestVm(context)
+        vm.setRobolectricTestRole(AppAccessRole.ADMINISTRATOR)
+        vm.refreshDateSensitiveState(todayDec15)
+        vm.selectPermanenceMonth("2026-12")
+        val collector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            vm.permanenceMonthSummary.collect {}
+        }
+        try {
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.permanenceMonthSummary.value.totalAssignedDays == 31) return@repeat
+                Thread.sleep(25)
+            }
+
+            // 1. Archived day (Dec 7) & archived weekend (Dec 10) cannot be reassigned, unlocked, or swapped
+            val dec7Before = initialDecRows.first { it.dayOfMonth == 7 }
+            vm.assignPermanenceDayOrWeekend(dayOfMonth = 7, newPersonnelId = 3L, lockAfterAssign = false)
+            var archivedSwapOk = true
+            vm.swapPermanenceWeekdays(7, 21) { ok, _ -> archivedSwapOk = ok }
+            vm.togglePermanenceLock(dayOfMonth = 7)
+            repeat(30) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(15)
+            }
+            val afterArchivedAttempts = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            val dec7After = afterArchivedAttempts.first { it.dayOfMonth == 7 }
+            assertEquals("Archived day must not allow reassignment", dec7Before.personnelId, dec7After.personnelId)
+            assertEquals("Archived day must not allow lock toggling", dec7Before.isLocked, dec7After.isLocked)
+            assertFalse("Archived day must not allow swap", archivedSwapOk)
+
+            // 2. Locked future day (Dec 22 -> 4L) cannot be reassigned, swapped, or changed by regenerate/pull-to-refresh until unlocked
+            vm.assignPermanenceDayOrWeekend(dayOfMonth = 22, newPersonnelId = 1L, lockAfterAssign = true)
+            var lockedSwapOk = true
+            vm.swapPermanenceWeekdays(22, 23) { ok, _ -> lockedSwapOk = ok }
+            repeat(20) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(15)
+            }
+            val afterLockedEditAttempt = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            assertEquals("Locked day must block manual overwrite until unlocked", 4L, afterLockedEditAttempt.first { it.dayOfMonth == 22 }.personnelId)
+            assertFalse("Locked day must block swap until unlocked", lockedSwapOk)
+
+            var regenOk = false
+            var regenDone = false
+            vm.regeneratePermanenceMonth(preserveLocked = false) { ok ->
+                regenOk = ok
+                regenDone = true
+            }
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (regenDone) return@repeat
+                Thread.sleep(25)
+            }
+            assertTrue(regenOk)
+
+            val afterRegen = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            val dec22Locked = afterRegen.first { it.dayOfMonth == 22 }
+            assertEquals(4L, dec22Locked.personnelId)
+            assertTrue(dec22Locked.isLocked)
+            // Archived Dec 1..14 remain untouched
+            for (d in 1..14) {
+                assertEquals(
+                    initialDecRows.first { it.dayOfMonth == d }.personnelId,
+                    afterRegen.first { it.dayOfMonth == d }.personnelId
+                )
+            }
+
+            // 3. After removing lock on Dec 22, manual edit succeeds
+            vm.togglePermanenceLock(22)
+            repeat(30) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(15)
+            }
+            assertFalse(
+                "Future locked day must unlock cleanly",
+                runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+                    .first { it.dayOfMonth == 22 }.isLocked
+            )
+
+            vm.assignPermanenceDayOrWeekend(dayOfMonth = 22, newPersonnelId = 1L, lockAfterAssign = false)
+            repeat(35) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(15)
+            }
+            val afterUnlockEdit = runBlocking { db.permanenceDao().getAssignmentsForMonthOnce("2026-12") }
+            assertEquals("Unlocked future day must now allow reassignment", 1L, afterUnlockEdit.first { it.dayOfMonth == 22 }.personnelId)
         } finally {
             collector.cancel()
         }

@@ -150,32 +150,14 @@ private data class PermanenceArchiveMonthEntry(
     val completedWeekendsCount: Int
 )
 
-private fun weekendBlockEndStartMillis(dayEval: PermanenceDayEvaluation): Long {
-    val cal = Calendar.getInstance().apply {
-        timeInMillis = Personnel.toStartOfDay(dayEval.dateMillis)
-    }
-    val addDays = when (cal.get(Calendar.DAY_OF_WEEK)) {
-        Calendar.THURSDAY -> 2
-        Calendar.FRIDAY -> 1
-        Calendar.SATURDAY -> 0
-        else -> 0
-    }
-    if (addDays != 0) {
-        cal.add(Calendar.DAY_OF_MONTH, addDays)
-    }
-    return Personnel.toStartOfDay(cal.timeInMillis)
-}
-
 private fun isPermanenceDayArchived(
     dayEval: PermanenceDayEvaluation,
     todayStart: Long
-): Boolean {
-    return if (dayEval.isWeekendDay) {
-        weekendBlockEndStartMillis(dayEval) < todayStart
-    } else {
-        Personnel.toStartOfDay(dayEval.dateMillis) < todayStart
-    }
-}
+): Boolean = PermanenceScheduler.isArchivedDay(
+    dateMillis = dayEval.dateMillis,
+    isWeekendDay = dayEval.isWeekendDay,
+    todayMillis = todayStart
+)
 
 private fun formatPermanenceMonthTitle(
     year: Int,
@@ -468,7 +450,10 @@ fun PermanenceScreen(
                         isReadOnly = isEditingLocked,
                         isArchivedMonth = isArchivedMonth,
                         canSwap = !isEditingLocked && summary.dayEvaluations.count {
-                            !it.isWeekendDay && it.assignedPersonnel != null && it.assignment?.isLocked != true
+                            !it.isWeekendDay &&
+                                it.assignedPersonnel != null &&
+                                it.assignment?.isLocked != true &&
+                                !isPermanenceDayArchived(it, todayStart)
                         } >= 2,
                         onOpenOrder = { if (!isEditingLocked) showOrderDialog = true },
                         onOpenSwap = { if (!isEditingLocked) showSwapDialog = true }
@@ -478,7 +463,7 @@ fun PermanenceScreen(
                 // 4. Conflict Warning Banner (if saved schedule collides with newly scheduled leave)
                 if (summary.conflicts.isNotEmpty()) {
                     val lockedConflictDays = summary.dayEvaluations.count {
-                        it.hasLeaveConflict && it.assignment?.isLocked == true
+                        it.hasLeaveConflict && (it.assignment?.isLocked == true || isPermanenceDayArchived(it, todayStart))
                     }
                     val allConflictsLocked = lockedConflictDays >= summary.conflicts.size
                     item {
@@ -568,18 +553,21 @@ fun PermanenceScreen(
                             items = summary.dayEvaluations,
                             key = { "day_${summary.yearMonth}_${it.dayOfMonth}" }
                         ) { dayEval ->
+                            val isRowArchived = isPermanenceDayArchived(dayEval, todayStart)
+                            val isRowReadOnly = isEditingLocked || isRowArchived
                             PermanenceDailyRowCard(
                                 dayEval = dayEval,
                                 isToday = dayEval.dayOfMonth == todayDayOfMonth,
+                                isArchived = isRowArchived,
                                 currentLang = currentLang,
                                 effectiveDark = effectiveDark,
                                 primaryAccent = primaryAccent,
                                 textPrimary = textPrimary,
                                 textSecondary = textSecondary,
-                                isReadOnly = isEditingLocked,
+                                isReadOnly = isRowReadOnly,
                                 animationsEnabled = animationsEnabled,
-                                onClick = { if (!isEditingLocked) selectedDayForEdit = dayEval },
-                                onToggleLock = { if (!isEditingLocked) viewModel.togglePermanenceLock(dayEval.dayOfMonth) }
+                                onClick = { if (!isRowReadOnly) selectedDayForEdit = dayEval },
+                                onToggleLock = { if (!isRowReadOnly) viewModel.togglePermanenceLock(dayEval.dayOfMonth) }
                             )
                         }
                     }
@@ -657,6 +645,7 @@ fun PermanenceScreen(
         PermanenceDayEditDialog(
             dayEval = freshDayEval,
             summary = summary,
+            todayStart = todayStart,
             allPersonnel = allPersonnel,
             allLeaves = allLeaves,
             currentLang = currentLang,
@@ -676,10 +665,11 @@ fun PermanenceScreen(
         )
     }
 
-    // Swap Two Weekdays Dialog (strictly weekdays Sun-Wed ONLY, never weekends)
+    // Swap Two Weekdays Dialog (strictly weekdays Sun-Wed ONLY, never weekends, never archived)
     if (showSwapDialog) {
         PermanenceSwapWeekdaysDialog(
             summary = summary,
+            todayStart = todayStart,
             currentLang = currentLang,
             effectiveDark = effectiveDark,
             primaryAccent = primaryAccent,
@@ -2189,6 +2179,7 @@ private fun PermanenceWeekdayMiniCell(
 private fun PermanenceDailyRowCard(
     dayEval: PermanenceDayEvaluation,
     isToday: Boolean,
+    isArchived: Boolean = false,
     currentLang: AppLanguage,
     effectiveDark: Boolean,
     primaryAccent: Color,
@@ -2418,20 +2409,37 @@ private fun PermanenceDailyRowCard(
                 }
             }
 
-            if (!isReadOnly && dayEval.assignment != null) {
-                IconButton(
-                    onClick = onToggleLock,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
-                        contentDescription = AppStrings.get(
-                            if (isLocked) "permanence_unlock_toggle" else "permanence_lock_toggle",
-                            currentLang
-                        ),
-                        tint = if (isLocked) accent else textSecondary,
-                        modifier = Modifier.size(19.dp)
-                    )
+            if (dayEval.assignment != null) {
+                if (!isReadOnly) {
+                    IconButton(
+                        onClick = onToggleLock,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = AppStrings.get(
+                                if (isLocked) "permanence_unlock_toggle" else "permanence_lock_toggle",
+                                currentLang
+                            ),
+                            tint = if (isLocked) accent else textSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                } else if (isArchived || isLocked) {
+                    Box(
+                        modifier = Modifier.size(36.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = AppStrings.get(
+                                if (isArchived) "permanence_archived_chip" else "permanence_locked_label",
+                                currentLang
+                            ),
+                            tint = (if (isArchived) AmberWarning else accent).copy(alpha = 0.72f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2763,6 +2771,7 @@ private fun PermanenceEmptyCard(
 private fun PermanenceDayEditDialog(
     dayEval: PermanenceDayEvaluation,
     summary: PermanenceMonthSummary,
+    todayStart: Long,
     allPersonnel: List<Personnel>,
     allLeaves: List<com.example.data.LeaveRecord>,
     currentLang: AppLanguage,
@@ -2791,7 +2800,10 @@ private fun PermanenceDayEditDialog(
             summary.dayEvaluations.filter { it.weekendGroupId == dayEval.weekendGroupId }
         } else listOf(dayEval)
     }
+    val isDayArchived = isPermanenceDayArchived(dayEval, todayStart) ||
+        groupDayEvals.any { isPermanenceDayArchived(it, todayStart) }
     val isGroupLocked = isLocked || groupDayEvals.any { it.assignment?.isLocked == true }
+    val isEditForbidden = isGroupLocked || isDayArchived
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -2913,7 +2925,7 @@ private fun PermanenceDayEditDialog(
                         }
                     }
 
-                    if (dayEval.assignment != null) {
+                    if (dayEval.assignment != null && !isDayArchived) {
                         OutlinedButton(
                             onClick = onToggleLock,
                             shape = RoundedCornerShape(13.dp),
@@ -2941,7 +2953,35 @@ private fun PermanenceDayEditDialog(
                         }
                     }
 
-                    if (isGroupLocked) {
+                    if (isDayArchived) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = AmberWarning.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
+                            border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("permanence_day_edit_archived_notice")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = AppStrings.get("permanence_archived_chip", currentLang),
+                                    tint = AmberWarning,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = AppStrings.get("permanence_archived_readonly", currentLang),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary
+                                )
+                            }
+                        }
+                    } else if (isGroupLocked) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f),
@@ -2997,7 +3037,7 @@ private fun PermanenceDayEditDialog(
                                     groupDayEvals.minOf { abs(it.dayOfMonth - other.dayOfMonth) } <= 2
                             }
                             val isSelectedNow = dayEval.assignedPersonnel?.id == pid
-                            val rowEnabled = !isGroupLocked && !onLeaveDuringUnit
+                            val rowEnabled = !isEditForbidden && !onLeaveDuringUnit
 
                             val calmRed = calmSoftRedAccent(effectiveDark)
 
@@ -3008,7 +3048,7 @@ private fun PermanenceDayEditDialog(
                                 color = when {
                                     isSelectedNow -> primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.13f)
                                     onLeaveDuringUnit -> calmRed.copy(alpha = if (effectiveDark) 0.06f else 0.03f)
-                                    isGroupLocked -> (if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC)).copy(alpha = 0.55f)
+                                    isEditForbidden -> (if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC)).copy(alpha = 0.55f)
                                     else -> if (effectiveDark) Color(0xF5162432) else Color(0xFFF8FAFC)
                                 },
                                 border = BorderStroke(
@@ -3082,6 +3122,7 @@ private fun PermanenceDayEditDialog(
 @Composable
 private fun PermanenceSwapWeekdaysDialog(
     summary: PermanenceMonthSummary,
+    todayStart: Long,
     currentLang: AppLanguage,
     effectiveDark: Boolean,
     primaryAccent: Color,
@@ -3091,10 +3132,13 @@ private fun PermanenceSwapWeekdaysDialog(
     onConfirmSwap: (Int, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    // Strictly unlocked regular weekdays (Sun-Wed) ONLY — NEVER weekends or locked days!
-    val swappableDays = remember(summary.dayEvaluations) {
+    // Strictly unlocked, non-archived regular weekdays (Sun-Wed) ONLY — NEVER weekends, locked, or archived days!
+    val swappableDays = remember(summary.dayEvaluations, todayStart) {
         summary.dayEvaluations.filter {
-            !it.isWeekendDay && it.assignedPersonnel != null && it.assignment?.isLocked != true
+            !it.isWeekendDay &&
+                it.assignedPersonnel != null &&
+                it.assignment?.isLocked != true &&
+                !isPermanenceDayArchived(it, todayStart)
         }
     }
     var dayA by remember(swappableDays) { mutableIntStateOf(swappableDays.firstOrNull()?.dayOfMonth ?: -1) }

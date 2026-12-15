@@ -824,7 +824,9 @@ fun LeaveTrackerMainApp(
             val isTablet = widthClass != AppWindowWidthClass.COMPACT
             val isExpandedListDetail = widthClass == AppWindowWidthClass.EXPANDED && selectedNavPage == AppNavPage.DASHBOARD
             val showFullScreenDetail = selectedDetailPerson != null && !isExpandedListDetail
-            val showUnifiedHeroScreen = !showFullScreenDetail && selectedNavPage != AppNavPage.NOTIFICATIONS
+            val showUnifiedHeroScreen = !showFullScreenDetail &&
+                selectedNavPage != AppNavPage.NOTIFICATIONS &&
+                selectedNavPage != AppNavPage.DASHBOARD
 
             val effectiveContainerDark = activeThemePreset?.isDark ?: isDarkMode
             val statusBarView = LocalView.current
@@ -990,11 +992,17 @@ fun LeaveTrackerMainApp(
                             }
                     ) {
                         val contentMaxWidth = if (widthClass == AppWindowWidthClass.EXPANDED) 1260.dp else if (isTablet) 980.dp else 680.dp
-                        val horizontalPadding = if (isTablet) 24.dp else 16.dp
+                        val horizontalPadding = if (isTablet) 24.dp else 18.dp
                         val sheetContentPadding = PaddingValues(
                             start = horizontalPadding,
                             end = horizontalPadding,
                             top = topBarClearance + 10.dp,
+                            bottom = 14.dp
+                        )
+                        val dashboardContentPadding = PaddingValues(
+                            start = horizontalPadding,
+                            end = horizontalPadding,
+                            top = 4.dp,
                             bottom = 14.dp
                         )
 
@@ -1100,10 +1108,20 @@ fun LeaveTrackerMainApp(
                                 )
                             }
                         } else {
-                            DynamicAuroraBackground(
-                                isDark = isDarkMode,
-                                animationsEnabled = isDynamicAnimationsEnabled
-                            )
+                            if (selectedNavPage == AppNavPage.DASHBOARD) {
+                                val dashboardCanvas = activeThemePreset?.backgroundMid
+                                    ?: if (effectiveContainerDark) Color(0xFF0F1117) else Color(0xFFF5F6FA)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(dashboardCanvas)
+                                )
+                            } else {
+                                DynamicAuroraBackground(
+                                    isDark = isDarkMode,
+                                    animationsEnabled = isDynamicAnimationsEnabled
+                                )
+                            }
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
@@ -1359,15 +1377,17 @@ fun LeaveTrackerMainApp(
                                                                     context = context,
                                                                     viewModel = viewModel,
                                                                     listState = dashboardListState,
-                                                                    contentPadding = sheetContentPadding,
+                                                                    contentPadding = dashboardContentPadding,
                                                                     bottomSpacerHeight = bottomListSpacer,
                                                                     personnelList = personnelList,
                                                                     allPersonnelList = allPersonnelList,
                                                                     allLeavesList = allLeavesList,
+                                                                    allPermanenceAssignments = allPermanenceAssignments,
                                                                     dutyReferenceMap = dutyReferenceMap,
                                                                     lastShortLeaveMap = lastShortLeaveMap,
                                                                     upcomingScheduledLeavesMap = upcomingScheduledLeavesMap,
                                                                     stats = stats,
+                                                                    notificationsCount = notificationsCount,
                                                                     searchQuery = searchQuery,
                                                                     recentSearches = recentSearches,
                                                                     selectedRank = selectedRank,
@@ -1511,15 +1531,17 @@ fun LeaveTrackerMainApp(
                                                                 context = context,
                                                                 viewModel = viewModel,
                                                                 listState = dashboardListState,
-                                                                contentPadding = sheetContentPadding,
+                                                                contentPadding = dashboardContentPadding,
                                                                 bottomSpacerHeight = bottomListSpacer,
                                                                 personnelList = personnelList,
                                                                 allPersonnelList = allPersonnelList,
                                                                 allLeavesList = allLeavesList,
+                                                                allPermanenceAssignments = allPermanenceAssignments,
                                                                 dutyReferenceMap = dutyReferenceMap,
                                                                 lastShortLeaveMap = lastShortLeaveMap,
                                                                 upcomingScheduledLeavesMap = upcomingScheduledLeavesMap,
                                                                 stats = stats,
+                                                                notificationsCount = notificationsCount,
                                                                 searchQuery = searchQuery,
                                                                 recentSearches = recentSearches,
                                                                 selectedRank = selectedRank,

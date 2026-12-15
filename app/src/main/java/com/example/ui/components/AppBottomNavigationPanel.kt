@@ -173,139 +173,234 @@ fun AppBottomNavigationPanel(
     val selectedTabKey = if (selectedPage == AppNavPage.NOTIFICATIONS || selectedPage == AppNavPage.ANALYTICS || (isReadOnly && selectedPage == AppNavPage.DATABASE)) null else selectedPage
     val targetBounds = selectedTabKey?.let { tabBounds[it] }
     val hasMeasuredBounds = targetBounds != null && targetBounds.second > 0f
+    var hasSnappedInitialPill by remember(isRtl, isReadOnly) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(hasMeasuredBounds) {
+        if (hasMeasuredBounds && !hasSnappedInitialPill) {
+            hasSnappedInitialPill = true
+        }
+    }
+
+    val pillAnimSpec: androidx.compose.animation.core.AnimationSpec<Float> = if (animationsEnabled && hasSnappedInitialPill) {
+        spring(
+            dampingRatio = if (isLivingLuxury) 0.78f else Spring.DampingRatioNoBouncy,
+            stiffness = if (isLivingLuxury) 360f else 420f
+        )
+    } else {
+        androidx.compose.animation.core.snap()
+    }
 
     val lensX by animateFloatAsState(
         targetValue = targetBounds?.first ?: 0f,
-        animationSpec = if (animationsEnabled) {
-            spring(
-                dampingRatio = if (isLivingLuxury) 0.78f else Spring.DampingRatioNoBouncy,
-                stiffness = if (isLivingLuxury) 360f else 420f
-            )
-        } else tween(0),
+        animationSpec = pillAnimSpec,
         label = "cleanNavPillX"
     )
     val lensWidth by animateFloatAsState(
         targetValue = targetBounds?.second ?: 0f,
-        animationSpec = if (animationsEnabled) {
-            spring(
-                dampingRatio = if (isLivingLuxury) 0.78f else Spring.DampingRatioNoBouncy,
-                stiffness = if (isLivingLuxury) 360f else 420f
-            )
-        } else tween(0),
+        animationSpec = pillAnimSpec,
         label = "cleanNavPillWidth"
     )
+
+    val optics = LocalLiquidGlassOptics.current.clamped()
+    val fullGlassActive = optics.isFullAppGlassEnabled
+    val capsuleDarkFill = Color(0xFF1D1E23)
+    val activeWhitePill = Color.White
+    val activeDarkIcon = Color(0xFF1D1E23)
+    val inactiveLightIcon = Color(0xFFA2A6B4)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
     ) {
-        BottomDockFadeToBlurOverlay(
-            modifier = Modifier
-                .matchParentSize()
-                .testTag("bottom_dock_fade_to_blur"),
-            isDarkMode = effectiveDark,
-            backdropLayer = backdropLayer,
-            backdropOffsetInRoot = backdropOffsetInRoot
-        )
+        if (fullGlassActive) {
+            BottomDockFadeToBlurOverlay(
+                modifier = Modifier
+                    .matchParentSize()
+                    .testTag("bottom_dock_fade_to_blur"),
+                isDarkMode = effectiveDark,
+                backdropLayer = backdropLayer,
+                backdropOffsetInRoot = backdropOffsetInRoot
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to (if (effectiveDark) Color(0xFF0F1117) else Color(0xFFF5F6FA)).copy(alpha = 0.72f),
+                            1.0f to (if (effectiveDark) Color(0xFF0F1117) else Color(0xFFF5F6FA)).copy(alpha = 0.96f)
+                        )
+                    )
+                    .testTag("bottom_dock_fade_to_blur")
+            )
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 24.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
-            LiquidGlassFloatingCapsule(
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .height(68.dp)
-                    .testTag("bottom_nav_panel"),
-                isDarkMode = effectiveDark,
-                activeAccent = activeAccent,
-                isLiving = isLivingLuxury,
-                backdropLayer = backdropLayer,
-                backdropOffsetInRoot = backdropOffsetInRoot
-            ) {
+            if (fullGlassActive) {
+                LiquidGlassFloatingCapsule(
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                        .height(66.dp)
+                        .testTag("bottom_nav_panel"),
+                    isDarkMode = true,
+                    activeAccent = activeAccent,
+                    isLiving = isLivingLuxury,
+                    backdropLayer = backdropLayer,
+                    backdropOffsetInRoot = backdropOffsetInRoot,
+                    cornerRadiusOverride = 34.dp
+                ) {
+                    BottomDockCapsuleContent(
+                        visibleTabs = visibleTabs,
+                        selectedPage = selectedPage,
+                        hasMeasuredBounds = hasMeasuredBounds,
+                        lensX = lensX,
+                        lensWidth = lensWidth,
+                        pillColor = activeWhitePill,
+                        activeIconTint = activeDarkIcon,
+                        inactiveIconTint = Color.White.copy(alpha = 0.78f),
+                        animationsEnabled = animationsEnabled,
+                        isLivingLuxury = isLivingLuxury,
+                        dockBreath = dockBreath,
+                        currentLang = currentLang,
+                        isRtl = isRtl,
+                        tabBounds = tabBounds,
+                        onSelectPage = { page ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectPage(page)
+                        }
+                    )
+                }
+            } else {
+                val dockShape = RoundedCornerShape(34.dp)
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                ) {
-                    if (hasMeasuredBounds && lensWidth > 0f) {
-                        val lensWidthDp = with(density) { lensWidth.toDp() }
-                        val pillShape = RoundedCornerShape(16.dp)
-                        val pillAlpha = if (effectiveDark) {
-                            if (isLivingLuxury) 0.20f + 0.08f * dockBreath else 0.22f
-                        } else {
-                            if (isLivingLuxury) 0.11f + 0.06f * dockBreath else 0.12f
-                        }
-                        Box(
-                            modifier = Modifier
-                                .offset { IntOffset(lensX.roundToInt(), 0) }
-                                .width(lensWidthDp)
-                                .fillMaxHeight()
-                                .clip(pillShape)
-                                .background(activeAccent.copy(alpha = pillAlpha))
-                                .border(
-                                    width = if (isLivingLuxury) 1.2.dp else 1.dp,
-                                    color = activeAccent.copy(
-                                        alpha = if (effectiveDark) {
-                                            if (isLivingLuxury) 0.30f + 0.18f * dockBreath else 0.30f
-                                        } else {
-                                            if (isLivingLuxury) 0.16f + 0.14f * dockBreath else 0.14f
-                                        }
-                                    ),
-                                    shape = pillShape
-                                )
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                        .height(66.dp)
+                        .shadow(
+                            elevation = 14.dp,
+                            shape = dockShape,
+                            clip = false,
+                            ambientColor = Color(0x33000000),
+                            spotColor = Color(0x40000000)
                         )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        visibleTabs.forEach { tab ->
-                            val isSelected = selectedPage == tab.page
-                            BottomNavItem(
-                                icon = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                label = AppStrings.get(tab.labelKey, currentLang),
-                                isSelected = isSelected,
-                                badgeCount = 0,
-                                isDarkMode = effectiveDark,
-                                activeColor = activeAccent,
-                                textSecondary = preset?.textSecondary,
-                                animationsEnabled = animationsEnabled,
-                                isLivingLuxury = isLivingLuxury,
-                                dockBreath = dockBreath,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelectPage(tab.page)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .onGloballyPositioned { coords ->
-                                        val rawX = coords.positionInParent().x
-                                        val w = coords.size.width.toFloat()
-                                        val parentW = coords.parentLayoutCoordinates?.size?.width?.toFloat() ?: 0f
-                                        val startRelativeX = if (isRtl && parentW > 0f) {
-                                            (parentW - (rawX + w)).coerceAtLeast(0f)
-                                        } else {
-                                            rawX
-                                        }
-                                        val existing = tabBounds[tab.page]
-                                        if (existing == null || abs(existing.first - startRelativeX) > 0.5f || abs(existing.second - w) > 0.5f) {
-                                            tabBounds[tab.page] = startRelativeX to w
-                                        }
-                                    },
-                                testTag = tab.testTag
-                            )
+                        .clip(dockShape)
+                        .background(capsuleDarkFill)
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.08f),
+                            shape = dockShape
+                        )
+                        .testTag("bottom_nav_panel")
+                ) {
+                    BottomDockCapsuleContent(
+                        visibleTabs = visibleTabs,
+                        selectedPage = selectedPage,
+                        hasMeasuredBounds = hasMeasuredBounds,
+                        lensX = lensX,
+                        lensWidth = lensWidth,
+                        pillColor = activeWhitePill,
+                        activeIconTint = activeDarkIcon,
+                        inactiveIconTint = inactiveLightIcon,
+                        animationsEnabled = animationsEnabled,
+                        isLivingLuxury = isLivingLuxury,
+                        dockBreath = dockBreath,
+                        currentLang = currentLang,
+                        isRtl = isRtl,
+                        tabBounds = tabBounds,
+                        onSelectPage = { page ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectPage(page)
                         }
-                    }
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomDockCapsuleContent(
+    visibleTabs: List<DockTabSpec>,
+    selectedPage: AppNavPage,
+    hasMeasuredBounds: Boolean,
+    lensX: Float,
+    lensWidth: Float,
+    pillColor: Color,
+    activeIconTint: Color,
+    inactiveIconTint: Color,
+    animationsEnabled: Boolean,
+    isLivingLuxury: Boolean,
+    dockBreath: Float,
+    currentLang: AppLanguage,
+    isRtl: Boolean,
+    tabBounds: MutableMap<AppNavPage, Pair<Float, Float>>,
+    onSelectPage: (AppNavPage) -> Unit
+) {
+    val density = LocalDensity.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 7.dp, vertical = 7.dp)
+    ) {
+        if (hasMeasuredBounds && lensWidth > 0f) {
+            val lensWidthDp = with(density) { lensWidth.toDp() }
+            val pillShape = RoundedCornerShape(28.dp)
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(lensX.roundToInt(), 0) }
+                    .width(lensWidthDp)
+                    .fillMaxHeight()
+                    .clip(pillShape)
+                    .background(pillColor)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            visibleTabs.forEach { tab ->
+                val isSelected = selectedPage == tab.page
+                BottomNavItem(
+                    icon = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                    label = AppStrings.get(tab.labelKey, currentLang),
+                    isSelected = isSelected,
+                    badgeCount = 0,
+                    activeColor = activeIconTint,
+                    inactiveColor = inactiveIconTint,
+                    animationsEnabled = animationsEnabled,
+                    isLivingLuxury = isLivingLuxury,
+                    dockBreath = dockBreath,
+                    onClick = { onSelectPage(tab.page) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .onGloballyPositioned { coords ->
+                            val rawX = coords.positionInParent().x
+                            val w = coords.size.width.toFloat()
+                            val parentW = coords.parentLayoutCoordinates?.size?.width?.toFloat() ?: 0f
+                            val startRelativeX = if (isRtl && parentW > 0f) {
+                                (parentW - (rawX + w)).coerceAtLeast(0f)
+                            } else {
+                                rawX
+                            }
+                            val existing = tabBounds[tab.page]
+                            if (existing == null || abs(existing.first - startRelativeX) > 0.5f || abs(existing.second - w) > 0.5f) {
+                                tabBounds[tab.page] = startRelativeX to w
+                            }
+                        },
+                    testTag = tab.testTag
+                )
             }
         }
     }
@@ -632,9 +727,8 @@ private fun BottomNavItem(
     label: String,
     isSelected: Boolean,
     badgeCount: Int,
-    isDarkMode: Boolean,
     activeColor: Color,
-    textSecondary: Color?,
+    inactiveColor: Color,
     animationsEnabled: Boolean,
     isLivingLuxury: Boolean = false,
     dockBreath: Float = 0f,
@@ -642,9 +736,6 @@ private fun BottomNavItem(
     modifier: Modifier = Modifier,
     testTag: String
 ) {
-    val inactiveColor = textSecondary
-        ?: if (isDarkMode) Color(0xFF94A3B8) else SlateTextSecondary
-
     val itemColor by animateColorAsState(
         targetValue = if (isSelected) activeColor else inactiveColor,
         animationSpec = if (animationsEnabled) tween(180, easing = FastOutSlowInEasing) else tween(0),
@@ -655,7 +746,7 @@ private fun BottomNavItem(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val baseScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else if (isSelected && isLivingLuxury) 1.04f else 1f,
+        targetValue = if (isPressed) 0.93f else if (isSelected && isLivingLuxury) 1.04f else 1f,
         animationSpec = if (animationsEnabled) {
             spring(
                 dampingRatio = if (isLivingLuxury) 0.72f else Spring.DampingRatioNoBouncy,
@@ -670,78 +761,58 @@ private fun BottomNavItem(
 
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .graphicsLayer {
                 scaleX = baseScale
                 scaleY = baseScale
             }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(28.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 2.dp, vertical = 4.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            if (badgeCount > 0) {
-                BadgedBox(
-                    badge = {
-                        Badge(
-                            containerColor = RedDanger,
-                            contentColor = Color.White
-                        ) {
-                            Text(
-                                text = if (badgeCount > 99) "99+" else "$badgeCount",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+        if (badgeCount > 0) {
+            BadgedBox(
+                badge = {
+                    Badge(
+                        containerColor = RedDanger,
+                        contentColor = Color.White
+                    ) {
+                        Text(
+                            text = if (badgeCount > 99) "99+" else "$badgeCount",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = itemColor,
-                        modifier = Modifier
-                            .size(21.dp)
-                            .graphicsLayer {
-                                scaleX = livingIconScale
-                                scaleY = livingIconScale
-                            }
-                    )
                 }
-            } else {
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = itemColor,
                     modifier = Modifier
-                        .size(21.dp)
+                        .size(22.dp)
                         .graphicsLayer {
                             scaleX = livingIconScale
                             scaleY = livingIconScale
                         }
                 )
             }
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Text(
-                text = label,
-                fontSize = 9.sp,
-                lineHeight = 10.5.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = itemColor,
-                textAlign = TextAlign.Center,
-                softWrap = true,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = itemColor,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = livingIconScale
+                        scaleY = livingIconScale
+                    }
             )
         }
     }

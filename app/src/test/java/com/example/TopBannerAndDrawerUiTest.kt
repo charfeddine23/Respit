@@ -39,10 +39,26 @@ class TopBannerAndDrawerUiTest {
         ActivityScenario.launch<MainActivity>(launchIntent).use {
             composeRule.waitForIdle()
 
-            // 1. Arabic (RTL): Menu button removed; Top Bar places Logo+Title on Start (Right) and [Theme] [Notifications] on End (Left).
-            // Left->Right physical order in Arabic: [Theme] [Notifications] ... [Logo + ريسبيت]
-            composeRule.onNodeWithTag("top_bar_glass_capsule").assertExists()
+            // 1. Arabic (RTL) Home renders minimalist flush header (no MainTopBar capsule) with RTL bounds: [Notifications] [Search] ... [home_header_title]
+            composeRule.onNodeWithTag("top_bar_glass_capsule").assertDoesNotExist()
             composeRule.onNodeWithTag("header_menu_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("home_header_title").assertExists()
+            val homeTitleBoundsAr = composeRule.onNodeWithTag("home_header_title").getBoundsInRoot()
+            val homeSearchBoundsAr = composeRule.onNodeWithTag("home_search_toggle_btn").getBoundsInRoot()
+            val homeNotifBoundsAr = composeRule.onNodeWithTag("header_notifications_button").getBoundsInRoot()
+            assertTrue(
+                "Expected notifications (${homeNotifBoundsAr.right}) left of search (${homeSearchBoundsAr.left}) in Arabic Home header",
+                homeNotifBoundsAr.right <= homeSearchBoundsAr.left + 1.dp
+            )
+            assertTrue(
+                "Expected search (${homeSearchBoundsAr.right}) left of home_header_title (${homeTitleBoundsAr.left}) in Arabic Home header",
+                homeSearchBoundsAr.right <= homeTitleBoundsAr.left + 1.dp
+            )
+
+            // 2. Navigate to Settings tab where unified MainTopBar renders RTL: [Theme] [Notifications] ... [Logo + ريسبيت]
+            composeRule.onNodeWithTag("bottom_nav_settings").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("top_bar_glass_capsule").assertExists()
             composeRule.onNodeWithText("ريسبيت").assertExists()
             val logoBoundsAr = composeRule.onNodeWithTag("top_bar_app_logo", useUnmergedTree = true).getBoundsInRoot()
             assertTrue(
@@ -61,19 +77,23 @@ class TopBannerAndDrawerUiTest {
                 notifBoundsAr.right <= titleBoundsAr.left + 1.dp
             )
 
-            // 2. Dashboard StatisticsSection shows Analytics button
+            // 3. Return to Dashboard, open Quick Actions menu -> open Analytics dashboard
+            composeRule.onNodeWithTag("bottom_nav_dashboard").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
+            composeRule.waitForIdle()
             composeRule.onNodeWithTag("dashboard_analytics_button").assertExists().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("analytics_dashboard_screen").assertExists()
             composeRule.onNodeWithTag("analytics_back_button").performClick()
             composeRule.waitForIdle()
 
-            // 3. Settings is accessed via the bottom dock 4th tab (bottom_nav_settings)
+            // 4. Settings is accessed via the bottom dock settings tab
             composeRule.onNodeWithTag("bottom_nav_settings").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("side_navigation_drawer").assertExists()
 
-            // 4. Open Language Settings, scroll to English, and switch -> Top Bar mirrors to LTR: [Logo + Respite (Left)] ... [Notifications] [Theme (Right)]
+            // 5. Open Language Settings, scroll to English, and switch -> Top Bar mirrors to LTR: [Logo + Respite (Left)] ... [Notifications] [Theme (Right)]
             composeRule.onNodeWithTag("settings_nav_language").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("lang_option_en").performScrollTo().performClick()
@@ -92,13 +112,49 @@ class TopBannerAndDrawerUiTest {
                 notifBoundsEn.right <= themeBoundsEn.left + 1.dp
             )
 
-            // 5. Return to Dashboard and verify Eligible Personnel section header renders in English
+            // 6. Return to Dashboard and verify editorial controls render in English
             composeRule.onNodeWithTag("bottom_nav_dashboard").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("dashboard_lazy_column")
-                .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
+            composeRule.onNodeWithText("Home").assertExists()
+            composeRule.onNodeWithTag("home_filter_pill_ELIGIBLE").assertExists()
+            composeRule.onNodeWithText("Eligible").assertExists()
+            composeRule.onNodeWithTag("filter_sort_dialog_button").assertExists()
+            composeRule.onNodeWithTag("home_sort_by_button").assertExists()
+            composeRule.onNodeWithTag("home_today_duty_now_card").assertExists()
+        }
+
+        settings.language = "ar"
+    }
+
+    @Test
+    fun `home editorial screen supports search expansion status pills and today permanence card navigation`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = SettingsManager(context)
+        settings.language = "en"
+
+        val launchIntent = Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, "ADMINISTRATOR")
+        ActivityScenario.launch<MainActivity>(launchIntent).use {
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Eligible Personnel").assertExists()
+
+            composeRule.onNodeWithTag("home_header_title").assertExists()
+            composeRule.onNodeWithTag("home_status_pills_row").assertExists()
+            composeRule.onNodeWithTag("home_filter_pill_ALL").assertExists()
+            composeRule.onNodeWithTag("home_filter_pill_ON_DUTY").assertExists()
+            composeRule.onNodeWithTag("home_filter_pill_AT_HOME").assertExists()
+            composeRule.onNodeWithTag("home_today_duty_now_card").assertExists()
+            composeRule.onNodeWithTag("bottom_nav_panel").assertExists()
+
+            // Expand inline search bar via header search icon button
+            composeRule.onNodeWithTag("search_field").assertDoesNotExist()
+            composeRule.onNodeWithTag("home_search_toggle_btn").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("search_field").assertExists()
+
+            // Tapping Now Permanence card opens Permanence screen
+            composeRule.onNodeWithTag("home_today_duty_now_card").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("permanence_screen").assertExists()
         }
 
         settings.language = "ar"
