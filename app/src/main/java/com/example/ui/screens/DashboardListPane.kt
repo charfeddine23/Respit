@@ -135,9 +135,6 @@ fun DashboardListPane(
     val textPrimary = activeThemePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
     val directoryLavender = activeThemePreset?.primary ?: if (effectiveDark) Color(0xFFA5B4FC) else DirectoryLavenderTint
-    val directoryCardBg = activeThemePreset?.surfacePrimary ?: if (effectiveDark) Color(0xFF172135) else Color.White
-    val directoryCardBorder = activeThemePreset?.borderAccent?.copy(alpha = 0.28f)
-        ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
     val lavenderSoftBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
 
     val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsState()
@@ -228,128 +225,116 @@ fun DashboardListPane(
             }
             val hasCloudBadge = cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = directoryCardBg,
-                border = BorderStroke(1.dp, directoryCardBorder),
-                shadowElevation = if (effectiveDark) 0.dp else 2.dp,
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(lavenderSoftBg)
+                        .clickable(onClick = onOpenAccountProfile)
+                        .testTag("home_account_avatar_btn"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    GoogleAccountAvatar(
+                        photoUrl = accountPhotoUrl,
+                        contentDescription = AppStrings.get("account_profile_title", currentLang),
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(16.dp),
+                        fallbackIconSize = 34.dp,
+                        backgroundColor = directoryLavender
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = AppStrings.get("greeting_hi_there", currentLang),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("dashboard_greeting_text")
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = AppStrings.get(greetingKey, currentLang),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = directoryLavender,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("dashboard_greeting_text")
-                            )
-                            Text(
-                                text = "• $formattedToday",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = textSecondary,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = cleanUser,
+                            fontSize = 18.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("dashboard_user_name_text")
+                        )
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = cleanUser,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .testTag("dashboard_user_name_text")
-                            )
-
-                            if (hasCloudBadge) {
-                                val syncTint = when (cloudSyncState.phase) {
-                                    CloudSyncPhase.SYNCED -> EmeraldSuccess
-                                    CloudSyncPhase.SYNCING -> directoryLavender
-                                    CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
-                                    CloudSyncPhase.ERROR -> RedDanger
-                                    CloudSyncPhase.IDLE,
-                                    CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
-                                }
-                                val syncIcon = when (cloudSyncState.phase) {
-                                    CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
-                                    CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
-                                    CloudSyncPhase.OFFLINE_PENDING,
-                                    CloudSyncPhase.ERROR,
-                                    CloudSyncPhase.IDLE,
-                                    CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
-                                }
-                                Surface(
-                                    onClick = {
-                                        viewModel.triggerManualCloudSync()
-                                        Toast.makeText(
-                                            context,
-                                            AppStrings.get("cloud_sync_syncing", currentLang),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    shape = CircleShape,
-                                    color = syncTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
-                                    border = BorderStroke(1.dp, syncTint.copy(alpha = 0.35f)),
-                                    modifier = Modifier.testTag("dashboard_cloud_sync_pill")
+                        if (hasCloudBadge) {
+                            val syncTint = when (cloudSyncState.phase) {
+                                CloudSyncPhase.SYNCED -> EmeraldSuccess
+                                CloudSyncPhase.SYNCING -> directoryLavender
+                                CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
+                                CloudSyncPhase.ERROR -> RedDanger
+                                CloudSyncPhase.IDLE,
+                                CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
+                            }
+                            val syncIcon = when (cloudSyncState.phase) {
+                                CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
+                                CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
+                                CloudSyncPhase.OFFLINE_PENDING,
+                                CloudSyncPhase.ERROR,
+                                CloudSyncPhase.IDLE,
+                                CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
+                            }
+                            Surface(
+                                onClick = {
+                                    viewModel.triggerManualCloudSync()
+                                    Toast.makeText(
+                                        context,
+                                        AppStrings.get("cloud_sync_syncing", currentLang),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                shape = CircleShape,
+                                color = syncTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
+                                border = BorderStroke(1.dp, syncTint.copy(alpha = 0.35f)),
+                                modifier = Modifier.testTag("dashboard_cloud_sync_pill")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = syncIcon,
-                                            contentDescription = AppStrings.get("cloud_sync_title", currentLang),
-                                            tint = syncTint,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = syncIcon,
+                                        contentDescription = AppStrings.get("cloud_sync_title", currentLang),
+                                        tint = syncTint,
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                 }
                             }
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(lavenderSoftBg)
-                            .border(1.5.dp, directoryLavender.copy(alpha = 0.55f), CircleShape)
-                            .clickable(onClick = onOpenAccountProfile)
-                            .testTag("home_account_avatar_btn"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        GoogleAccountAvatar(
-                            photoUrl = accountPhotoUrl,
-                            contentDescription = AppStrings.get("account_profile_title", currentLang),
-                            modifier = Modifier.size(48.dp),
-                            backgroundColor = directoryLavender
-                        )
-                    }
+                    Text(
+                        text = "${AppStrings.get(greetingKey, currentLang)}! • $formattedToday",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textSecondary.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
