@@ -100,10 +100,8 @@ class MainActivityUpgradeRobolectricTest {
       composeTestRule.waitUntil(timeoutMillis = 5_000L) {
         composeTestRule.onAllNodesWithTag("dashboard_lazy_column").fetchSemanticsNodes().isNotEmpty()
       }
-      composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
-      composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("dashboard_eligible_persons_header").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("home_next_permanence_card").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("dashboard_eligible_persons_header").assertDoesNotExist()
 
       // Switch to Personnel tab where all (including unpinned) upgraded records are listed
       composeTestRule.onNodeWithTag("bottom_nav_records").performClick()

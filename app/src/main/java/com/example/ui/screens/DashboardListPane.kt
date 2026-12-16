@@ -5,9 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.widget.Toast
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,23 +15,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudSyncPhase
@@ -69,11 +62,11 @@ import com.example.ui.DashboardStats
 import com.example.ui.PersonnelViewModel
 import com.example.ui.SortOption
 import com.example.ui.components.AppNavPage
-import com.example.ui.components.DashboardPillSearchBar
 import com.example.ui.components.DashboardQuickActionRow
 import com.example.ui.components.GoogleAccountAvatar
-import com.example.ui.components.PersonnelCard
+import com.example.ui.components.HomeNextPermanenceCard
 import com.example.ui.components.StatisticsSection
+import com.example.ui.components.resolveUserNextPermanence
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
@@ -82,7 +75,6 @@ import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
-import com.example.ui.theme.VibrantCyan
 import com.example.ui.theme.liquidGlass
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -125,6 +117,9 @@ fun DashboardListPane(
     isReadOnlyUser: Boolean,
     greetingUserName: String = "",
     accountPhotoUrl: String? = null,
+    resolvedUserPersonnel: Personnel? = null,
+    canChangeLinkedPersonnel: Boolean = false,
+    onSelectLinkedPersonnel: () -> Unit = {},
     onOpenAccountProfile: () -> Unit = {},
     onNavigatePage: (AppNavPage) -> Unit,
     onOpenNotifications: () -> Unit,
@@ -145,9 +140,24 @@ fun DashboardListPane(
         ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
     val lavenderSoftBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
 
-    val activeDashboardFilterCount = (if (selectedStatus != "ALL") 1 else 0) +
-        (if (selectedRank != "ALL") 1 else 0) +
-        (if (currentSort != SortOption.RETURN_SOON) 1 else 0)
+    val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsState()
+    val nextPermanenceStatus = remember(
+        resolvedUserPersonnel,
+        allPersonnelList,
+        allLeavesList,
+        allPermanenceAssignments,
+        customOrderIds,
+        todayMillis
+    ) {
+        resolveUserNextPermanence(
+            targetPersonnel = resolvedUserPersonnel,
+            allPersonnel = allPersonnelList,
+            allLeaves = allLeavesList,
+            allPermanenceAssignments = allPermanenceAssignments,
+            customOrderIds = customOrderIds,
+            todayMillis = todayMillis
+        )
+    }
 
     val scheduledLeavesCount = remember(upcomingScheduledLeavesMap) {
         upcomingScheduledLeavesMap.values.sumOf { it.size }
@@ -187,23 +197,6 @@ fun DashboardListPane(
         greetingHour in 5..11 -> "greeting_morning"
         greetingHour in 12..17 -> "greeting_afternoon"
         else -> "greeting_evening"
-    }
-
-    val isDefaultEligibleMode = selectedStatus == "ALL" && selectedRank == "ALL" && searchQuery.isBlank()
-    val homeDisplayPersonnel = remember(
-        personnelList,
-        dutyReferenceMap,
-        dutyThreshold,
-        isDefaultEligibleMode
-    ) {
-        if (isDefaultEligibleMode) {
-            personnelList.filter { person ->
-                val effectiveDays = dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn
-                person.isReturnedToDuty && effectiveDays >= dutyThreshold
-            }
-        } else {
-            personnelList
-        }
     }
 
     LazyColumn(
@@ -361,38 +354,15 @@ fun DashboardListPane(
             }
         }
 
-        // 2. Pill Search Bar (identical component & lavender palette to Personnel Directory)
+        // 2. Next Permanence Duty Card for the active user (directly above Quick Actions)
         item {
-            DashboardPillSearchBar(
-                searchQuery = searchQuery,
-                onSearchQueryChange = {
-                    viewModel.searchQuery.value = it
-                    if (it.trim().length >= 3) {
-                        viewModel.addRecentSearch(it)
-                    }
-                },
-                onSubmitSearch = {
-                    if (searchQuery.isNotBlank()) {
-                        viewModel.addRecentSearch(searchQuery)
-                    }
-                },
-                onOpenFilter = onOpenFilterDialog,
-                recentSearches = recentSearches,
-                onSelectRecentSearch = { queryItem ->
-                    viewModel.searchQuery.value = queryItem
-                    viewModel.addRecentSearch(queryItem)
-                },
-                onRemoveRecentSearch = { queryItem ->
-                    viewModel.removeRecentSearch(queryItem)
-                },
-                onClearRecentSearches = {
-                    viewModel.clearRecentSearches()
-                },
-                activeFilterCount = activeDashboardFilterCount,
-                isDarkMode = isDarkMode,
+            HomeNextPermanenceCard(
+                status = nextPermanenceStatus,
                 currentLang = currentLang,
-                searchFieldTestTag = "search_field",
-                filterButtonTestTag = "filter_sort_dialog_button"
+                isDarkMode = isDarkMode,
+                canChangeLinkedPersonnel = canChangeLinkedPersonnel,
+                onOpenPermanence = { onNavigatePage(AppNavPage.PERMANENCE) },
+                onSelectLinkedPersonnel = onSelectLinkedPersonnel
             )
         }
 
@@ -418,195 +388,16 @@ fun DashboardListPane(
                 stats = stats,
                 currentLang = currentLang,
                 selectedStatus = selectedStatus,
-                onSelectStatus = { viewModel.selectedStatus.value = it },
+                onSelectStatus = {
+                    viewModel.selectedStatus.value = it
+                    onNavigatePage(AppNavPage.RECORDS)
+                },
                 onOpenAnalytics = { onNavigatePage(AppNavPage.ANALYTICS) },
                 onOpenFilterDialog = onOpenFilterDialog,
                 onOpenPermanence = { onNavigatePage(AppNavPage.PERMANENCE) },
                 isDarkMode = isDarkMode,
                 animationsEnabled = isDynamicAnimationsEnabled
             )
-        }
-
-        // 5. Eligible Personnel Section Header matching Personnel Directory's exact header row
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp)
-                    .testTag("dashboard_eligible_persons_header"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = if (isDefaultEligibleMode) {
-                            AppStrings.get("eligible_persons_title", currentLang)
-                        } else {
-                            AppStrings.get("personnel_list_title", currentLang)
-                        },
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                color = directoryLavender.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
-                                shape = CircleShape
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "${homeDisplayPersonnel.size}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = directoryLavender
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (!isDefaultEligibleMode) {
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    viewModel.searchQuery.value = ""
-                                    viewModel.selectedStatus.value = "ALL"
-                                    viewModel.selectedRank.value = "ALL"
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                                .testTag("dashboard_reset_filter_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = AppStrings.get("see_all_btn", currentLang),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = directoryLavender,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onNavigatePage(AppNavPage.RECORDS) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                            .testTag("dashboard_view_all_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = AppStrings.get("view_all", currentLang),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = directoryLavender,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        // 6. Personnel Cards — exact same PersonnelCard component as Personnel Directory
-        if (homeDisplayPersonnel.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (effectiveDark) Color(0xFF151E30) else Color.White,
-                    border = BorderStroke(
-                        1.dp,
-                        if (effectiveDark) Color(0xFF24324B) else Color(0xFFECEEF6)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("dashboard_eligible_empty_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .background(
-                                    color = directoryLavender.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FilterList,
-                                contentDescription = null,
-                                tint = directoryLavender,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = AppStrings.get("no_results", currentLang),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = textPrimary
-                        )
-                        Text(
-                            text = AppStrings.get("no_results_desc", currentLang),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = textSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-        } else {
-            items(
-                items = homeDisplayPersonnel,
-                key = { "home-${it.id}" },
-                contentType = { "personnel_card" }
-            ) { person ->
-                val effectiveDays = dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn
-                val shortLeaveInfo = lastShortLeaveMap[person.id]
-                PersonnelCard(
-                    personnel = person,
-                    dutyThresholdDays = dutyThreshold,
-                    onOpenDetails = { onSelectPersonDetail(person.id) },
-                    modifier = Modifier.animateItem(
-                        placementSpec = if (isDynamicAnimationsEnabled) {
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = 380f,
-                                visibilityThreshold = IntOffset.VisibilityThreshold
-                            )
-                        } else null
-                    ),
-                    isDarkMode = isDarkMode,
-                    animationsEnabled = isDynamicAnimationsEnabled,
-                    currentLang = currentLang,
-                    effectiveDaysSinceDuty = effectiveDays,
-                    lastShortLeaveInfo = shortLeaveInfo,
-                    upcomingScheduledLeaves = upcomingScheduledLeavesMap[person.id].orEmpty(),
-                    onTogglePin = { viewModel.togglePinPersonnel(person) },
-                    onSwipeDelete = {
-                        viewModel.deletePersonnel(person)
-                        onSwipeDeleted(person)
-                    },
-                    isReadOnly = isReadOnlyUser
-                )
-            }
         }
 
         item {

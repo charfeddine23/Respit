@@ -688,6 +688,15 @@ object AppStrings {
         "permanence_archive_days_count" to "أيام مؤرشفة",
         "permanence_archive_weekends_count" to "عطل مكتملة",
         "permanence_archive_weekend_rule_note" to "نهاية الأسبوع (الخميس–السبت) لا تُؤرشف إلا بعد إكمال جميع أيامها",
+        "home_next_permanence_title" to "خفارتك القادمة",
+        "home_next_permanence_today" to "اليوم",
+        "home_next_permanence_tomorrow" to "غداً",
+        "home_next_permanence_in_days_fmt" to "بعد %d يوم",
+        "home_next_permanence_none" to "لا توجد خفارة قادمة مجدولة",
+        "home_next_permanence_not_eligible" to "غير معني بنظام الخفارة",
+        "home_next_permanence_unlinked" to "اربط ملفك لعرض يوم خفارتك القادم",
+        "home_next_permanence_link_btn" to "ربط ملفي",
+        "home_next_permanence_view_schedule" to "عرض الجدول",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "بوابة الدخول إلى النظام",
@@ -1784,6 +1793,15 @@ object AppStrings {
         "permanence_archive_days_count" to "Jours archivés",
         "permanence_archive_weekends_count" to "Week-ends terminés",
         "permanence_archive_weekend_rule_note" to "Les week-ends (Jeu–Sam) ne sont archivés qu'après achèvement de tous leurs jours",
+        "home_next_permanence_title" to "Votre prochaine permanence",
+        "home_next_permanence_today" to "Aujourd'hui",
+        "home_next_permanence_tomorrow" to "Demain",
+        "home_next_permanence_in_days_fmt" to "Dans %d j",
+        "home_next_permanence_none" to "Aucune permanence à venir",
+        "home_next_permanence_not_eligible" to "Non inclus dans le tour",
+        "home_next_permanence_unlinked" to "Liez votre profil pour voir votre prochaine garde",
+        "home_next_permanence_link_btn" to "Lier",
+        "home_next_permanence_view_schedule" to "Voir le planning",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Portail d'accès",
@@ -2881,6 +2899,15 @@ object AppStrings {
         "permanence_archive_days_count" to "Archived days",
         "permanence_archive_weekends_count" to "Completed weekends",
         "permanence_archive_weekend_rule_note" to "Weekend shifts (Thu–Sat) archive only after all weekend days are completed",
+        "home_next_permanence_title" to "Your Next Duty",
+        "home_next_permanence_today" to "Today",
+        "home_next_permanence_tomorrow" to "Tomorrow",
+        "home_next_permanence_in_days_fmt" to "In %dd",
+        "home_next_permanence_none" to "No upcoming duty scheduled",
+        "home_next_permanence_not_eligible" to "Not included in duty rotation",
+        "home_next_permanence_unlinked" to "Link your profile to see your next duty day",
+        "home_next_permanence_link_btn" to "Link profile",
+        "home_next_permanence_view_schedule" to "View schedule",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Access Portal",
@@ -3976,6 +4003,15 @@ object AppStrings {
         "permanence_archive_days_count" to "Ussan yettwaḥerzen",
         "permanence_archive_weekends_count" to "Taggara ikemmlen",
         "permanence_archive_weekend_rule_note" to "Lexmis–Ssebt ad ttwaḥerzen kan mi ara kemmlen akk wussan-nsen",
+        "home_next_permanence_title" to "Taɛessast-ik i d-iteddun",
+        "home_next_permanence_today" to "Ass-a",
+        "home_next_permanence_tomorrow" to "Azekka",
+        "home_next_permanence_in_days_fmt" to "Deg %d w",
+        "home_next_permanence_none" to "Ulac taɛessast i d-iteddun",
+        "home_next_permanence_not_eligible" to "Ur yekcem ara deg wahil",
+        "home_next_permanence_unlinked" to "Qqen ameskar-ik i tmuɣli n tɛessast-ik",
+        "home_next_permanence_link_btn" to "Qqen",
+        "home_next_permanence_view_schedule" to "Wali ahil",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Tawwurt n unekcum",

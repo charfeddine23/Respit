@@ -1625,4 +1625,92 @@ class ComposeUiRobolectricTest {
     composeTestRule.onNodeWithTag("update_dialog_start_button").performScrollTo().performClick()
     assertTrue(downloadStarted)
   }
+
+  @Test
+  fun `HomeNextPermanenceCard and resolveUserNextPermanence display upcoming user shift and weekend span`() {
+    val today = Personnel.toStartOfDay(System.currentTimeMillis())
+    val dayMs = 86_400_000L
+    val soldier = Personnel(
+      id = 701L,
+      fullName = "أمير بن سالم",
+      fullNameLatin = "Amir Bensalem",
+      rank = "عريف - Caporal",
+      registrationNumber = "1.2026.00701",
+      wilaya = "16 - الجزائر (Alger)",
+      startDateMillis = today - (20 * dayMs),
+      returnDateMillis = today - (10 * dayMs),
+      isReturnedToDuty = true
+    )
+    val weekendStart = today + (2 * dayMs)
+    val assignments = listOf(
+      com.example.data.PermanenceAssignment(
+        yearMonth = com.example.data.PermanenceScheduler.currentYearMonth(weekendStart),
+        dayOfMonth = 17,
+        dateMillis = weekendStart,
+        dayOfWeek = java.util.Calendar.THURSDAY,
+        personnelId = soldier.id,
+        isWeekendDay = true,
+        weekendGroupId = "WG_TEST",
+        isLocked = true
+      ),
+      com.example.data.PermanenceAssignment(
+        yearMonth = com.example.data.PermanenceScheduler.currentYearMonth(weekendStart + dayMs),
+        dayOfMonth = 18,
+        dateMillis = weekendStart + dayMs,
+        dayOfWeek = java.util.Calendar.FRIDAY,
+        personnelId = soldier.id,
+        isWeekendDay = true,
+        weekendGroupId = "WG_TEST",
+        isLocked = true
+      ),
+      com.example.data.PermanenceAssignment(
+        yearMonth = com.example.data.PermanenceScheduler.currentYearMonth(weekendStart + (2 * dayMs)),
+        dayOfMonth = 19,
+        dateMillis = weekendStart + (2 * dayMs),
+        dayOfWeek = java.util.Calendar.SATURDAY,
+        personnelId = soldier.id,
+        isWeekendDay = true,
+        weekendGroupId = "WG_TEST",
+        isLocked = true
+      )
+    )
+
+    val resolved = com.example.ui.components.resolveUserNextPermanence(
+      targetPersonnel = soldier,
+      allPersonnel = listOf(soldier),
+      allLeaves = emptyList(),
+      allPermanenceAssignments = assignments,
+      customOrderIds = emptyList(),
+      todayMillis = today
+    )
+    assertTrue(resolved is com.example.ui.components.UserNextPermanenceStatus.Scheduled)
+    val scheduled = resolved as com.example.ui.components.UserNextPermanenceStatus.Scheduled
+    assertEquals(2L, scheduled.daysUntilStart)
+    assertTrue(scheduled.isWeekend)
+    assertTrue(scheduled.isMultiDayBlock)
+    assertTrue(scheduled.isLocked)
+
+    var openedPermanence = false
+    var openedPicker = false
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        com.example.ui.components.HomeNextPermanenceCard(
+          status = scheduled,
+          currentLang = AppLanguage.ENGLISH,
+          isDarkMode = false,
+          canChangeLinkedPersonnel = true,
+          onOpenPermanence = { openedPermanence = true },
+          onSelectLinkedPersonnel = { openedPicker = true }
+        )
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("home_next_permanence_card").assertIsDisplayed()
+    composeTestRule.onNodeWithText("In 2d").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("home_next_permanence_link_btn").performClick()
+    assertTrue(openedPicker)
+    composeTestRule.onNodeWithTag("home_next_permanence_card").performClick()
+    assertTrue(openedPermanence)
+  }
 }

@@ -94,13 +94,12 @@ class TopBannerAndDrawerUiTest {
                 notifBoundsEn.right <= themeBoundsEn.left + 1.dp
             )
 
-            // 5. Return to Dashboard and verify Eligible Personnel section header renders in English
+            // 5. Return to Dashboard and verify Next Duty card renders in English and Eligible Personnel is removed from Home
             composeRule.onNodeWithTag("bottom_nav_dashboard").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("dashboard_lazy_column")
-                .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText("Eligible Personnel").assertExists()
+            composeRule.onNodeWithTag("home_next_permanence_card").assertExists()
+            composeRule.onNodeWithTag("dashboard_eligible_persons_header").assertDoesNotExist()
+            composeRule.onNodeWithText("Your Next Duty").assertExists()
         }
 
         settings.language = "ar"
@@ -118,8 +117,15 @@ class TopBannerAndDrawerUiTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("top_bar_glass_capsule").assertExists()
-            composeRule.onNodeWithTag("search_field").assertExists()
+            composeRule.onNodeWithTag("search_field").assertDoesNotExist()
+            composeRule.onNodeWithTag("home_next_permanence_card").assertExists()
             composeRule.onNodeWithTag("quick_actions_scroll_row").assertExists()
+            val nextPermBounds = composeRule.onNodeWithTag("home_next_permanence_card").getBoundsInRoot()
+            val quickActionsBounds = composeRule.onNodeWithTag("quick_actions_scroll_row").getBoundsInRoot()
+            assertTrue(
+                "Expected home_next_permanence_card bottom (${nextPermBounds.bottom}) <= quick_actions_scroll_row top (${quickActionsBounds.top})",
+                nextPermBounds.bottom <= quickActionsBounds.top + 1.dp
+            )
             composeRule.onNodeWithTag("statistics_section").assertExists()
             composeRule.onNodeWithTag("bottom_nav_panel").assertExists()
 

@@ -486,15 +486,25 @@ class ProImprovementsRobolectricTest {
             composeRule.onNodeWithTag("app_navigation_rail").assertIsDisplayed()
             assertTrue(composeRule.onAllNodesWithTag("bottom_nav_panel").fetchSemanticsNodes().isEmpty())
             composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_next_permanence_card").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_detail_pane").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_detail_placeholder").assertIsDisplayed()
 
-            composeRule.onNodeWithTag("dashboard_lazy_column")
+            composeRule.onNodeWithTag("nav_rail_records").performClick()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("records_lazy_column").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("records_lazy_column")
                 .performScrollToNode(hasTestTag("personnel_item_99"))
             composeRule.onNodeWithTag("personnel_item_99").performClick()
 
             composeRule.waitUntil(timeoutMillis = 5000L) {
                 composeRule.onAllNodesWithTag("personnel_detail_back_btn").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("personnel_detail_back_btn").performClick()
+            composeRule.onNodeWithTag("nav_rail_dashboard").performClick()
+            composeRule.waitUntil(timeoutMillis = 5000L) {
+                composeRule.onAllNodesWithTag("dashboard_detail_pane").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_detail_pane").assertIsDisplayed()

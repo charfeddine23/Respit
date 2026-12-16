@@ -449,6 +449,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _selectedUserPersonnelId = MutableStateFlow(settingsManager.userSettings.selectedUserPersonnelId)
     val selectedUserPersonnelId: StateFlow<Long> = _selectedUserPersonnelId.asStateFlow()
 
+    private val _adminOwnPersonnelId = MutableStateFlow(settingsManager.adminSettings.selectedUserPersonnelId)
+    val adminOwnPersonnelId: StateFlow<Long> = _adminOwnPersonnelId.asStateFlow()
+
     private val _userWorkspaceAdminUid = MutableStateFlow(settingsManager.userWorkspaceAdminUid)
     val userWorkspaceAdminUid: StateFlow<String> = _userWorkspaceAdminUid.asStateFlow()
 
@@ -1365,6 +1368,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         )
         sessionAccessLoggedKey = "USER:$personnelId"
         recordUserAccessEvent(eventType = "PERSONA_SWITCHED", personnelId = personnelId)
+    }
+
+    fun updateAdminOwnPersonnel(personnelId: Long) {
+        if (isReadOnlyUser) return
+        val safeId = personnelId.coerceAtLeast(0L)
+        settingsManager.adminSettings.selectedUserPersonnelId = safeId
+        _adminOwnPersonnelId.value = safeId
     }
 
     fun updateSignedInUserEmail(email: String?) {
@@ -2610,6 +2620,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         selectedUserPersonnelId
     ) { list, id ->
         if (id > 0L) list.firstOrNull { it.id == id } else null
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val adminOwnPersonnel: StateFlow<Personnel?> = combine(
+        allPersonnel,
+        adminOwnPersonnelId
+    ) { list, id ->
+        if (id > 0L) list.firstOrNull { it.id == id && !it.isDeleted } else null
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val notifications: StateFlow<List<AppNotification>> = combine(

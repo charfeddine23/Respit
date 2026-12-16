@@ -442,9 +442,10 @@ fun DashboardDialogsHost(
     }
 
     val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsState()
-    if (isReadOnlyUser && showUserPersonaPickerDialog && !isUserPersonaLockedState) {
-        val dialogCandidates = remember(cloudSelectionPersonnel, allPersonnelList) {
-            if (cloudSelectionPersonnel.isNotEmpty()) cloudSelectionPersonnel
+    val adminOwnPersonnelIdState by viewModel.adminOwnPersonnelId.collectAsState()
+    if (showUserPersonaPickerDialog && (!isReadOnlyUser || !isUserPersonaLockedState)) {
+        val dialogCandidates = remember(isReadOnlyUser, cloudSelectionPersonnel, allPersonnelList) {
+            if (isReadOnlyUser && cloudSelectionPersonnel.isNotEmpty()) cloudSelectionPersonnel
             else allPersonnelList.filter { !it.isDeleted }.sortedBy { it.fullName }
         }
         UserPersonaPickerDialog(
@@ -453,12 +454,20 @@ fun DashboardDialogsHost(
             animationsEnabled = isDynamicAnimationsEnabled,
             isNoScreenshotEnabled = effectiveNoScreenshot,
             personnelList = dialogCandidates,
-            isLoading = isCloudSelectionLoading,
-            errorMessage = cloudSelectionError,
-            currentSelectedId = selectedUserPersonnelIdState,
-            onRefresh = { viewModel.refreshCloudPersonnelForSelection() },
+            isLoading = isReadOnlyUser && isCloudSelectionLoading,
+            errorMessage = if (isReadOnlyUser) cloudSelectionError else null,
+            currentSelectedId = if (isReadOnlyUser) selectedUserPersonnelIdState else adminOwnPersonnelIdState,
+            onRefresh = {
+                if (isReadOnlyUser) {
+                    viewModel.refreshCloudPersonnelForSelection()
+                }
+            },
             onConfirmSelection = { chosenId ->
-                viewModel.updateSelectedUserPersonnel(chosenId)
+                if (isReadOnlyUser) {
+                    viewModel.updateSelectedUserPersonnel(chosenId)
+                } else {
+                    viewModel.updateAdminOwnPersonnel(chosenId)
+                }
                 onDismissUserPersonaPickerDialog()
             },
             onDismiss = onDismissUserPersonaPickerDialog

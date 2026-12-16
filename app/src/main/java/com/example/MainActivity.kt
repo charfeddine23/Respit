@@ -473,6 +473,7 @@ fun LeaveTrackerMainApp(
     val todayMillis by viewModel.todayMillis.collectAsState()
     val cloudSyncState by viewModel.cloudSyncState.collectAsState()
     val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsState()
+    val adminOwnPersonnel by viewModel.adminOwnPersonnel.collectAsState()
     val cloudSelectionPersonnel by viewModel.cloudSelectionPersonnel.collectAsState()
     val isCloudSelectionLoading by viewModel.isCloudSelectionLoading.collectAsState()
     val cloudSelectionError by viewModel.cloudSelectionError.collectAsState()
@@ -1348,6 +1349,49 @@ fun LeaveTrackerMainApp(
                                                             UserAuthHelper.currentSignedInDisplayName()
                                                                 ?: AppStrings.get("greeting_admin_label", currentLang)
                                                         }
+                                                        val activeSignedInEmail = (firebaseUserEmail ?: signedInUserEmail).orEmpty().trim()
+                                                        val signedInDisplayNameRaw = UserAuthHelper.currentSignedInDisplayName().orEmpty().trim()
+                                                        val homeUserPersonnel = remember(
+                                                            isReadOnlyUser,
+                                                            selectedUserPersonnel,
+                                                            adminOwnPersonnel,
+                                                            workspaceMembers,
+                                                            activeSignedInEmail,
+                                                            signedInDisplayNameRaw,
+                                                            allPersonnelList,
+                                                            currentLang
+                                                        ) {
+                                                            if (isReadOnlyUser) {
+                                                                selectedUserPersonnel
+                                                            } else {
+                                                                adminOwnPersonnel
+                                                                    ?: workspaceMembers.firstOrNull { member ->
+                                                                        activeSignedInEmail.isNotBlank() &&
+                                                                            member.email.equals(activeSignedInEmail, ignoreCase = true) &&
+                                                                            member.boundPersonnelId > 0L
+                                                                    }?.let { matchedMember ->
+                                                                        allPersonnelList.firstOrNull { it.id == matchedMember.boundPersonnelId && !it.isDeleted }
+                                                                    }
+                                                                    ?: if (signedInDisplayNameRaw.isNotBlank()) {
+                                                                        allPersonnelList.firstOrNull { p ->
+                                                                            !p.isDeleted && (
+                                                                                p.fullName.equals(signedInDisplayNameRaw, ignoreCase = true) ||
+                                                                                    p.fullNameLatin.equals(signedInDisplayNameRaw, ignoreCase = true) ||
+                                                                                    p.getLocalizedName(currentLang).equals(signedInDisplayNameRaw, ignoreCase = true)
+                                                                                )
+                                                                        }
+                                                                    } else {
+                                                                        null
+                                                                    }
+                                                            }
+                                                        }
+                                                        val canChangeHomeLinkedPersonnel = !isReadOnlyUser || !isUserPersonaLockedState
+                                                        val onOpenHomePersonaPicker: () -> Unit = {
+                                                            if (isReadOnlyUser) {
+                                                                viewModel.refreshCloudPersonnelForSelection()
+                                                            }
+                                                            showUserPersonaPickerDialog = true
+                                                        }
                                                         if (isExpandedListDetail) {
                                                             Row(
                                                                 modifier = Modifier
@@ -1386,6 +1430,9 @@ fun LeaveTrackerMainApp(
                                                                     isReadOnlyUser = isReadOnlyUser,
                                                                     greetingUserName = dashboardGreetingName,
                                                                     accountPhotoUrl = firebaseUserPhotoUrl,
+                                                                    resolvedUserPersonnel = homeUserPersonnel,
+                                                                    canChangeLinkedPersonnel = canChangeHomeLinkedPersonnel,
+                                                                    onSelectLinkedPersonnel = onOpenHomePersonaPicker,
                                                                     onOpenAccountProfile = {
                                                                         pendingOpenAccountHub = true
                                                                         selectedNavPage = AppNavPage.SETTINGS
@@ -1540,6 +1587,9 @@ fun LeaveTrackerMainApp(
                                                                 isReadOnlyUser = isReadOnlyUser,
                                                                 greetingUserName = dashboardGreetingName,
                                                                 accountPhotoUrl = firebaseUserPhotoUrl,
+                                                                resolvedUserPersonnel = homeUserPersonnel,
+                                                                canChangeLinkedPersonnel = canChangeHomeLinkedPersonnel,
+                                                                onSelectLinkedPersonnel = onOpenHomePersonaPicker,
                                                                 onOpenAccountProfile = {
                                                                     pendingOpenAccountHub = true
                                                                     selectedNavPage = AppNavPage.SETTINGS

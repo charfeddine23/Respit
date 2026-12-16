@@ -111,28 +111,24 @@ class UnpinRegressionRobolectricTest {
         composeTestRule.onAllNodesWithTag("dashboard_lazy_column").fetchSemanticsNodes().isNotEmpty()
       }
 
-      // Dashboard shows Eligible personnel automatically (person 1), NOT pinned-only person 6
-      composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
-      composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("personnel_item_1"))
-      composeTestRule.onNodeWithTag("personnel_item_1").assertIsDisplayed()
-      assertEquals(0, composeTestRule.onAllNodesWithTag("personnel_item_6").fetchSemanticsNodes().size)
+      // Eligible Personnel is removed from Home; Next Permanence card renders above Quick Actions
+      composeTestRule.onNodeWithTag("home_next_permanence_card").assertIsDisplayed()
+      composeTestRule.onNodeWithTag("dashboard_eligible_persons_header").assertDoesNotExist()
 
-      // Tapping card opens full-screen PersonnelDetailScreen (hiding bottom nav dock) and Back returns cleanly
-      composeTestRule.onNodeWithTag("personnel_item_1").performClick()
+      // Navigate to Personnel tab to inspect person 1 card -> detail screen -> back -> person 6 pin & unpin
+      composeTestRule.onNodeWithTag("bottom_nav_records").performClick()
+      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+        composeTestRule.onAllNodesWithTag("records_lazy_column").fetchSemanticsNodes().isNotEmpty()
+      }
+      composeTestRule.onNodeWithTag("records_lazy_column")
+        .performScrollToNode(hasTestTag("personnel_item_1"))
+      composeTestRule.onNodeWithTag("personnel_item_1").assertIsDisplayed().performClick()
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("personnel_detail_screen").assertIsDisplayed()
       composeTestRule.onNodeWithTag("bottom_nav_records").assertDoesNotExist()
       composeTestRule.onNodeWithTag("personnel_detail_back_btn").assertIsDisplayed().performClick()
       composeTestRule.waitForIdle()
-      composeTestRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
-
-      // Navigate to Personnel tab to inspect person 6 (still pinned at top of Records)
-      composeTestRule.onNodeWithTag("bottom_nav_records").performClick()
-      composeTestRule.waitUntil(timeoutMillis = 5_000L) {
-        composeTestRule.onAllNodesWithTag("records_lazy_column").fetchSemanticsNodes().isNotEmpty()
-      }
+      composeTestRule.onNodeWithTag("records_lazy_column").assertIsDisplayed()
       composeTestRule.onNodeWithTag("records_lazy_column")
         .performScrollToNode(hasTestTag("personnel_item_6"))
       composeTestRule.waitUntil(timeoutMillis = 5_000L) {
