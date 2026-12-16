@@ -239,6 +239,10 @@ object UserAuthHelper {
             .addCredentialOption(signInOption)
             .build()
 
+        // Force fresh interactive verification: never reuse a stale FirebaseAuth session
+        cachedGooglePhotoUrl = null
+        runCatching { Firebase.auth.signOut() }
+
         scope.launch {
             try {
                 val cred = credentialManager.getCredential(activity, request).credential
@@ -289,6 +293,10 @@ object UserAuthHelper {
         scope: CoroutineScope,
         onSignOutComplete: () -> Unit = {}
     ) {
+        // Sign out synchronously first so Firebase.auth.currentUser is immediately null before
+        // any AuthPortalFlow LaunchedEffect or login screen runs.
+        cachedGooglePhotoUrl = null
+        runCatching { Firebase.auth.signOut() }
         scope.launch {
             withContext(NonCancellable) {
                 try {

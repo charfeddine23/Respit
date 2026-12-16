@@ -1869,6 +1869,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         val wasUser = currentAccessRole.value == AppAccessRole.USER
         val hadCloudWorkspaceBinding = settingsManager.userWorkspaceAdminUid.isNotBlank() ||
             runCatching { Firebase.auth.currentUser }.getOrNull() != null
+        runCatching { Firebase.auth.signOut() }
         sessionAccessLoggedKey = null
         _signedInUserEmail.value = null
         _isSuperAdmin.value = false
@@ -2260,11 +2261,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         allPersonnel,
         allLeaves,
         dayRefreshTrigger
-    ) { personnelList, leavesList, _ ->
-        val now = System.currentTimeMillis()
+    ) { personnelList, leavesList, dayStart ->
         buildMap {
             personnelList.forEach { p ->
-                p.computeLastShortLeaveInfo(leavesList, now)?.let { info ->
+                p.computeLastShortLeaveInfo(leavesList, dayStart)?.let { info ->
                     put(p.id, info)
                 }
             }
@@ -2334,7 +2334,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         allLeaves,
         filterParams,
         dayRefreshTrigger
-    ) { personnelList, leavesList, params, _ ->
+    ) { personnelList, leavesList, params, dayStart ->
         var list = personnelList
 
         // Search query
@@ -2359,15 +2359,17 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         // Status filter
         if (params.status != "ALL") {
             if (params.status == "ELIGIBLE") {
-                list = list.filter { it.isEligibleForLeave(params.threshold, leavesList) }
+                list = list.filter {
+                    it.effectiveStatus(leavesList, dayStart) == LeaveStatus.ON_DUTY &&
+                        it.isEligibleForLeave(params.threshold, leavesList, dayStart)
+                }
             } else if (params.status == "SCHEDULED_FUTURE") {
-                val now = System.currentTimeMillis()
                 list = list.filter { p ->
                     p.status == LeaveStatus.UPCOMING ||
-                        Personnel.findUpcomingScheduledLeaves(p, leavesList, now).isNotEmpty()
+                        Personnel.findUpcomingScheduledLeaves(p, leavesList, dayStart).isNotEmpty()
                 }
             } else {
-                list = list.filter { it.status.name == params.status }
+                list = list.filter { it.effectiveStatus(leavesList, dayStart).name == params.status }
             }
         }
 
@@ -2380,7 +2382,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         allLeaves,
         dutyThresholdDays,
         dayRefreshTrigger
-    ) { list, leavesList, threshold, _ ->
+    ) { list, leavesList, threshold, dayStart ->
         val total = list.size
         var atHome = 0
         var returningToday = 0
@@ -2389,21 +2391,21 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         var upcoming = 0
         var eligible = 0
         var scheduledUpcoming = 0
-        val now = System.currentTimeMillis()
 
         list.forEach { p ->
+            val effective = p.effectiveStatus(leavesList, dayStart)
             if (p.status == LeaveStatus.UPCOMING ||
-                Personnel.findUpcomingScheduledLeaves(p, leavesList, now).isNotEmpty()
+                Personnel.findUpcomingScheduledLeaves(p, leavesList, dayStart).isNotEmpty()
             ) {
                 scheduledUpcoming++
             }
-            when (p.status) {
+            when (effective) {
                 LeaveStatus.AT_HOME -> atHome++
                 LeaveStatus.RETURNING_TODAY -> returningToday++
                 LeaveStatus.OVERDUE -> overdue++
                 LeaveStatus.ON_DUTY -> {
                     onDuty++
-                    if (p.isEligibleForLeave(threshold, leavesList)) {
+                    if (p.isEligibleForLeave(threshold, leavesList, dayStart)) {
                         eligible++
                     }
                 }

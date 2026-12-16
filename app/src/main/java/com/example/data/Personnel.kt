@@ -280,6 +280,29 @@ data class Personnel(
         )
     }
 
+    fun effectiveStatus(
+        allLeaves: List<LeaveRecord>,
+        todayMillis: Long = System.currentTimeMillis()
+    ): LeaveStatus {
+        val baseStatus = status
+        if (baseStatus == LeaveStatus.AT_HOME ||
+            baseStatus == LeaveStatus.RETURNING_TODAY ||
+            baseStatus == LeaveStatus.OVERDUE
+        ) {
+            return baseStatus
+        }
+        val shortInfo = computeLastShortLeaveInfo(allLeaves, todayMillis)
+        if (shortInfo != null) {
+            val recStart = toStartOfDay(shortInfo.record.startDateMillis)
+            val recReturn = toStartOfDay(shortInfo.record.returnDateMillis)
+            val isSingleDayShortToday = recStart == recReturn && shortInfo.isReturningToday
+            if (shortInfo.isCurrentlyOnShortLeave || isSingleDayShortToday) {
+                return LeaveStatus.AT_HOME
+            }
+        }
+        return baseStatus
+    }
+
     fun isEligibleForLeave(
         thresholdDays: Int,
         allLeaves: List<LeaveRecord>,

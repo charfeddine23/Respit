@@ -138,6 +138,7 @@ import com.example.ui.components.AppWindowWidthClass
 import com.example.ui.components.BiometricLockScreen
 import com.example.ui.components.DashboardDialogsHost
 import com.example.ui.components.DashboardPillSearchBar
+import com.example.ui.components.DirectoryCalendarHeaderButton
 import com.example.ui.components.LiquidGlassFloatingCapsule
 import com.example.ui.components.MainTopBar
 import com.example.ui.components.PersonnelCard
@@ -436,19 +437,17 @@ fun LeaveTrackerMainApp(
 
     val handleSwitchRole: () -> Unit = {
         pendingOpenAccountHub = false
-        viewModel.logoutAccessRole()
         firebaseUserEmail = null
         firebaseUserPhotoUrl = null
-        if (UserAuthHelper.isSignedIn()) {
-            UserAuthHelper.signOut(
-                credentialManager = credentialManager,
-                scope = authScope,
-                onSignOutComplete = {
-                    firebaseUserEmail = null
-                    firebaseUserPhotoUrl = null
-                }
-            )
-        }
+        UserAuthHelper.signOut(
+            credentialManager = credentialManager,
+            scope = authScope,
+            onSignOutComplete = {
+                firebaseUserEmail = null
+                firebaseUserPhotoUrl = null
+            }
+        )
+        viewModel.logoutAccessRole()
     }
 
     val selectedUserPersonnelIdState by viewModel.selectedUserPersonnelId.collectAsState()
@@ -624,6 +623,7 @@ fun LeaveTrackerMainApp(
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var showTrashBinDialog by remember { mutableStateOf(false) }
     var showUserPersonaPickerDialog by remember { mutableStateOf(false) }
+    var showDirectoryCalendarDialog by remember { mutableStateOf(false) }
     var lastSwipeDeletedPerson by remember { mutableStateOf<Personnel?>(null) }
     var swipeUndoTicket by remember { mutableIntStateOf(0) }
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
@@ -1456,6 +1456,9 @@ fun LeaveTrackerMainApp(
                                                                     onOpenScheduledLeaves = {
                                                                         showScheduledLeavesDialog = true
                                                                     },
+                                                                    onOpenDirectoryCalendar = {
+                                                                        showDirectoryCalendarDialog = true
+                                                                    },
                                                                     onOpenFilterDialog = { showFilterSortDialog = true },
                                                                     onSelectPersonDetail = { selectedDetailPersonnelId = it },
                                                                     onSwipeDeleted = { deleted ->
@@ -1612,6 +1615,9 @@ fun LeaveTrackerMainApp(
                                                                 },
                                                                 onOpenScheduledLeaves = {
                                                                     showScheduledLeavesDialog = true
+                                                                },
+                                                                onOpenDirectoryCalendar = {
+                                                                    showDirectoryCalendarDialog = true
                                                                 },
                                                                 onOpenFilterDialog = { showFilterSortDialog = true },
                                                                 onSelectPersonDetail = { selectedDetailPersonnelId = it },
@@ -1931,6 +1937,12 @@ fun LeaveTrackerMainApp(
                                                                                     val nextMode = modes[(modes.indexOf(personnelViewMode) + 1) % modes.size]
                                                                                     viewModel.setPersonnelViewMode(nextMode)
                                                                                 }
+                                                                            )
+
+                                                                            DirectoryCalendarHeaderButton(
+                                                                                isDarkMode = isDarkMode,
+                                                                                currentLang = currentLang,
+                                                                                onClick = { showDirectoryCalendarDialog = true }
                                                                             )
                                                                         }
                                                                     }
@@ -2426,6 +2438,11 @@ fun LeaveTrackerMainApp(
             quickLeavePersonnelId = null
             addLeaveInitialFutureMode = true
             showAddLeaveDialog = true
-        }
+        },
+        showDirectoryCalendarDialog = showDirectoryCalendarDialog,
+        initialCalendarPersonnel = if (isReadOnlyUser) selectedUserPersonnel else (adminOwnPersonnel ?: allPersonnelList.firstOrNull()),
+        dutyThresholdDays = dutyThreshold,
+        todayMillis = todayMillis,
+        onDismissDirectoryCalendarDialog = { showDirectoryCalendarDialog = false }
     )
 }

@@ -29,9 +29,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppDatabase
 import com.example.data.AppThemeMode
 import com.example.data.LeaveRecord
+import com.example.data.LeaveStatus
 import com.example.data.PermanenceAssignment
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
+import com.example.data.PersonnelCalendarCalculator
 import com.example.data.SettingsManager
 import com.example.ui.AdminActivationPhase
 import com.example.ui.AdminActivationUiState
@@ -63,6 +65,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -3007,7 +3010,7 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        // 1. User (View-Only) mode: only Scheduled Leaves & Urgent Alerts visible; dialog shows entry without add/delete controls
+        // 1. User (View-Only) mode: Calendar -> Scheduled Leaves -> Urgent Alerts visible; dialog shows entry without add/delete controls
         val userIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
         }
@@ -3015,6 +3018,10 @@ class PermanenceAndRoleGateTest {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
             }
+            composeRule.onNodeWithTag("action_btn_calendar").assertIsDisplayed()
+            val userCalBounds = composeRule.onNodeWithTag("action_btn_calendar").fetchSemanticsNode().boundsInRoot
+            val userSchedBounds = composeRule.onNodeWithTag("action_btn_scheduled_leaves").fetchSemanticsNode().boundsInRoot
+            assertTrue("Calendar precedes Scheduled Leaves in User mode", userCalBounds.left > userSchedBounds.left)
             composeRule.onNodeWithTag("action_btn_add_personnel").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_add_leave").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_scheduled_leaves").assertIsDisplayed().performClick()
@@ -3029,8 +3036,8 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
         }
 
-        // 2. Administrator mode: all 4 Quick Actions appear in ONE horizontally swipeable row
-        //    with narrower width and exact order: Add person -> Add New Leave -> Scheduled Leaves -> Urgent alerts
+        // 2. Administrator mode: all 5 Quick Actions appear in ONE horizontally swipeable row
+        //    with narrower width and exact order: Calendar -> Add person -> Add New Leave -> Scheduled Leaves -> Urgent alerts
         val adminIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
         }
@@ -3046,20 +3053,34 @@ class PermanenceAndRoleGateTest {
             composeRule.onNodeWithTag("home_progress_summary_card").assertDoesNotExist()
 
             val scrollRowBounds = composeRule.onNodeWithTag("quick_actions_scroll_row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val calendarBounds = composeRule.onNodeWithTag("action_btn_calendar").fetchSemanticsNode().boundsInRoot
             val addPersonBounds = composeRule.onNodeWithTag("action_btn_add_personnel").fetchSemanticsNode().boundsInRoot
             val addLeaveBounds = composeRule.onNodeWithTag("action_btn_add_leave").fetchSemanticsNode().boundsInRoot
-            val scheduledBounds = composeRule.onNodeWithTag("action_btn_scheduled_leaves").fetchSemanticsNode().boundsInRoot
-            val urgentBounds = composeRule.onNodeWithTag("action_btn_urgent_alerts").fetchSemanticsNode().boundsInRoot
 
-            // All 4 tiles sit on the exact same horizontal row (not stacked in 2 rows)
-            assertTrue("All quick actions must share one row", kotlin.math.abs(addPersonBounds.top - scheduledBounds.top) <= 2f)
-            assertTrue("All quick actions must share one row", kotlin.math.abs(addLeaveBounds.top - urgentBounds.top) <= 2f)
-            // Each tile has reduced width (narrower than 40% of row width) and overflows horizontally for swipe
-            assertTrue("Quick action width must be compact", addPersonBounds.width < scrollRowBounds.width * 0.42f)
-            // Arabic RTL horizontal order: Add person (rightmost) -> Add New Leave -> Scheduled Leaves -> Urgent alerts (leftmost)
+            // Visible leading tiles share the exact same horizontal row and compact width
+            assertTrue("All quick actions must share one row", kotlin.math.abs(calendarBounds.top - addPersonBounds.top) <= 2f)
+            assertTrue("All quick actions must share one row", kotlin.math.abs(addPersonBounds.top - addLeaveBounds.top) <= 2f)
+            assertTrue("Quick action width must be compact", calendarBounds.width < scrollRowBounds.width * 0.42f)
+            // Arabic RTL horizontal order: Calendar (rightmost/first) -> Add person -> Add New Leave -> Scheduled Leaves -> Urgent alerts (leftmost)
+            assertTrue("Calendar precedes Add person", calendarBounds.left > addPersonBounds.left)
             assertTrue("Add person precedes Add New Leave", addPersonBounds.left > addLeaveBounds.left)
-            assertTrue("Add New Leave precedes Scheduled Leaves", addLeaveBounds.left > scheduledBounds.left)
-            assertTrue("Scheduled Leaves precedes Urgent alerts", scheduledBounds.left > urgentBounds.left)
+
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().assertIsDisplayed()
+            val scheduledBoundsAfterScroll = composeRule.onNodeWithTag("action_btn_scheduled_leaves").fetchSemanticsNode().boundsInRoot
+            assertTrue("Scheduled Leaves shares the same horizontal row", kotlin.math.abs(calendarBounds.top - scheduledBoundsAfterScroll.top) <= 2f)
+
+            composeRule.onNodeWithTag("action_btn_urgent_alerts").performScrollTo().assertIsDisplayed()
+            val urgentBoundsAfterScroll = composeRule.onNodeWithTag("action_btn_urgent_alerts").fetchSemanticsNode().boundsInRoot
+            assertTrue("Urgent alerts shares the same horizontal row", kotlin.math.abs(calendarBounds.top - urgentBoundsAfterScroll.top) <= 2f)
+            val scheduledDuringUrgent = composeRule.onNodeWithTag("action_btn_scheduled_leaves").fetchSemanticsNode().boundsInRoot
+            assertTrue("Scheduled Leaves precedes Urgent alerts", scheduledDuringUrgent.left > urgentBoundsAfterScroll.left)
+
+            // Scroll back to Calendar (first quick action) and open PersonnelDirectoryCalendarDialog
+            composeRule.onNodeWithTag("action_btn_calendar").performScrollTo().assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("directory_calendar_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("directory_calendar_close").performClick()
+            composeRule.waitForIdle()
 
             // Scroll/swipe to Scheduled Leaves and open dialog as Admin -> full controls visible (Add + Delete)
             composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().performClick()
@@ -4491,7 +4512,311 @@ class PermanenceAndRoleGateTest {
             collector.cancel()
         }
     }
+
+    @Test
+    fun `personnel on active short leave are counted as atHome in Overview stats and match AT_HOME filter`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = AppDatabase.getDatabase(context)
+        val today = Personnel.toStartOfDay(System.currentTimeMillis())
+        fun offsetDay(days: Int): Long = Calendar.getInstance().apply {
+            timeInMillis = today
+            add(Calendar.DAY_OF_YEAR, days)
+        }.timeInMillis
+
+        val pastStart = offsetDay(-70)
+        val pastReturn = offsetDay(-60)
+        val personShort = Personnel(
+            id = 9101L,
+            fullName = "سفيان بن علي",
+            fullNameLatin = "Sofiane Benali",
+            rank = "عريف - Caporal",
+            registrationNumber = "SHORT-9101",
+            leaveType = "عطلة سنوية",
+            startDateMillis = pastStart,
+            returnDateMillis = pastReturn,
+            isReturnedToDuty = true,
+            addedAtMillis = offsetDay(-120)
+        )
+        val personPresent = Personnel(
+            id = 9102L,
+            fullName = "رشيد منصوري",
+            fullNameLatin = "Rachid Mansouri",
+            rank = "جندي - Djoundi / Soldat",
+            registrationNumber = "DUTY-9102",
+            leaveType = "عطلة سنوية",
+            startDateMillis = 0L,
+            returnDateMillis = 0L,
+            isReturnedToDuty = true,
+            addedAtMillis = offsetDay(-10)
+        )
+
+        // Direct model checks for effectiveStatus across multi-day, 1-day, return-day, and future short leaves
+        val multiDayShort = LeaveRecord(
+            id = 1L,
+            personnelId = personShort.id,
+            personnelName = personShort.fullName,
+            rank = personShort.rank,
+            registrationNumber = personShort.registrationNumber,
+            leaveType = "إجازة قصيرة",
+            startDateMillis = today,
+            returnDateMillis = offsetDay(2),
+            durationDays = 3L
+        )
+        assertEquals(LeaveStatus.AT_HOME, personShort.effectiveStatus(listOf(multiDayShort), today))
+        assertEquals(LeaveStatus.AT_HOME, personShort.effectiveStatus(listOf(multiDayShort), offsetDay(1)))
+        assertEquals(LeaveStatus.ON_DUTY, personShort.effectiveStatus(listOf(multiDayShort), offsetDay(2)))
+
+        val singleDayShort = multiDayShort.copy(returnDateMillis = today, durationDays = 1L)
+        assertEquals(LeaveStatus.AT_HOME, personShort.effectiveStatus(listOf(singleDayShort), today))
+        assertEquals(LeaveStatus.ON_DUTY, personShort.effectiveStatus(listOf(singleDayShort), offsetDay(1)))
+
+        val futureShort = multiDayShort.copy(startDateMillis = offsetDay(2), returnDateMillis = offsetDay(4))
+        assertEquals(LeaveStatus.ON_DUTY, personShort.effectiveStatus(listOf(futureShort), today))
+
+        runBlocking(Dispatchers.IO) {
+            db.clearAllTables()
+            db.personnelDao().insert(personShort)
+            db.personnelDao().insert(personPresent)
+        }
+
+        val vm = createTestVm(context)
+        assertTrue(vm.authenticateAdministratorForTest())
+        val collector = CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            launch { vm.stats.collect {} }
+            launch { vm.filteredPersonnel.collect {} }
+        }
+        try {
+            vm.grantNewLeaveWithType(
+                personnelId = personShort.id,
+                leaveType = "إجازة قصيرة",
+                startDateMillis = today,
+                returnDateMillis = offsetDay(2)
+            )
+
+            var activeShortVerified = false
+            repeat(60) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val s = vm.stats.value
+                if (s.total == 2 && s.atHome == 1 && s.onDuty == 1 && s.eligible == 0) {
+                    activeShortVerified = true
+                    return@repeat
+                }
+                Thread.sleep(25)
+            }
+            assertTrue(
+                "Active short leave must count in stats.atHome (absent) and be excluded from stats.onDuty/eligible; got=${vm.stats.value}",
+                activeShortVerified
+            )
+
+            vm.selectedStatus.value = "AT_HOME"
+            var atHomeFilterOk = false
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val filteredIds = vm.filteredPersonnel.value.map { it.id }
+                if (filteredIds == listOf(personShort.id)) {
+                    atHomeFilterOk = true
+                    return@repeat
+                }
+                Thread.sleep(20)
+            }
+            assertTrue("AT_HOME filter must include personnel on active short leave", atHomeFilterOk)
+
+            vm.selectedStatus.value = "ON_DUTY"
+            var onDutyFilterOk = false
+            repeat(40) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val filteredIds = vm.filteredPersonnel.value.map { it.id }
+                if (filteredIds == listOf(personPresent.id)) {
+                    onDutyFilterOk = true
+                    return@repeat
+                }
+                Thread.sleep(20)
+            }
+            assertTrue("ON_DUTY filter must exclude personnel on active short leave", onDutyFilterOk)
+
+            // Once simulated date reaches returnDateMillis, they return to ON_DUTY in Overview stats
+            vm.refreshDateSensitiveState(offsetDay(2))
+            var returnedVerified = false
+            repeat(60) {
+                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                val s = vm.stats.value
+                if (s.total == 2 && s.atHome == 0 && s.onDuty == 2 && s.eligible == 1) {
+                    returnedVerified = true
+                    return@repeat
+                }
+                Thread.sleep(25)
+            }
+            assertTrue(
+                "Once short leave ends on return day, Overview stats must restore member to onDuty; got=${vm.stats.value}",
+                returnedVerified
+            )
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    @Test
+    fun `PersonnelCalendarCalculator and PersonnelDirectoryCalendarDialog project duty days and display past leaves`() {
+        val today = Personnel.toStartOfDay(System.currentTimeMillis())
+        fun offsetDay(days: Int): Long = PersonnelCalendarCalculator.addDays(today, days)
+
+        val person = Personnel(
+            id = 9201L,
+            fullName = "ياسين قاسمي",
+            fullNameLatin = "Yacine Kacemi",
+            rank = "رقيب - Sergent",
+            registrationNumber = "CAL-9201",
+            leaveType = "عطلة سنوية",
+            startDateMillis = offsetDay(-25),
+            returnDateMillis = offsetDay(-15),
+            isReturnedToDuty = true,
+            addedAtMillis = offsetDay(-120)
+        )
+        val leaves = listOf(
+            LeaveRecord(
+                id = 10L,
+                personnelId = person.id,
+                personnelName = person.fullName,
+                rank = person.rank,
+                registrationNumber = person.registrationNumber,
+                leaveType = "عطلة سنوية",
+                startDateMillis = offsetDay(-25),
+                returnDateMillis = offsetDay(-15),
+                durationDays = 11L
+            ),
+            LeaveRecord(
+                id = 11L,
+                personnelId = person.id,
+                personnelName = person.fullName,
+                rank = person.rank,
+                registrationNumber = person.registrationNumber,
+                leaveType = "إجازة قصيرة",
+                startDateMillis = offsetDay(-5),
+                returnDateMillis = offsetDay(-3),
+                durationDays = 3L
+            )
+        )
+
+        val intervals = com.example.data.PersonnelCalendarCalculator.buildLeaveIntervals(person, leaves)
+        assertEquals(2, intervals.size)
+
+        // Today: 15 days since return on -15; threshold = 45 -> 30 remaining, eligible on +30
+        val todayEval = com.example.data.PersonnelCalendarCalculator.evaluateDay(
+            person = person,
+            intervals = intervals,
+            targetDayMillis = today,
+            thresholdDays = 45,
+            todayMillis = today
+        )
+        assertEquals(15L, todayEval.daysOnDutyAtTarget)
+        assertFalse(todayEval.isEligibleOnDate)
+        assertEquals(30L, todayEval.daysRemainingToEligibility)
+        assertEquals(offsetDay(30), todayEval.projectedEligibleDateMillis)
+
+        // Past day inside annual leave
+        val pastLeaveEval = com.example.data.PersonnelCalendarCalculator.evaluateDay(
+            person = person,
+            intervals = intervals,
+            targetDayMillis = offsetDay(-20),
+            thresholdDays = 45,
+            todayMillis = today
+        )
+        assertTrue(pastLeaveEval.isOnRegularLeaveOnDate)
+        assertEquals(0L, pastLeaveEval.daysOnDutyAtTarget)
+
+        // Past day during short leave keeps main annual leave counter intact
+        val shortEval = com.example.data.PersonnelCalendarCalculator.evaluateDay(
+            person = person,
+            intervals = intervals,
+            targetDayMillis = offsetDay(-4),
+            thresholdDays = 45,
+            todayMillis = today
+        )
+        assertTrue(shortEval.isOnShortLeaveOnDate)
+        assertEquals(11L, shortEval.daysOnDutyAtTarget)
+
+        // Future day at +35 -> 50 duty days (+5 over 45 threshold)
+        val futureEval = com.example.data.PersonnelCalendarCalculator.evaluateDay(
+            person = person,
+            intervals = intervals,
+            targetDayMillis = offsetDay(35),
+            thresholdDays = 45,
+            todayMillis = today
+        )
+        assertEquals(50L, futureEval.daysOnDutyAtTarget)
+        assertTrue(futureEval.isEligibleOnDate)
+        assertEquals(5L, futureEval.daysOverThreshold)
+
+        // Compose UI: DirectoryCalendarHeaderButton opens PersonnelDirectoryCalendarDialog and jumps to eligible date
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    val showDialogState = androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(false)
+                    }
+                    com.example.ui.theme.MyApplicationTheme {
+                        com.example.ui.components.DirectoryCalendarHeaderButton(
+                            isDarkMode = false,
+                            currentLang = AppLanguage.ENGLISH,
+                            onClick = { showDialogState.value = true }
+                        )
+                        if (showDialogState.value) {
+                            com.example.ui.components.PersonnelDirectoryCalendarDialog(
+                                allPersonnel = listOf(person),
+                                allLeaves = leaves,
+                                initialPersonnel = person,
+                                dutyThresholdDays = 45,
+                                todayMillis = today,
+                                isDarkMode = false,
+                                currentLang = AppLanguage.ENGLISH,
+                                isReadOnly = true,
+                                isNoScreenshotEnabled = false,
+                                onDismiss = { showDialogState.value = false }
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("records_calendar_button").assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("directory_calendar_dialog").assertIsDisplayed()
+            composeRule.onNodeWithTag("calendar_jump_eligible").performScrollTo().assertIsDisplayed().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("calendar_eval_card").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText("Duty balance on this day: 45 days", substring = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `admin logout clears persisted admin session and AuthPortalFlow requires explicit Google sign-in`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val settings = SettingsManager(context)
+        val vm = createTestVm(context)
+
+        assertTrue(vm.authenticateAdministratorForTest())
+        assertEquals(AppAccessRole.ADMINISTRATOR, vm.currentAccessRole.value)
+        assertTrue(settings.isAdminLoginSaved)
+        assertTrue(settings.isAdminPasswordVerified)
+        assertEquals(AppAccessRole.ADMINISTRATOR.name, settings.savedAccessRole)
+
+        vm.logoutAccessRole()
+
+        assertEquals(AppAccessRole.UNSELECTED, vm.currentAccessRole.value)
+        assertFalse(settings.isAdminLoginSaved)
+        assertFalse(settings.isAdminPasswordVerified)
+        assertEquals("", settings.savedAccessRole)
+        assertEquals("", settings.savedAdminActivationCode)
+        assertFalse(settings.isSavedSuperAdmin)
+        assertNull(vm.signedInUserEmail.value)
+        assertFalse(vm.wasAdminRoleSaved)
+    }
 }
+
+
 
 
 

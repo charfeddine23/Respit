@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventAvailable
@@ -341,6 +342,7 @@ fun DashboardQuickActionRow(
     onAddLeave: () -> Unit = {},
     onOpenScheduledLeaves: () -> Unit = {},
     onOpenDatabase: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val preset = LocalThemePreset.current
@@ -385,8 +387,8 @@ fun DashboardQuickActionRow(
         }
 
         // Exact ordered Quick Actions in a single horizontally swipeable row matching Personnel Directory palette:
-        // Admin: 1. Add person -> 2. Add New Leave -> 3. Scheduled Leaves -> 4. Urgent alerts
-        // User:  1. Scheduled Leaves -> 2. Urgent alerts
+        // Admin: 1. Calendar -> 2. Add person -> 3. Add New Leave -> 4. Scheduled Leaves -> 5. Urgent alerts
+        // User:  1. Calendar -> 2. Scheduled Leaves -> 3. Urgent alerts
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -397,6 +399,20 @@ fun DashboardQuickActionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            DirectoryActionCardTile(
+                label = AppStrings.get("directory_calendar_btn", currentLang),
+                subBadge = AppStrings.get("directory_calendar_today_btn", currentLang),
+                icon = Icons.Default.CalendarMonth,
+                accentColor = primaryAccent,
+                badgeCount = 0,
+                isDarkMode = effectiveDark,
+                testTag = "action_btn_calendar",
+                onClick = onOpenCalendar,
+                modifier = Modifier
+                    .width(114.dp)
+                    .fillMaxHeight()
+            )
+
             if (!isReadOnly) {
                 DirectoryActionCardTile(
                     label = AppStrings.get("add_person_btn", currentLang),

@@ -126,6 +126,7 @@ fun DashboardListPane(
     onOpenAddPersonnel: () -> Unit,
     onOpenAddLeave: () -> Unit = {},
     onOpenScheduledLeaves: () -> Unit = {},
+    onOpenDirectoryCalendar: () -> Unit = {},
     onOpenFilterDialog: () -> Unit,
     onSelectPersonDetail: (Long) -> Unit,
     onSwipeDeleted: (Personnel) -> Unit
@@ -363,7 +364,8 @@ fun DashboardListPane(
                 onOpenUrgentAlerts = onOpenNotifications,
                 onAddLeave = onOpenAddLeave,
                 onOpenScheduledLeaves = onOpenScheduledLeaves,
-                onOpenDatabase = { onNavigatePage(AppNavPage.DATABASE) }
+                onOpenDatabase = { onNavigatePage(AppNavPage.DATABASE) },
+                onOpenCalendar = onOpenDirectoryCalendar
             )
         }
 

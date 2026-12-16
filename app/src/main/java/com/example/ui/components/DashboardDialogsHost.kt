@@ -83,7 +83,12 @@ fun DashboardDialogsHost(
     upcomingScheduledLeavesMap: Map<Long, List<LeaveRecord>> = emptyMap(),
     onDismissScheduledLeavesDialog: () -> Unit = {},
     onSelectPersonFromScheduledLeaves: (Long) -> Unit = {},
-    onOpenScheduleFutureLeaveFromList: () -> Unit = {}
+    onOpenScheduleFutureLeaveFromList: () -> Unit = {},
+    showDirectoryCalendarDialog: Boolean = false,
+    initialCalendarPersonnel: Personnel? = null,
+    dutyThresholdDays: Int = 45,
+    todayMillis: Long = System.currentTimeMillis(),
+    onDismissDirectoryCalendarDialog: () -> Unit = {}
 ) {
     if (!isReadOnlyUser && showAddEditDialog) {
         AddEditPersonnelDialog(
@@ -471,6 +476,21 @@ fun DashboardDialogsHost(
                 onDismissUserPersonaPickerDialog()
             },
             onDismiss = onDismissUserPersonaPickerDialog
+        )
+    }
+
+    if (showDirectoryCalendarDialog) {
+        PersonnelDirectoryCalendarDialog(
+            allPersonnel = allPersonnelList.filter { !it.isDeleted },
+            allLeaves = allLeavesList,
+            initialPersonnel = initialCalendarPersonnel,
+            dutyThresholdDays = dutyThresholdDays,
+            todayMillis = todayMillis,
+            isDarkMode = isDarkMode,
+            currentLang = currentLang,
+            isReadOnly = isReadOnlyUser,
+            isNoScreenshotEnabled = effectiveNoScreenshot,
+            onDismiss = onDismissDirectoryCalendarDialog
         )
     }
 }

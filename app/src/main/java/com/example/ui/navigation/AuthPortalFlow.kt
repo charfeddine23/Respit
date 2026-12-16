@@ -127,7 +127,7 @@ fun AuthPortalFlow(
         authErrorMessage = null
         authInfoMessage = null
         viewModel.clearAdminRevokedNotice()
-        UserAuthHelper.attemptAutoSignIn(
+        UserAuthHelper.onGoogleSignInClicked(
             context = context,
             credentialManager = credentialManager,
             scope = authScope,
@@ -140,32 +140,16 @@ fun AuthPortalFlow(
                     onOutcome = ::routeAdminPostAuth
                 )
             },
-            onUnauthenticated = {
-                UserAuthHelper.onGoogleSignInClicked(
-                    context = context,
-                    credentialManager = credentialManager,
-                    scope = authScope,
-                    onAuthSuccess = { email ->
-                        isGoogleAuthLoading = false
-                        onFirebaseUserEmailChanged(email)
-                        viewModel.resolveAdminAccessAfterAuth(
-                            email = email,
-                            saveLogin = rememberLogin,
-                            onOutcome = ::routeAdminPostAuth
-                        )
-                    },
-                    onAuthError = { msg ->
-                        isGoogleAuthLoading = false
-                        authErrorMessage = when {
-                            isNetworkFailure(msg, msg) -> AppStrings.get("auth_network_error", currentLang)
-                            !msg.isNullOrBlank() -> msg
-                            else -> AppStrings.get("role_user_auth_error", currentLang)
-                        }
-                    },
-                    onAuthCancelled = {
-                        isGoogleAuthLoading = false
-                    }
-                )
+            onAuthError = { msg ->
+                isGoogleAuthLoading = false
+                authErrorMessage = when {
+                    isNetworkFailure(msg, msg) -> AppStrings.get("auth_network_error", currentLang)
+                    !msg.isNullOrBlank() -> msg
+                    else -> AppStrings.get("role_user_auth_error", currentLang)
+                }
+            },
+            onAuthCancelled = {
+                isGoogleAuthLoading = false
             }
         )
     }
@@ -189,7 +173,7 @@ fun AuthPortalFlow(
         authErrorMessage = null
         authInfoMessage = null
         viewModel.clearUserRevokedNotice()
-        UserAuthHelper.attemptAutoSignIn(
+        UserAuthHelper.onGoogleSignInClicked(
             context = context,
             credentialManager = credentialManager,
             scope = authScope,
@@ -211,41 +195,16 @@ fun AuthPortalFlow(
                     )
                 }
             },
-            onUnauthenticated = {
-                UserAuthHelper.onGoogleSignInClicked(
-                    context = context,
-                    credentialManager = credentialManager,
-                    scope = authScope,
-                    onAuthSuccess = { email ->
-                        isGoogleAuthLoading = false
-                        onFirebaseUserEmailChanged(email)
-                        if (!preEnteredKey.isNullOrBlank()) {
-                            viewModel.submitUserGoogleLoginWithPreKey(
-                                preEnteredKey = preEnteredKey,
-                                email = email,
-                                saveLogin = rememberLogin,
-                                onOutcome = ::routeUserPostAuth
-                            )
-                        } else {
-                            viewModel.resolveUserWorkspaceAfterGoogleSignIn(
-                                email = email,
-                                saveLogin = rememberLogin,
-                                onOutcome = ::routeUserPostAuth
-                            )
-                        }
-                    },
-                    onAuthError = { msg ->
-                        isGoogleAuthLoading = false
-                        authErrorMessage = when {
-                            isNetworkFailure(msg, msg) -> AppStrings.get("auth_network_error", currentLang)
-                            !msg.isNullOrBlank() -> msg
-                            else -> AppStrings.get("role_user_auth_error", currentLang)
-                        }
-                    },
-                    onAuthCancelled = {
-                        isGoogleAuthLoading = false
-                    }
-                )
+            onAuthError = { msg ->
+                isGoogleAuthLoading = false
+                authErrorMessage = when {
+                    isNetworkFailure(msg, msg) -> AppStrings.get("auth_network_error", currentLang)
+                    !msg.isNullOrBlank() -> msg
+                    else -> AppStrings.get("role_user_auth_error", currentLang)
+                }
+            },
+            onAuthCancelled = {
+                isGoogleAuthLoading = false
             }
         )
     }
