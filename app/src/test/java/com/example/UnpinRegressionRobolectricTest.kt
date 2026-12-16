@@ -111,9 +111,9 @@ class UnpinRegressionRobolectricTest {
         composeTestRule.onAllNodesWithTag("dashboard_lazy_column").fetchSemanticsNodes().isNotEmpty()
       }
 
-      // Tapping Eligible status pill filters Home exclusively to Eligible personnel (person 1), hiding person 6
-      composeTestRule.onNodeWithTag("home_filter_pill_ELIGIBLE").performClick()
-      composeTestRule.waitForIdle()
+      // Dashboard shows Eligible personnel automatically (person 1), NOT pinned-only person 6
+      composeTestRule.onNodeWithTag("dashboard_lazy_column")
+        .performScrollToNode(hasTestTag("dashboard_eligible_persons_header"))
       composeTestRule.onNodeWithTag("dashboard_lazy_column")
         .performScrollToNode(hasTestTag("personnel_item_1"))
       composeTestRule.onNodeWithTag("personnel_item_1").assertIsDisplayed()
@@ -128,11 +128,7 @@ class UnpinRegressionRobolectricTest {
       composeTestRule.waitForIdle()
       composeTestRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
 
-      // Scroll back to filter pills row, reset to ALL and navigate to Personnel tab to inspect person 6 (still pinned at top of Records)
-      composeTestRule.onNodeWithTag("dashboard_lazy_column")
-        .performScrollToNode(hasTestTag("home_status_pills_row"))
-      composeTestRule.onNodeWithTag("home_filter_pill_ALL").performClick()
-      composeTestRule.waitForIdle()
+      // Navigate to Personnel tab to inspect person 6 (still pinned at top of Records)
       composeTestRule.onNodeWithTag("bottom_nav_records").performClick()
       composeTestRule.waitUntil(timeoutMillis = 5_000L) {
         composeTestRule.onAllNodesWithTag("records_lazy_column").fetchSemanticsNodes().isNotEmpty()

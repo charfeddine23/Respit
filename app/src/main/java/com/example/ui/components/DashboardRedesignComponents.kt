@@ -100,12 +100,12 @@ fun DashboardPillSearchBar(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val primaryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
 
-    val innerFieldBg = if (effectiveDark) Color(0xFF1A253A) else Color(0xFFF6F7FB)
-    val innerFieldBorder = if (effectiveDark) DarkTealBorder else GlassCardBorder
+    val innerFieldBg = if (effectiveDark) Color(0xFF1C2840) else Color(0xFFF6F7FB)
+    val innerFieldBorder = if (effectiveDark) DarkTealBorder else Color(0xFFECEEF6)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -345,8 +345,9 @@ fun DashboardQuickActionRow(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
+    val primaryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val iconCircleBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -363,7 +364,7 @@ fun DashboardQuickActionRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(primaryAccent.copy(alpha = if (effectiveDark) 0.18f else 0.10f)),
+                    .background(iconCircleBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -375,7 +376,7 @@ fun DashboardQuickActionRow(
             }
             Text(
                 text = AppStrings.get("section_quick_sessions", currentLang),
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = textPrimary,
                 maxLines = 1,
@@ -383,9 +384,9 @@ fun DashboardQuickActionRow(
             )
         }
 
-        // Exact ordered Quick Actions in a single horizontally swipeable row:
-        // Admin (full freedom): 1. Add person -> 2. Add New Leave -> 3. Scheduled Leaves -> 4. Urgent alerts
-        // User (view-only):     1. Scheduled Leaves -> 2. Urgent alerts
+        // Exact ordered Quick Actions in a single horizontally swipeable row matching Personnel Directory palette:
+        // Admin: 1. Add person -> 2. Add New Leave -> 3. Scheduled Leaves -> 4. Urgent alerts
+        // User:  1. Scheduled Leaves -> 2. Urgent alerts
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -397,12 +398,13 @@ fun DashboardQuickActionRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (!isReadOnly) {
-                SessionGradientActionTile(
+                DirectoryActionCardTile(
                     label = AppStrings.get("add_person_btn", currentLang),
                     subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
                     icon = Icons.Default.Add,
-                    gradientColors = listOf(SeriesPurpleStart, RoyalBlueAccent),
+                    accentColor = primaryAccent,
                     badgeCount = 0,
+                    isDarkMode = effectiveDark,
                     testTag = "action_btn_add_personnel",
                     onClick = onAddPersonnel,
                     modifier = Modifier
@@ -410,12 +412,13 @@ fun DashboardQuickActionRow(
                         .fillMaxHeight()
                 )
 
-                SessionGradientActionTile(
+                DirectoryActionCardTile(
                     label = AppStrings.get("add_leave_dialog_title", currentLang),
                     subBadge = "+ ${AppStrings.get("stat_on_leave", currentLang)}",
                     icon = Icons.Default.EventAvailable,
-                    gradientColors = listOf(SeriesBlueStart, SeriesCyanEnd),
+                    accentColor = if (effectiveDark) Color(0xFF38BDF8) else Color(0xFF0EA5E9),
                     badgeCount = 0,
+                    isDarkMode = effectiveDark,
                     testTag = "action_btn_add_leave",
                     onClick = onAddLeave,
                     modifier = Modifier
@@ -424,12 +427,13 @@ fun DashboardQuickActionRow(
                 )
             }
 
-            SessionGradientActionTile(
+            DirectoryActionCardTile(
                 label = AppStrings.get("filter_scheduled_future", currentLang),
                 subBadge = "$scheduledLeavesCount",
                 icon = Icons.Default.Schedule,
-                gradientColors = listOf(SeriesTealStart, SeriesEmeraldEnd),
+                accentColor = if (effectiveDark) Color(0xFFA78BFA) else Color(0xFF7467C9),
                 badgeCount = scheduledLeavesCount,
+                isDarkMode = effectiveDark,
                 testTag = "action_btn_scheduled_leaves",
                 onClick = onOpenScheduledLeaves,
                 modifier = Modifier
@@ -437,12 +441,13 @@ fun DashboardQuickActionRow(
                     .fillMaxHeight()
             )
 
-            SessionGradientActionTile(
+            DirectoryActionCardTile(
                 label = AppStrings.get("urgent_alerts_short", currentLang),
                 subBadge = if (urgentCount > 0) "$urgentCount" else "0",
                 icon = Icons.Outlined.Notifications,
-                gradientColors = listOf(SeriesAmberStart, SeriesOrangeEnd),
+                accentColor = if (urgentCount > 0) CoralRedAccent else Color(0xFFF59E0B),
                 badgeCount = urgentCount,
+                isDarkMode = effectiveDark,
                 testTag = "action_btn_urgent_alerts",
                 onClick = onOpenUrgentAlerts,
                 modifier = Modifier
@@ -454,39 +459,45 @@ fun DashboardQuickActionRow(
 }
 
 @Composable
-private fun SessionGradientActionTile(
+private fun DirectoryActionCardTile(
     label: String,
     subBadge: String,
     icon: ImageVector,
-    gradientColors: List<Color>,
+    accentColor: Color,
     badgeCount: Int,
+    isDarkMode: Boolean,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = RoundedCornerShape(16.dp)
-    val leadColor = gradientColors.first()
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val cardBg = preset?.surfacePrimary ?: if (effectiveDark) Color(0xFF172135) else Color.White
+    val cardBorder = if (badgeCount > 0) {
+        accentColor.copy(alpha = 0.45f)
+    } else {
+        preset?.borderAccent?.copy(alpha = 0.28f)
+            ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
+    }
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val iconWellBg = accentColor.copy(alpha = if (effectiveDark) 0.18f else 0.12f)
+    val tileShape = RoundedCornerShape(18.dp)
 
-    Box(
+    Surface(
+        onClick = onClick,
+        shape = tileShape,
+        color = cardBg,
+        border = BorderStroke(1.dp, cardBorder),
+        shadowElevation = if (effectiveDark) 0.dp else 2.dp,
         modifier = modifier
-            .defaultMinSize(minHeight = 72.dp)
-            .shadow(
-                elevation = 5.dp,
-                shape = tileShape,
-                clip = false,
-                ambientColor = leadColor.copy(alpha = 0.22f),
-                spotColor = leadColor.copy(alpha = 0.30f)
-            )
-            .clip(tileShape)
-            .background(Brush.linearGradient(gradientColors))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), tileShape)
-            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = 76.dp)
             .testTag(testTag)
-            .padding(horizontal = 9.dp, vertical = 8.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -495,16 +506,16 @@ private fun SessionGradientActionTile(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.24f)),
+                        .background(iconWellBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
+                        tint = accentColor,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
 
@@ -512,14 +523,14 @@ private fun SessionGradientActionTile(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(
-                            if (badgeCount > 0) Color.White else Color.White.copy(alpha = 0.22f)
+                            if (badgeCount > 0) accentColor else iconWellBg
                         )
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = subBadge,
-                        color = if (badgeCount > 0) leadColor else Color.White,
-                        fontSize = 9.sp,
+                        color = if (badgeCount > 0) Color.White else accentColor,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
                     )
@@ -528,10 +539,10 @@ private fun SessionGradientActionTile(
 
             Text(
                 text = label,
-                color = Color.White,
+                color = textPrimary,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                lineHeight = 13.5.sp,
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

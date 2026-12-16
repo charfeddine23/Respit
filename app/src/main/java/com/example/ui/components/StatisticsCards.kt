@@ -65,10 +65,10 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val MockupIndigoPrimary = Color(0xFF5B3DF5)
-private val MockupIndigoDeep = Color(0xFF472AE0)
-private val MockupLavenderSoft = Color(0xFF9784FA)
-private val MockupLavenderDeep = Color(0xFF7B64F2)
+private val DirectoryLavenderMain = Color(0xFF6F63C8)
+private val DirectoryLavenderDeep = Color(0xFF5648B6)
+private val DirectoryHeroSlate = Color(0xFF474878)
+private val DirectoryLavenderSoft = Color(0xFF7B7CAE)
 
 private data class DutySeriesCardSpec(
     val statusKey: String,
@@ -95,11 +95,13 @@ fun StatisticsSection(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val pillActiveBg = if (effectiveDark) Color(0xFF1C2740) else Color.White
-    val pillInactiveBg = if (effectiveDark) Color(0xFF141D30) else Color(0xFFEEEFF7)
-    val pillActiveText = if (effectiveDark) Color.White else Color(0xFF1E293B)
-    val pillInactiveText = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF8C92A4)
-    val dotActiveColor = preset?.primary ?: MockupIndigoPrimary
+    val directoryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else DirectoryLavenderMain
+    val pillActiveBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
+    val pillInactiveBg = if (effectiveDark) Color(0xFF172135) else Color.White
+    val pillActiveText = if (effectiveDark) Color.White else Color(0xFF111827)
+    val pillInactiveText = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
+    val inactiveBorder = if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
+    val dotActiveColor = directoryAccent
     val dotInactiveColor = if (effectiveDark) Color(0xFF334155) else Color(0xFFD7DBE8)
 
     val total = if (stats.total > 0) stats.total.toFloat() else 1f
@@ -128,7 +130,7 @@ fun StatisticsSection(
             footerText = "$dateLabel • ${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
             progress = onDutyFraction,
             icon = Icons.Default.Person,
-            gradientColors = listOf(MockupIndigoPrimary, MockupIndigoDeep)
+            gradientColors = listOf(DirectoryLavenderMain, DirectoryLavenderDeep)
         ),
         DutySeriesCardSpec(
             statusKey = "AT_HOME",
@@ -137,7 +139,7 @@ fun StatisticsSection(
             footerText = dateLabel,
             progress = atHomeFraction,
             icon = Icons.Default.Home,
-            gradientColors = listOf(MockupLavenderSoft, MockupLavenderDeep)
+            gradientColors = listOf(Color(0xFF282B4E), DirectoryHeroSlate)
         ),
         DutySeriesCardSpec(
             statusKey = if (stats.overdue > 0) "OVERDUE" else "RETURNING_TODAY",
@@ -147,9 +149,9 @@ fun StatisticsSection(
             progress = urgentFraction,
             icon = if (stats.overdue > 0) Icons.Default.Warning else Icons.Default.Notifications,
             gradientColors = if (urgentCount > 0) {
-                listOf(Color(0xFF7B52F4), Color(0xFFD946EF))
+                listOf(Color(0xFFE11D48), Color(0xFF9F1239))
             } else {
-                listOf(Color(0xFF6B50F6), Color(0xFF5134E4))
+                listOf(Color(0xFF7467C9), DirectoryLavenderDeep)
             }
         ),
         DutySeriesCardSpec(
@@ -159,7 +161,7 @@ fun StatisticsSection(
             footerText = dateLabel,
             progress = eligibleFraction,
             icon = Icons.Default.Group,
-            gradientColors = listOf(Color(0xFF816CFA), Color(0xFF5E43F2))
+            gradientColors = listOf(DirectoryLavenderSoft, Color(0xFF56588E))
         )
     )
 
@@ -178,7 +180,7 @@ fun StatisticsSection(
             .testTag("statistics_section"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 3 Pill Filter/Tab Chips matching mockup: [Overview ▾]  [Analytics]  [Duty]
+        // 3 Pill Filter/Tab Chips matching Personnel Directory pill aesthetic: [Overview ▾] [Analytics] [Duty]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -191,13 +193,14 @@ fun StatisticsSection(
                 onClick = onOpenFilterDialog,
                 shape = CircleShape,
                 color = pillActiveBg,
-                shadowElevation = if (effectiveDark) 2.dp else 5.dp,
+                border = androidx.compose.foundation.BorderStroke(1.4.dp, directoryAccent.copy(alpha = 0.72f)),
+                shadowElevation = if (effectiveDark) 0.dp else 2.dp,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("home_tab_overview_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -211,7 +214,7 @@ fun StatisticsSection(
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = pillActiveText,
+                        tint = directoryAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -221,12 +224,14 @@ fun StatisticsSection(
                 onClick = onOpenAnalytics,
                 shape = CircleShape,
                 color = pillInactiveBg,
+                border = androidx.compose.foundation.BorderStroke(1.dp, inactiveBorder),
+                shadowElevation = if (effectiveDark) 0.dp else 1.dp,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("dashboard_analytics_button")
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -244,12 +249,14 @@ fun StatisticsSection(
                 onClick = onOpenPermanence,
                 shape = CircleShape,
                 color = pillInactiveBg,
+                border = androidx.compose.foundation.BorderStroke(1.dp, inactiveBorder),
+                shadowElevation = if (effectiveDark) 0.dp else 1.dp,
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("home_tab_duty_pill")
             ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

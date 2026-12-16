@@ -202,126 +202,69 @@ fun AppBottomNavigationPanel(
 
     val optics = LocalLiquidGlassOptics.current.clamped()
     val fullGlassActive = optics.isFullAppGlassEnabled
-    val capsuleDarkFill = Color(0xFF1D1E23)
-    val activeWhitePill = Color.White
-    val activeDarkIcon = Color(0xFF1D1E23)
-    val inactiveLightIcon = Color(0xFFA2A6B4)
+    val directoryLavender = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
+    val activePillBg = when {
+        preset != null -> preset.primary.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
+        effectiveDark -> Color(0xFF272B54)
+        else -> Color(0xFFF0EEFE)
+    }
+    val inactiveIconColor = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
     ) {
-        if (fullGlassActive) {
-            BottomDockFadeToBlurOverlay(
-                modifier = Modifier
-                    .matchParentSize()
-                    .testTag("bottom_dock_fade_to_blur"),
-                isDarkMode = effectiveDark,
-                backdropLayer = backdropLayer,
-                backdropOffsetInRoot = backdropOffsetInRoot
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.45f to (if (effectiveDark) Color(0xFF0F1117) else Color(0xFFF5F6FA)).copy(alpha = 0.72f),
-                            1.0f to (if (effectiveDark) Color(0xFF0F1117) else Color(0xFFF5F6FA)).copy(alpha = 0.96f)
-                        )
-                    )
-                    .testTag("bottom_dock_fade_to_blur")
-            )
-        }
+        BottomDockFadeToBlurOverlay(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag("bottom_dock_fade_to_blur"),
+            isDarkMode = effectiveDark,
+            backdropLayer = backdropLayer,
+            backdropOffsetInRoot = backdropOffsetInRoot
+        )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (fullGlassActive) {
-                LiquidGlassFloatingCapsule(
-                    modifier = Modifier
-                        .widthIn(max = 420.dp)
-                        .fillMaxWidth()
-                        .height(66.dp)
-                        .testTag("bottom_nav_panel"),
-                    isDarkMode = true,
-                    activeAccent = activeAccent,
-                    isLiving = isLivingLuxury,
-                    backdropLayer = backdropLayer,
-                    backdropOffsetInRoot = backdropOffsetInRoot,
-                    cornerRadiusOverride = 34.dp
-                ) {
-                    BottomDockCapsuleContent(
-                        visibleTabs = visibleTabs,
-                        selectedPage = selectedPage,
-                        hasMeasuredBounds = hasMeasuredBounds,
-                        lensX = lensX,
-                        lensWidth = lensWidth,
-                        pillColor = activeWhitePill,
-                        activeIconTint = activeDarkIcon,
-                        inactiveIconTint = Color.White.copy(alpha = 0.78f),
-                        animationsEnabled = animationsEnabled,
-                        isLivingLuxury = isLivingLuxury,
-                        dockBreath = dockBreath,
-                        currentLang = currentLang,
-                        isRtl = isRtl,
-                        tabBounds = tabBounds,
-                        onSelectPage = { page ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectPage(page)
-                        }
-                    )
-                }
-            } else {
-                val dockShape = RoundedCornerShape(34.dp)
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 420.dp)
-                        .fillMaxWidth()
-                        .height(66.dp)
-                        .shadow(
-                            elevation = 14.dp,
-                            shape = dockShape,
-                            clip = false,
-                            ambientColor = Color(0x33000000),
-                            spotColor = Color(0x40000000)
-                        )
-                        .clip(dockShape)
-                        .background(capsuleDarkFill)
-                        .border(
-                            width = 1.dp,
-                            color = Color.White.copy(alpha = 0.08f),
-                            shape = dockShape
-                        )
-                        .testTag("bottom_nav_panel")
-                ) {
-                    BottomDockCapsuleContent(
-                        visibleTabs = visibleTabs,
-                        selectedPage = selectedPage,
-                        hasMeasuredBounds = hasMeasuredBounds,
-                        lensX = lensX,
-                        lensWidth = lensWidth,
-                        pillColor = activeWhitePill,
-                        activeIconTint = activeDarkIcon,
-                        inactiveIconTint = inactiveLightIcon,
-                        animationsEnabled = animationsEnabled,
-                        isLivingLuxury = isLivingLuxury,
-                        dockBreath = dockBreath,
-                        currentLang = currentLang,
-                        isRtl = isRtl,
-                        tabBounds = tabBounds,
-                        onSelectPage = { page ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectPage(page)
-                        }
-                    )
-                }
+            LiquidGlassFloatingCapsule(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .height(68.dp)
+                    .testTag("bottom_nav_panel"),
+                isDarkMode = effectiveDark,
+                activeAccent = directoryLavender,
+                isLiving = isLivingLuxury,
+                backdropLayer = backdropLayer,
+                backdropOffsetInRoot = backdropOffsetInRoot,
+                cornerRadiusOverride = if (fullGlassActive) null else 26.dp
+            ) {
+                BottomDockCapsuleContent(
+                    visibleTabs = visibleTabs,
+                    selectedPage = selectedPage,
+                    hasMeasuredBounds = hasMeasuredBounds,
+                    lensX = lensX,
+                    lensWidth = lensWidth,
+                    pillColor = activePillBg,
+                    pillBorderColor = directoryLavender.copy(alpha = if (effectiveDark) 0.45f else 0.32f),
+                    activeIconTint = directoryLavender,
+                    inactiveIconTint = inactiveIconColor,
+                    animationsEnabled = animationsEnabled,
+                    isLivingLuxury = isLivingLuxury,
+                    dockBreath = dockBreath,
+                    currentLang = currentLang,
+                    isRtl = isRtl,
+                    tabBounds = tabBounds,
+                    onSelectPage = { page ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectPage(page)
+                    }
+                )
             }
         }
     }
@@ -335,6 +278,7 @@ private fun BottomDockCapsuleContent(
     lensX: Float,
     lensWidth: Float,
     pillColor: Color,
+    pillBorderColor: Color,
     activeIconTint: Color,
     inactiveIconTint: Color,
     animationsEnabled: Boolean,
@@ -349,11 +293,11 @@ private fun BottomDockCapsuleContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 7.dp, vertical = 7.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         if (hasMeasuredBounds && lensWidth > 0f) {
             val lensWidthDp = with(density) { lensWidth.toDp() }
-            val pillShape = RoundedCornerShape(28.dp)
+            val pillShape = RoundedCornerShape(20.dp)
             Box(
                 modifier = Modifier
                     .offset { IntOffset(lensX.roundToInt(), 0) }
@@ -361,6 +305,7 @@ private fun BottomDockCapsuleContent(
                     .fillMaxHeight()
                     .clip(pillShape)
                     .background(pillColor)
+                    .border(1.dp, pillBorderColor, pillShape)
             )
         }
 
@@ -766,53 +711,69 @@ private fun BottomNavItem(
                 scaleX = baseScale
                 scaleY = baseScale
             }
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
+            .padding(horizontal = 2.dp, vertical = 4.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        if (badgeCount > 0) {
-            BadgedBox(
-                badge = {
-                    Badge(
-                        containerColor = RedDanger,
-                        contentColor = Color.White
-                    ) {
-                        Text(
-                            text = if (badgeCount > 99) "99+" else "$badgeCount",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (badgeCount > 0) {
+                BadgedBox(
+                    badge = {
+                        Badge(
+                            containerColor = RedDanger,
+                            contentColor = Color.White
+                        ) {
+                            Text(
+                                text = if (badgeCount > 99) "99+" else "$badgeCount",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = itemColor,
+                        modifier = Modifier
+                            .size(21.dp)
+                            .graphicsLayer {
+                                scaleX = livingIconScale
+                                scaleY = livingIconScale
+                            }
+                    )
                 }
-            ) {
+            } else {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
                     tint = itemColor,
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(21.dp)
                         .graphicsLayer {
                             scaleX = livingIconScale
                             scaleY = livingIconScale
                         }
                 )
             }
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = itemColor,
-                modifier = Modifier
-                    .size(22.dp)
-                    .graphicsLayer {
-                        scaleX = livingIconScale
-                        scaleY = livingIconScale
-                    }
+            Text(
+                text = label,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = itemColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

@@ -825,8 +825,7 @@ fun LeaveTrackerMainApp(
             val isExpandedListDetail = widthClass == AppWindowWidthClass.EXPANDED && selectedNavPage == AppNavPage.DASHBOARD
             val showFullScreenDetail = selectedDetailPerson != null && !isExpandedListDetail
             val showUnifiedHeroScreen = !showFullScreenDetail &&
-                selectedNavPage != AppNavPage.NOTIFICATIONS &&
-                selectedNavPage != AppNavPage.DASHBOARD
+                selectedNavPage != AppNavPage.NOTIFICATIONS
 
             val effectiveContainerDark = activeThemePreset?.isDark ?: isDarkMode
             val statusBarView = LocalView.current
@@ -999,12 +998,6 @@ fun LeaveTrackerMainApp(
                             top = topBarClearance + 10.dp,
                             bottom = 14.dp
                         )
-                        val dashboardContentPadding = PaddingValues(
-                            start = horizontalPadding,
-                            end = horizontalPadding,
-                            top = 4.dp,
-                            bottom = 14.dp
-                        )
 
                         val saveableStateHolder = rememberSaveableStateHolder()
                         val dashboardListState = rememberLazyListState()
@@ -1108,20 +1101,10 @@ fun LeaveTrackerMainApp(
                                 )
                             }
                         } else {
-                            if (selectedNavPage == AppNavPage.DASHBOARD) {
-                                val dashboardCanvas = activeThemePreset?.backgroundMid
-                                    ?: if (effectiveContainerDark) Color(0xFF0F1117) else Color(0xFFF5F6FA)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(dashboardCanvas)
-                                )
-                            } else {
-                                DynamicAuroraBackground(
-                                    isDark = isDarkMode,
-                                    animationsEnabled = isDynamicAnimationsEnabled
-                                )
-                            }
+                            DynamicAuroraBackground(
+                                isDark = isDarkMode,
+                                animationsEnabled = isDynamicAnimationsEnabled
+                            )
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.TopCenter
@@ -1377,7 +1360,7 @@ fun LeaveTrackerMainApp(
                                                                     context = context,
                                                                     viewModel = viewModel,
                                                                     listState = dashboardListState,
-                                                                    contentPadding = dashboardContentPadding,
+                                                                    contentPadding = sheetContentPadding,
                                                                     bottomSpacerHeight = bottomListSpacer,
                                                                     personnelList = personnelList,
                                                                     allPersonnelList = allPersonnelList,
@@ -1531,7 +1514,7 @@ fun LeaveTrackerMainApp(
                                                                 context = context,
                                                                 viewModel = viewModel,
                                                                 listState = dashboardListState,
-                                                                contentPadding = dashboardContentPadding,
+                                                                contentPadding = sheetContentPadding,
                                                                 bottomSpacerHeight = bottomListSpacer,
                                                                 personnelList = personnelList,
                                                                 allPersonnelList = allPersonnelList,

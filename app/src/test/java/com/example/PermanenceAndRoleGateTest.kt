@@ -2201,10 +2201,8 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("action_btn_add_leave").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("action_btn_room_db").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_add_leave").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
@@ -3009,16 +3007,14 @@ class PermanenceAndRoleGateTest {
             )
         }
 
-        // 1. User (View-Only) mode: Quick Actions menu shows Scheduled Leaves without Add Person / Add Leave
+        // 1. User (View-Only) mode: only Scheduled Leaves & Urgent Alerts visible; dialog shows entry without add/delete controls
         val userIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.USER.name)
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("home_quick_actions_btn").assertIsDisplayed().performClick()
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("action_btn_add_personnel").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_add_leave").assertDoesNotExist()
             composeRule.onNodeWithTag("action_btn_scheduled_leaves").assertIsDisplayed().performClick()
@@ -3033,29 +3029,40 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
         }
 
-        // 2. Administrator mode: Home shows minimalist utility strip [Filters] ... [+ Actions] [Sort by] and + Actions opens Add Leave, Add Person, Scheduled Leaves, Analytics
+        // 2. Administrator mode: all 4 Quick Actions appear in ONE horizontally swipeable row
+        //    with narrower width and exact order: Add person -> Add New Leave -> Scheduled Leaves -> Urgent alerts
         val adminIntent = Intent(context, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_ROBOLECTRIC_TEST_ROLE, AppAccessRole.ADMINISTRATOR.name)
         }
         ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("action_btn_add_personnel").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("home_menu_shortcut_btn").assertDoesNotExist()
-            composeRule.onNodeWithTag("home_status_pills_row").assertIsDisplayed()
-            composeRule.onNodeWithTag("filter_sort_dialog_button").assertIsDisplayed()
-            composeRule.onNodeWithTag("home_sort_by_button").assertIsDisplayed()
-            composeRule.onNodeWithTag("home_today_duty_now_card").assertIsDisplayed()
-
-            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("action_btn_add_leave").assertIsDisplayed()
-            composeRule.onNodeWithTag("action_btn_add_personnel").assertIsDisplayed()
-            composeRule.onNodeWithTag("action_btn_scheduled_leaves").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_tab_overview_pill").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_analytics_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_tab_duty_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("home_progress_section_title").assertDoesNotExist()
+            composeRule.onNodeWithTag("home_progress_summary_card").assertDoesNotExist()
 
-            // Open Scheduled Leaves dialog as Admin -> full controls visible (Add + Delete)
-            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
+            val scrollRowBounds = composeRule.onNodeWithTag("quick_actions_scroll_row").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val addPersonBounds = composeRule.onNodeWithTag("action_btn_add_personnel").fetchSemanticsNode().boundsInRoot
+            val addLeaveBounds = composeRule.onNodeWithTag("action_btn_add_leave").fetchSemanticsNode().boundsInRoot
+            val scheduledBounds = composeRule.onNodeWithTag("action_btn_scheduled_leaves").fetchSemanticsNode().boundsInRoot
+            val urgentBounds = composeRule.onNodeWithTag("action_btn_urgent_alerts").fetchSemanticsNode().boundsInRoot
+
+            // All 4 tiles sit on the exact same horizontal row (not stacked in 2 rows)
+            assertTrue("All quick actions must share one row", kotlin.math.abs(addPersonBounds.top - scheduledBounds.top) <= 2f)
+            assertTrue("All quick actions must share one row", kotlin.math.abs(addLeaveBounds.top - urgentBounds.top) <= 2f)
+            // Each tile has reduced width (narrower than 40% of row width) and overflows horizontally for swipe
+            assertTrue("Quick action width must be compact", addPersonBounds.width < scrollRowBounds.width * 0.42f)
+            // Arabic RTL horizontal order: Add person (rightmost) -> Add New Leave -> Scheduled Leaves -> Urgent alerts (leftmost)
+            assertTrue("Add person precedes Add New Leave", addPersonBounds.left > addLeaveBounds.left)
+            assertTrue("Add New Leave precedes Scheduled Leaves", addLeaveBounds.left > scheduledBounds.left)
+            assertTrue("Scheduled Leaves precedes Urgent alerts", scheduledBounds.left > urgentBounds.left)
+
+            // Scroll/swipe to Scheduled Leaves and open dialog as Admin -> full controls visible (Add + Delete)
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("scheduled_leaves_dialog").assertIsDisplayed()
             composeRule.onNodeWithTag("scheduled_leaves_readonly_banner").assertDoesNotExist()
@@ -3103,22 +3110,27 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("dashboard_user_name_text", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("dashboard_user_name_text").fetchSemanticsNodes().isNotEmpty()
             }
             composeRule.onNodeWithTag("home_menu_shortcut_btn").assertDoesNotExist()
             composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
-            composeRule.onNodeWithTag("top_bar_glass_capsule").assertDoesNotExist()
 
-            val headerTitleBounds = composeRule.onNodeWithTag("home_header_title").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val userNameBounds = composeRule.onNodeWithTag("dashboard_user_name_text", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val greetingBounds = composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val userNameBounds = composeRule.onNodeWithTag("dashboard_user_name_text").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue(
-                "Expected user subline (${userNameBounds.top}) directly below home header title (${headerTitleBounds.bottom})",
-                userNameBounds.top >= headerTitleBounds.bottom - 2f &&
-                    (userNameBounds.top - headerTitleBounds.bottom) <= 48f
+                "Expected user name (${userNameBounds.top}) directly and closely below greeting (${greetingBounds.bottom})",
+                userNameBounds.top >= greetingBounds.bottom - 2f &&
+                    (userNameBounds.top - greetingBounds.bottom) <= 40f
             )
 
-            // Tapping user subline opens Account Profile
-            composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
+            val homeTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
+
+            // Verify avatar container is enlarged (>= 54dp) and tapping opens Account page with Account Information
+            val avatarNode = composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed()
+            val avatarWidthDp = avatarNode.fetchSemanticsNode().boundsInRoot.width / context.resources.displayMetrics.density
+            assertTrue("Expected enlarged home avatar container (>= 54dp), got $avatarWidthDp", avatarWidthDp >= 54f)
+
+            avatarNode.performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
             composeRule.onNodeWithTag("account_profile_hero_card").assertIsDisplayed()
@@ -3134,11 +3146,15 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("dashboard_lazy_column").assertIsDisplayed()
 
-            // Navigate to Personnel Directory -> verify TopBar displays Respite below Personnel Directory
+            // Navigate to Personnel Directory -> check TopBar height matches Home & displays Respite below Personnel Directory
             composeRule.onNodeWithTag("bottom_nav_records").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("personnel_hero_header").assertIsDisplayed()
-            composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed()
+            val recordsTopBarHeight = composeRule.onNodeWithTag("top_bar_glass_capsule").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
+            assertTrue(
+                "Expected Personnel Directory top bar height ($recordsTopBarHeight) to match Home ($homeTopBarHeight)",
+                kotlin.math.abs(recordsTopBarHeight - homeTopBarHeight) <= 4f
+            )
             val dirSubtitleBounds = composeRule.onNodeWithText("Personnel Directory").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val dirAppTitleBounds = composeRule.onNodeWithText("Respite").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue(
@@ -3799,10 +3815,8 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("scheduled_leave_item_952").assertIsDisplayed()
@@ -3817,11 +3831,9 @@ class PermanenceAndRoleGateTest {
         }
         ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5_000L) {
-                composeRule.onAllNodesWithTag("home_quick_actions_btn").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithTag("action_btn_scheduled_leaves").fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("home_quick_actions_btn").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performClick()
+            composeRule.onNodeWithTag("action_btn_scheduled_leaves").performScrollTo().performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("scheduled_leave_confirm_952").assertIsDisplayed().performClick()

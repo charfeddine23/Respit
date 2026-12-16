@@ -523,10 +523,10 @@ class ProImprovementsRobolectricTest {
         }
         ActivityScenario.launch<MainActivity>(userIntent).use {
             composeRule.waitUntil(timeoutMillis = 5000L) {
-                composeRule.onAllNodesWithTag("home_header_title").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("dashboard_greeting_text").fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithText("كريم المستخدم", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("home_header_title").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
             assertTrue(
                 composeRule.onAllNodesWithText("كريم المستخدم", substring = true)
@@ -554,12 +554,11 @@ class ProImprovementsRobolectricTest {
         }
         ActivityScenario.launch<MainActivity>(adminIntent).use {
             composeRule.waitUntil(timeoutMillis = 5000L) {
-                composeRule.onAllNodesWithTag("home_header_title").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("dashboard_greeting_text").fetchSemanticsNodes().isNotEmpty() &&
                     composeRule.onAllNodesWithText("المسؤول", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
-            composeRule.onNodeWithTag("home_header_title").assertIsDisplayed()
+            composeRule.onNodeWithTag("dashboard_greeting_text").assertIsDisplayed()
             composeRule.onNodeWithTag("dashboard_role_pill").assertDoesNotExist()
-            composeRule.onNodeWithTag("home_today_duty_now_card").assertIsDisplayed()
             composeRule.onNodeWithTag("home_account_avatar_btn").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_access_role_page").assertIsDisplayed()
