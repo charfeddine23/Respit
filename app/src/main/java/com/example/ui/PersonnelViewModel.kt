@@ -2006,6 +2006,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
+    private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
     private var lastAvailableUpdate: AppUpdateState.UpdateAvailable? = null
     private var lastAutoCheckTimestampMs: Long = 0L
@@ -4147,20 +4148,30 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
 
         val now = System.currentTimeMillis()
         if (!manual) {
-            if (current is AppUpdateState.Checking) return
-            if (now - lastAutoCheckTimestampMs < 3_000L) return
+            if (current is AppUpdateState.Checking || updateCheckJob?.isActive == true) return
+            if (now - lastAutoCheckTimestampMs < 15_000L) return
             lastAutoCheckTimestampMs = now
         } else {
+            updateCheckJob?.cancel()
             _showUpdateDialog.value = true
             _appUpdateState.value = AppUpdateState.Checking
         }
 
-        viewModelScope.launch {
+        updateCheckJob = viewModelScope.launch {
+            val activeJob = coroutineContext[Job]
             val result = AppUpdateManager.checkLatestRelease(BuildConfig.VERSION_NAME)
+            if (updateCheckJob !== activeJob) return@launch
+            val latestState = _appUpdateState.value
+            if (latestState is AppUpdateState.Downloading || latestState is AppUpdateState.ReadyToInstall) {
+                return@launch
+            }
             if (result is AppUpdateState.UpdateAvailable) {
                 lastAvailableUpdate = result
                 _appUpdateState.value = result
             } else if (manual) {
+                if (result is AppUpdateState.UpToDate) {
+                    lastAvailableUpdate = null
+                }
                 _appUpdateState.value = result
             } else if (result is AppUpdateState.UpToDate) {
                 lastAvailableUpdate = null

@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -142,6 +143,7 @@ object AppUpdateManager {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppUpdateState.Error(
                 messageKey = "update_check_failed",
                 detail = e.localizedMessage
@@ -312,6 +314,7 @@ object AppUpdateManager {
                 Result.success(finalFile)
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.failure(e)
         }
     }

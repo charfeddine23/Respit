@@ -37,16 +37,16 @@ enum class PersonnelViewMode(val code: String) {
 
 data class LiquidGlassOpticsConfig(
     val isFullAppGlassEnabled: Boolean = false,
-    val cornerRadiusDp: Float = 31f,
-    val blurIntensity: Float = 25f,
-    val refraction: Float = 0.16f,
-    val specularRim: Float = 0.19f,
-    val tintScrim: Float = 0.09f,
-    val accentGlow: Float = 0.16f,
-    val edgeFalloff: Float = 0.10f,
-    val lensZoom: Float = 1.15f,
-    val refractionCurve: Float = 2.5f,
-    val dispersion: Float = 0.12f
+    val cornerRadiusDp: Float = 36f,
+    val blurIntensity: Float = 8f,
+    val refraction: Float = 1.0f,
+    val specularRim: Float = 0.67f,
+    val tintScrim: Float = 0f,
+    val accentGlow: Float = 0f,
+    val edgeFalloff: Float = 0.40f,
+    val lensZoom: Float = 0.90f,
+    val refractionCurve: Float = 4.0f,
+    val dispersion: Float = 0.09f
 ) {
     fun clamped(): LiquidGlassOpticsConfig = LiquidGlassOpticsConfig(
         isFullAppGlassEnabled = isFullAppGlassEnabled,
@@ -398,16 +398,16 @@ class SettingsManager(context: Context) {
                 val obj = org.json.JSONObject(raw)
                 LiquidGlassOpticsConfig(
                     isFullAppGlassEnabled = obj.optBoolean("isFullAppGlassEnabled", false),
-                    cornerRadiusDp = obj.optDouble("cornerRadiusDp", 31.0).toFloat(),
-                    blurIntensity = obj.optDouble("blurIntensity", 25.0).toFloat(),
-                    refraction = obj.optDouble("refraction", 0.16).toFloat(),
-                    specularRim = obj.optDouble("specularRim", 0.19).toFloat(),
-                    tintScrim = obj.optDouble("tintScrim", 0.09).toFloat(),
-                    accentGlow = obj.optDouble("accentGlow", 0.16).toFloat(),
-                    edgeFalloff = obj.optDouble("edgeFalloff", 0.10).toFloat(),
-                    lensZoom = obj.optDouble("lensZoom", 1.15).toFloat(),
-                    refractionCurve = obj.optDouble("refractionCurve", 2.5).toFloat(),
-                    dispersion = obj.optDouble("dispersion", 0.12).toFloat()
+                    cornerRadiusDp = obj.optDouble("cornerRadiusDp", 36.0).toFloat(),
+                    blurIntensity = obj.optDouble("blurIntensity", 8.0).toFloat(),
+                    refraction = obj.optDouble("refraction", 1.0).toFloat(),
+                    specularRim = obj.optDouble("specularRim", 0.67).toFloat(),
+                    tintScrim = obj.optDouble("tintScrim", 0.0).toFloat(),
+                    accentGlow = obj.optDouble("accentGlow", 0.0).toFloat(),
+                    edgeFalloff = obj.optDouble("edgeFalloff", 0.40).toFloat(),
+                    lensZoom = obj.optDouble("lensZoom", 0.90).toFloat(),
+                    refractionCurve = obj.optDouble("refractionCurve", 4.0).toFloat(),
+                    dispersion = obj.optDouble("dispersion", 0.09).toFloat()
                 ).clamped()
             } catch (_: Exception) {
                 LiquidGlassOpticsConfig.Default

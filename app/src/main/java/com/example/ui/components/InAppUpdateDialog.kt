@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
@@ -22,7 +23,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -74,12 +74,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -95,7 +96,6 @@ import com.example.BuildConfig
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
@@ -162,11 +162,11 @@ fun InAppUpdateDialog(
             AnimatedVisibility(
                 visibleState = enterState,
                 enter = if (animationsEnabled) {
-                    fadeIn(tween(220)) + scaleIn(
-                        initialScale = 0.92f,
+                    fadeIn(tween(180, easing = FastOutSlowInEasing)) + scaleIn(
+                        initialScale = 0.94f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMedium
+                            stiffness = Spring.StiffnessMediumLow
                         )
                     )
                 } else EnterTransition.None,
@@ -246,9 +246,40 @@ fun InAppUpdateDialog(
 
                                 AnimatedContent(
                                     targetState = updateState,
+                                    contentKey = { state ->
+                                        when (state) {
+                                            is AppUpdateState.Idle,
+                                            is AppUpdateState.Checking -> "checking"
+                                            is AppUpdateState.UpdateAvailable -> "available_${state.versionName}"
+                                            is AppUpdateState.Downloading -> "downloading_${state.versionName}"
+                                            is AppUpdateState.ReadyToInstall -> "ready_${state.versionName}_${state.requiresPermission}"
+                                            is AppUpdateState.UpToDate -> "uptodate_${state.currentVersion}"
+                                            is AppUpdateState.Error -> "error_${state.messageKey}_${state.detail.orEmpty()}"
+                                        }
+                                    },
                                     contentAlignment = Alignment.Center,
                                     transitionSpec = {
-                                        fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                                        if (animationsEnabled) {
+                                            (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                                scaleIn(
+                                                    initialScale = 0.97f,
+                                                    animationSpec = tween(180, easing = FastOutSlowInEasing)
+                                                ))
+                                                .togetherWith(fadeOut(tween(120, easing = FastOutSlowInEasing)))
+                                                .using(
+                                                    SizeTransform(
+                                                        clip = false,
+                                                        sizeAnimationSpec = { _, _ ->
+                                                            spring(
+                                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                stiffness = Spring.StiffnessMediumLow
+                                                            )
+                                                        }
+                                                    )
+                                                )
+                                        } else {
+                                            EnterTransition.None togetherWith ExitTransition.None
+                                        }
                                     },
                                     label = "updateStateBodyTransition"
                                 ) { state ->
@@ -427,10 +458,11 @@ fun InAppUpdateDialog(
                                             }
 
                                             is AppUpdateState.Downloading -> {
+                                                val liveDownloading = (updateState as? AppUpdateState.Downloading) ?: state
                                                 val animatedProgress by animateFloatAsState(
-                                                    targetValue = state.progress.coerceIn(0f, 1f),
+                                                    targetValue = liveDownloading.progress.coerceIn(0f, 1f),
                                                     animationSpec = if (animationsEnabled) {
-                                                        tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                                                        tween(durationMillis = 140, easing = LinearEasing)
                                                     } else tween(0),
                                                     label = "downloadProgressSmooth"
                                                 )
@@ -447,7 +479,7 @@ fun InAppUpdateDialog(
 
                                                 val percent = (animatedProgress * 100f).roundToInt().coerceIn(0, 100)
                                                 Text(
-                                                    text = "v${state.versionName} • $percent%",
+                                                    text = "v${liveDownloading.versionName} • $percent%",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     fontFamily = FontFamily.Monospace,
@@ -456,7 +488,7 @@ fun InAppUpdateDialog(
 
                                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                                if (state.totalBytes > 0L) {
+                                                if (liveDownloading.totalBytes > 0L) {
                                                     LinearProgressIndicator(
                                                         progress = { animatedProgress },
                                                         color = accentCyan,
@@ -468,7 +500,7 @@ fun InAppUpdateDialog(
                                                     )
                                                     Spacer(modifier = Modifier.height(8.dp))
                                                     Text(
-                                                        text = "${AppUpdateManager.formatBytes(state.downloadedBytes)} / ${AppUpdateManager.formatBytes(state.totalBytes)}",
+                                                        text = "${AppUpdateManager.formatBytes(liveDownloading.downloadedBytes)} / ${AppUpdateManager.formatBytes(liveDownloading.totalBytes)}",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontFamily = FontFamily.Monospace,
                                                         color = textSecondary
@@ -648,12 +680,9 @@ private fun UpdateHeroEmblem(
         else -> accentCyan
     }
 
-    val isLiving = LocalLivingLuxuryMode.current && animationsEnabled
-    val isOrbitalActive = animationsEnabled &&
-        (updateState is AppUpdateState.Idle ||
-            updateState is AppUpdateState.Checking ||
-            updateState is AppUpdateState.Downloading ||
-            isLiving)
+    val isIndeterminateBusy = updateState is AppUpdateState.Checking ||
+        (updateState is AppUpdateState.Downloading && updateState.totalBytes <= 0L)
+    val isOrbitalActive = animationsEnabled && isIndeterminateBusy
 
     val orbitAngle = if (isOrbitalActive) {
         val infinite = rememberInfiniteTransition(label = "updateEmblemOrbit")
@@ -662,7 +691,7 @@ private fun UpdateHeroEmblem(
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
                 animation = tween(
-                    durationMillis = if (updateState is AppUpdateState.Checking || updateState is AppUpdateState.Downloading) 1800 else 5200,
+                    durationMillis = 1400,
                     easing = LinearEasing
                 ),
                 repeatMode = RepeatMode.Restart
@@ -672,87 +701,115 @@ private fun UpdateHeroEmblem(
         angle
     } else 0f
 
-    val haloPulse = if (isLiving) {
-        val infinite = rememberInfiniteTransition(label = "updateEmblemPulse")
-        val p by infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "haloPulse"
-        )
-        p
-    } else 0.4f
-
-    val downloadProgress = (updateState as? AppUpdateState.Downloading)?.progress?.coerceIn(0f, 1f) ?: 0f
+    val rawDownloadProgress = (updateState as? AppUpdateState.Downloading)
+        ?.takeIf { it.totalBytes > 0L }
+        ?.progress
+        ?.coerceIn(0f, 1f) ?: 0f
+    val downloadProgress by animateFloatAsState(
+        targetValue = rawDownloadProgress,
+        animationSpec = if (animationsEnabled && updateState is AppUpdateState.Downloading) {
+            tween(durationMillis = 140, easing = LinearEasing)
+        } else {
+            tween(durationMillis = 0)
+        },
+        label = "emblemDownloadProgress"
+    )
+    val isDeterminateDownloading = updateState is AppUpdateState.Downloading && updateState.totalBytes > 0L
+    val haloAlpha = if (isDarkMode) 0.20f else 0.14f
 
     Box(
         modifier = Modifier.size(96.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val haloAlpha = (if (isDarkMode) 0.24f else 0.16f) + 0.10f * haloPulse
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        coreAccent.copy(alpha = haloAlpha),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width / 2f, size.height / 2f),
-                    radius = size.minDimension / 2f
-                )
-            )
+        // Static cached radial halo + base ring + determinate download arc (zero per-frame allocations)
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val haloBrush = Brush.radialGradient(
+                        colors = listOf(
+                            coreAccent.copy(alpha = haloAlpha),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = size.minDimension / 2f
+                    )
+                    val strokePx = 3.dp.toPx()
+                    val ringInset = strokePx / 2f + 2.dp.toPx()
+                    val arcSize = Size(
+                        size.width - ringInset * 2f,
+                        size.height - ringInset * 2f
+                    )
+                    val arcTopLeft = Offset(ringInset, ringInset)
+                    val ringStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    val baseRingColor = coreAccent.copy(alpha = if (isDarkMode) 0.18f else 0.14f)
+                    val progressBrush = Brush.sweepGradient(listOf(coreAccent, secondaryAccent, coreAccent))
 
-            val strokePx = 3.dp.toPx()
-            val ringInset = strokePx / 2f + 2.dp.toPx()
-            val arcSize = androidx.compose.ui.geometry.Size(
-                size.width - ringInset * 2f,
-                size.height - ringInset * 2f
-            )
+                    onDrawBehind {
+                        drawCircle(brush = haloBrush)
+                        drawArc(
+                            color = baseRingColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = ringStroke
+                        )
+                        if (isDeterminateDownloading) {
+                            drawArc(
+                                brush = progressBrush,
+                                startAngle = -90f,
+                                sweepAngle = (downloadProgress * 360f).coerceAtLeast(12f),
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = ringStroke
+                            )
+                        }
+                    }
+                }
+        )
 
-            // Base subtle ring
-            drawArc(
-                color = coreAccent.copy(alpha = if (isDarkMode) 0.18f else 0.14f),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(ringInset, ringInset),
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-
-            if (updateState is AppUpdateState.Downloading && updateState.totalBytes > 0L) {
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(coreAccent, secondaryAccent, coreAccent)),
-                    startAngle = -90f,
-                    sweepAngle = (downloadProgress * 360f).coerceAtLeast(12f),
-                    useCenter = false,
-                    topLeft = Offset(ringInset, ringInset),
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            } else if (isOrbitalActive) {
-                rotate(degrees = orbitAngle) {
-                    drawArc(
-                        brush = Brush.sweepGradient(
+        // Hardware-accelerated rotating spinner arc only while checking / indeterminate download
+        if (isOrbitalActive) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        rotationZ = orbitAngle
+                    }
+                    .drawWithCache {
+                        val strokePx = 3.dp.toPx()
+                        val ringInset = strokePx / 2f + 2.dp.toPx()
+                        val arcSize = Size(
+                            size.width - ringInset * 2f,
+                            size.height - ringInset * 2f
+                        )
+                        val arcTopLeft = Offset(ringInset, ringInset)
+                        val ringStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        val sweepBrush = Brush.sweepGradient(
                             listOf(
                                 Color.Transparent,
                                 coreAccent.copy(alpha = 0.85f),
                                 secondaryAccent.copy(alpha = 0.70f),
                                 Color.Transparent
                             )
-                        ),
-                        startAngle = 0f,
-                        sweepAngle = 140f,
-                        useCenter = false,
-                        topLeft = Offset(ringInset, ringInset),
-                        size = arcSize,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    )
-                }
-            }
+                        )
+                        onDrawBehind {
+                            drawArc(
+                                brush = sweepBrush,
+                                startAngle = 0f,
+                                sweepAngle = 140f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = ringStroke
+                            )
+                        }
+                    }
+            )
         }
 
         Box(

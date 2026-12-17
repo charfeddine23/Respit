@@ -868,16 +868,16 @@ class ProImprovementsRobolectricTest {
             composeRule.waitForIdle()
             val resetConfig = SettingsManager(context).liquidGlassOpticsConfig
             assertTrue(resetConfig.isFullAppGlassEnabled)
-            assertEquals(31f, resetConfig.cornerRadiusDp, 0.001f)
-            assertEquals(25f, resetConfig.blurIntensity, 0.001f)
-            assertEquals(0.16f, resetConfig.refraction, 0.001f)
-            assertEquals(0.19f, resetConfig.specularRim, 0.001f)
-            assertEquals(0.09f, resetConfig.tintScrim, 0.001f)
-            assertEquals(0.16f, resetConfig.accentGlow, 0.001f)
-            assertEquals(0.10f, resetConfig.edgeFalloff, 0.001f)
-            assertEquals(1.15f, resetConfig.lensZoom, 0.001f)
-            assertEquals(2.5f, resetConfig.refractionCurve, 0.001f)
-            assertEquals(0.12f, resetConfig.dispersion, 0.001f)
+            assertEquals(36f, resetConfig.cornerRadiusDp, 0.001f)
+            assertEquals(8f, resetConfig.blurIntensity, 0.001f)
+            assertEquals(1.0f, resetConfig.refraction, 0.001f)
+            assertEquals(0.67f, resetConfig.specularRim, 0.001f)
+            assertEquals(0.0f, resetConfig.tintScrim, 0.001f)
+            assertEquals(0.0f, resetConfig.accentGlow, 0.001f)
+            assertEquals(0.40f, resetConfig.edgeFalloff, 0.001f)
+            assertEquals(0.90f, resetConfig.lensZoom, 0.001f)
+            assertEquals(4.0f, resetConfig.refractionCurve, 0.001f)
+            assertEquals(0.09f, resetConfig.dispersion, 0.001f)
 
             // Navigate back from The Lab via system back -> returns to Appearance page cleanly
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
