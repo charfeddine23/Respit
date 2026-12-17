@@ -925,8 +925,15 @@ class ComposeUiRobolectricTest {
 
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("notifications_scaffold").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("notifications_back_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("notifications_back_button").assertDoesNotExist()
     composeTestRule.onNodeWithTag("notifications_refresh_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("restore_dismissed_button").assertDoesNotExist()
+    composeTestRule.onNodeWithText(
+      com.example.util.AppStrings.get("notifications_subtitle", com.example.util.AppLanguage.ARABIC)
+    ).assertDoesNotExist()
+    composeTestRule.onNodeWithText(
+      com.example.util.AppStrings.get("notif_summary_urgent", com.example.util.AppLanguage.ARABIC)
+    ).assertDoesNotExist()
 
     val firstNotif = viewModel.notifications.value.firstOrNull()
     assertTrue("Expected overdue notification to be generated", firstNotif != null)

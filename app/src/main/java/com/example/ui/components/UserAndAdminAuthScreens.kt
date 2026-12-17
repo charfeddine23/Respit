@@ -936,8 +936,10 @@ fun UserPersonaPickerDialog(
     isLoading: Boolean,
     errorMessage: String?,
     currentSelectedId: Long,
+    isAdminMode: Boolean = false,
     onRefresh: () -> Unit,
     onConfirmSelection: (Long) -> Unit,
+    onClearSelection: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val preset = LocalThemePreset.current
@@ -989,6 +991,7 @@ fun UserPersonaPickerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -999,13 +1002,19 @@ fun UserPersonaPickerDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = AppStrings.get("user_select_persona_title", currentLang),
+                                text = AppStrings.get(
+                                    if (isAdminMode) "admin_link_persona_title" else "user_select_persona_title",
+                                    currentLang
+                                ),
                                 color = textPrimary,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = AppStrings.get("user_select_persona_subtitle", currentLang),
+                                text = AppStrings.get(
+                                    if (isAdminMode) "admin_link_persona_subtitle" else "user_select_persona_subtitle",
+                                    currentLang
+                                ),
                                 color = textSecondary,
                                 fontSize = 12.sp
                             )
@@ -1062,7 +1071,7 @@ fun UserPersonaPickerDialog(
                         itemTestTagPrefix = "user_persona_dialog_item",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 160.dp, max = 300.dp)
+                            .heightIn(min = 120.dp, max = 240.dp)
                     )
 
                     val chosenId = selectedPersonnelId
@@ -1078,6 +1087,26 @@ fun UserPersonaPickerDialog(
                             .fillMaxWidth()
                             .testTag("user_persona_dialog_confirm_btn")
                     )
+
+                    if (currentSelectedId > 0L && onClearSelection != null) {
+                        OutlinedButton(
+                            onClick = onClearSelection,
+                            enabled = !isLoading,
+                            border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("user_persona_dialog_unlink_btn")
+                        ) {
+                            Text(
+                                text = AppStrings.get("admin_unlink_persona_btn", currentLang),
+                                color = RedDanger,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
                 }
             }
         }

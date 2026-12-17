@@ -34,9 +34,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Today
@@ -71,17 +69,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.data.CalendarLeaveInterval
 import com.example.data.LeaveRecord
 import com.example.data.Personnel
 import com.example.data.PersonnelCalendarCalculator
-import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.SkyLeaveBlue
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
@@ -209,18 +204,6 @@ fun PersonnelDirectoryCalendarDialog(
                 person = it,
                 intervals = intervals,
                 targetDayMillis = todayStart,
-                thresholdDays = dutyThresholdDays,
-                todayMillis = todayStart
-            )
-        }
-    }
-
-    val selectedEval = remember(activePerson, intervals, selectedDayMillis, dutyThresholdDays, todayStart) {
-        activePerson?.let {
-            PersonnelCalendarCalculator.evaluateDay(
-                person = it,
-                intervals = intervals,
-                targetDayMillis = selectedDayMillis,
                 thresholdDays = dutyThresholdDays,
                 todayMillis = todayStart
             )
@@ -830,249 +813,6 @@ fun PersonnelDirectoryCalendarDialog(
                             }
                         }
                     }
-
-                    // 5. Selected Day Evaluation Card
-                    if (selectedEval != null) {
-                        val selectedDateLabel = DateFormats.formatIsoDateBidiSafe(selectedEval.targetDayMillis)
-                        val relLabel = when {
-                            selectedEval.relativeDaysFromToday == 0L -> AppStrings.get("directory_calendar_relative_today", currentLang)
-                            selectedEval.relativeDaysFromToday == 1L -> AppStrings.get("directory_calendar_relative_tomorrow", currentLang)
-                            selectedEval.relativeDaysFromToday > 1L -> String.format(
-                                Locale.getDefault(),
-                                AppStrings.get("directory_calendar_relative_in_days_fmt", currentLang),
-                                selectedEval.relativeDaysFromToday
-                            )
-                            else -> String.format(
-                                Locale.getDefault(),
-                                AppStrings.get("directory_calendar_relative_ago_days_fmt", currentLang),
-                                -selectedEval.relativeDaysFromToday
-                            )
-                        }
-                        val balanceHeadline = when {
-                            selectedEval.relativeDaysFromToday > 0L -> String.format(
-                                Locale.getDefault(),
-                                AppStrings.get("directory_calendar_days_future_fmt", currentLang),
-                                selectedEval.daysOnDutyAtTarget
-                            )
-                            selectedEval.relativeDaysFromToday == 0L -> String.format(
-                                Locale.getDefault(),
-                                AppStrings.get("directory_calendar_days_today_fmt", currentLang),
-                                selectedEval.daysOnDutyAtTarget
-                            )
-                            else -> String.format(
-                                Locale.getDefault(),
-                                AppStrings.get("directory_calendar_days_past_fmt", currentLang),
-                                selectedEval.daysOnDutyAtTarget
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = softSurface,
-                            border = BorderStroke(
-                                1.2.dp,
-                                if (selectedEval.isEligibleOnDate) {
-                                    EmeraldSuccess.copy(alpha = 0.45f)
-                                } else {
-                                    accent.copy(alpha = 0.28f)
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("calendar_eval_card")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = selectedDateLabel,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = accent
-                                    )
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = accent.copy(alpha = if (effectiveDark) 0.22f else 0.12f)
-                                    ) {
-                                        Text(
-                                            text = relLabel,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = accent,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-
-                                if (selectedEval.isOnRegularLeaveOnDate) {
-                                    val regLeave = selectedEval.overlappingLeaves.firstOrNull { !it.isShortLeave }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Home,
-                                            contentDescription = null,
-                                            tint = SkyLeaveBlue,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Column {
-                                            Text(
-                                                text = AppStrings.get("directory_calendar_in_leave_status", currentLang),
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = if (effectiveDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
-                                            )
-                                            if (regLeave != null) {
-                                                Text(
-                                                    text = "${formatLeaveType(regLeave.record.leaveType, currentLang)} • ${DateFormats.formatIsoDateBidiSafe(regLeave.startDay)} → ${DateFormats.formatIsoDateBidiSafe(regLeave.returnDay)} (${regLeave.durationDays})",
-                                                    fontSize = 11.5.sp,
-                                                    color = textSecondary
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Text(
-                                        text = balanceHeadline,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = textPrimary
-                                    )
-
-                                    val statusColor = if (selectedEval.isEligibleOnDate) {
-                                        if (effectiveDark) Color(0xFF6EE7B7) else Color(0xFF047857)
-                                    } else {
-                                        if (effectiveDark) Color(0xFFFCD34D) else Color(0xFFB45309)
-                                    }
-                                    val statusText = if (selectedEval.isEligibleOnDate) {
-                                        String.format(
-                                            Locale.getDefault(),
-                                            AppStrings.get("directory_calendar_eligible_ready_fmt", currentLang),
-                                            selectedEval.daysOverThreshold
-                                        )
-                                    } else {
-                                        String.format(
-                                            Locale.getDefault(),
-                                            AppStrings.get("directory_calendar_eligible_remaining_fmt", currentLang),
-                                            selectedEval.daysRemainingToEligibility,
-                                            selectedEval.thresholdDays
-                                        )
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (selectedEval.isEligibleOnDate) Icons.Default.CheckCircle else Icons.Default.Schedule,
-                                            contentDescription = null,
-                                            tint = statusColor,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = statusText,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = statusColor
-                                        )
-                                    }
-                                }
-
-                                if (!selectedEval.isEligibleOnDate) {
-                                    val projStr = DateFormats.formatIsoDateBidiSafe(selectedEval.projectedEligibleDateMillis)
-                                    Text(
-                                        text = String.format(
-                                            Locale.getDefault(),
-                                            AppStrings.get("directory_calendar_eligible_date_fmt", currentLang),
-                                            projStr
-                                        ),
-                                        fontSize = 11.5.sp,
-                                        color = textSecondary
-                                    )
-                                }
-
-                                if (selectedEval.isOnShortLeaveOnDate) {
-                                    val shortLeave = selectedEval.overlappingLeaves.firstOrNull { it.isShortLeave }
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = CyanGlow.copy(alpha = if (effectiveDark) 0.16f else 0.10f)
-                                    ) {
-                                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                            Text(
-                                                text = AppStrings.get("directory_calendar_on_short_leave_note", currentLang),
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (effectiveDark) Color(0xFF67E8F9) else Color(0xFF0E7490)
-                                            )
-                                            if (shortLeave != null) {
-                                                Text(
-                                                    text = "${formatLeaveType(shortLeave.record.leaveType, currentLang)}: ${DateFormats.formatIsoDateBidiSafe(shortLeave.startDay)} → ${DateFormats.formatIsoDateBidiSafe(shortLeave.returnDay)}",
-                                                    fontSize = 11.sp,
-                                                    color = textSecondary
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (selectedEval.returningLeaves.isNotEmpty()) {
-                                    Text(
-                                        text = AppStrings.get("directory_calendar_return_day_note", currentLang),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AmberWarning
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 6. Past & Scheduled Leaves List (click any item to jump to its month/start day)
-                    Text(
-                        text = AppStrings.get("directory_calendar_history_section", currentLang),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary
-                    )
-
-                    if (intervals.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = cardSurface,
-                            border = BorderStroke(1.dp, borderColor),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = AppStrings.get("directory_calendar_no_leaves", currentLang),
-                                fontSize = 12.5.sp,
-                                color = textSecondary,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            intervals.forEach { item ->
-                                CalendarLeaveHistoryRow(
-                                    interval = item,
-                                    todayStart = todayStart,
-                                    effectiveDark = effectiveDark,
-                                    textPrimary = textPrimary,
-                                    textSecondary = textSecondary,
-                                    cardSurface = cardSurface,
-                                    borderColor = borderColor,
-                                    currentLang = currentLang,
-                                    onClick = { jumpToDay(item.startDay) }
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -1101,77 +841,5 @@ private fun CalendarLegendDot(
             fontWeight = FontWeight.Medium,
             color = textSecondary
         )
-    }
-}
-
-@Composable
-private fun CalendarLeaveHistoryRow(
-    interval: CalendarLeaveInterval,
-    todayStart: Long,
-    effectiveDark: Boolean,
-    textPrimary: Color,
-    textSecondary: Color,
-    cardSurface: Color,
-    borderColor: Color,
-    currentLang: AppLanguage,
-    onClick: () -> Unit
-) {
-    val accentColor = when {
-        interval.isShortLeave -> Color(0xFF06B6D4)
-        interval.startDay > todayStart -> PurpleAccent
-        else -> SkyLeaveBlue
-    }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = cardSurface,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = formatLeaveType(interval.record.leaveType, currentLang),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${DateFormats.formatIsoDateBidiSafe(interval.startDay)} → ${DateFormats.formatIsoDateBidiSafe(interval.returnDay)}",
-                    fontSize = 11.5.sp,
-                    color = textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                shape = CircleShape,
-                color = accentColor.copy(alpha = if (effectiveDark) 0.20f else 0.12f)
-            ) {
-                Text(
-                    text = "${interval.durationDays} ${AppStrings.get("days", currentLang)}",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                )
-            }
-        }
     }
 }

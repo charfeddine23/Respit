@@ -723,6 +723,13 @@ object AppStrings {
         "home_next_permanence_unlinked" to "اربط ملفك لعرض يوم خفارتك القادم",
         "home_next_permanence_link_btn" to "ربط ملفي",
         "home_next_permanence_view_schedule" to "عرض الجدول",
+        "admin_link_persona_title" to "ربط حسابك بفرد",
+        "admin_link_persona_subtitle" to "اختر الفرد المرتبط بحسابك لعرض خفارتك القادمة وإجازاتك مباشرة",
+        "admin_link_persona_none" to "لم يتم ربط الحساب بفرد بعد — اضغط للربط",
+        "admin_link_persona_btn" to "ربط بفرد",
+        "admin_unlink_persona_btn" to "إلغاء الربط",
+        "admin_linked_persona_toast" to "تم ربط حسابك بالفرد بنجاح",
+        "admin_unlinked_persona_toast" to "تم إلغاء ربط الحساب بالفرد",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "بوابة الدخول إلى النظام",
@@ -1854,6 +1861,13 @@ object AppStrings {
         "home_next_permanence_unlinked" to "Liez votre profil pour voir votre prochaine garde",
         "home_next_permanence_link_btn" to "Lier",
         "home_next_permanence_view_schedule" to "Voir le planning",
+        "admin_link_persona_title" to "Lier votre compte à un agent",
+        "admin_link_persona_subtitle" to "Sélectionnez votre fiche pour afficher votre prochaine permanence et vos congés",
+        "admin_link_persona_none" to "Aucun agent lié à ce compte — appuyez pour lier",
+        "admin_link_persona_btn" to "Lier à un agent",
+        "admin_unlink_persona_btn" to "Dissocier",
+        "admin_linked_persona_toast" to "Compte lié à l'agent avec succès",
+        "admin_unlinked_persona_toast" to "Liaison avec l'agent supprimée",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Portail d'accès",
@@ -2986,6 +3000,13 @@ object AppStrings {
         "home_next_permanence_unlinked" to "Link your profile to see your next duty day",
         "home_next_permanence_link_btn" to "Link profile",
         "home_next_permanence_view_schedule" to "View schedule",
+        "admin_link_persona_title" to "Link Account to Personnel",
+        "admin_link_persona_subtitle" to "Select your personnel profile to display your next duty shift and leave summary",
+        "admin_link_persona_none" to "No personnel linked yet — tap to link",
+        "admin_link_persona_btn" to "Link personnel",
+        "admin_unlink_persona_btn" to "Unlink",
+        "admin_linked_persona_toast" to "Account linked to personnel successfully",
+        "admin_unlinked_persona_toast" to "Account unlinked from personnel",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Access Portal",
@@ -4116,6 +4137,13 @@ object AppStrings {
         "home_next_permanence_unlinked" to "Qqen ameskar-ik i tmuɣli n tɛessast-ik",
         "home_next_permanence_link_btn" to "Qqen",
         "home_next_permanence_view_schedule" to "Wali ahil",
+        "admin_link_persona_title" to "Qqen amiḍan ɣer umdan",
+        "admin_link_persona_subtitle" to "Fren amdan yerzan amiḍan-ik i tmuɣli n tɛessast d yimuras-ik",
+        "admin_link_persona_none" to "Ulac amdan yeqqnen tura — sit i tuqqna",
+        "admin_link_persona_btn" to "Qqen ɣer umdan",
+        "admin_unlink_persona_btn" to "Kkes tuqqna",
+        "admin_linked_persona_toast" to "Amiḍan yeqqen ɣer umdan akken iwata",
+        "admin_unlinked_persona_toast" to "Tuqqna n umiḍan tettwakkes",
 
         // Access Role Gate & Read-Only Mode
         "role_gate_title" to "Tawwurt n unekcum",

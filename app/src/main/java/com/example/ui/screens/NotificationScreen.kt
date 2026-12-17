@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -38,11 +37,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
@@ -143,39 +140,16 @@ fun NotificationScreen(
     val textSecondary = activePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
     val notifications by viewModel.notifications.collectAsState()
     val allPersonnel by viewModel.allPersonnel.collectAsState()
-    val dismissedIds by viewModel.dismissedNotificationIds.collectAsState()
     val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
     val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
     val currentAccessRole by viewModel.currentAccessRole.collectAsState()
     val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsState()
 
-    var selectedFilter by remember { mutableStateOf("ALL") }
     var showClearAllConfirmDialog by remember { mutableStateOf(false) }
     var selectedNotificationForPopup by remember { mutableStateOf<AppNotification?>(null) }
 
-    val overdueCount = remember(notifications) { notifications.count { it.type == "OVERDUE" } }
-    val returningTodayCount = remember(notifications) { notifications.count { it.type == "RETURNING_TODAY" } }
-    val urgentCount = overdueCount + returningTodayCount
-    val approachingCount = remember(notifications) {
-        notifications.count { it.type == "APPROACHING_RETURN" || it.type == "APPROACHING_START" }
-    }
-    val eligibleCount = remember(notifications) { notifications.count { it.type == "ELIGIBLE" } }
-    val permanenceCount = remember(notifications) {
-        notifications.count { it.type == "PERMANENCE_TODAY" || it.type == "PERMANENCE_TOMORROW" }
-    }
-    val pinnedCount = remember(notifications) { notifications.count { it.isPinned } }
-
-    val filteredList = remember(notifications, selectedFilter) {
-        when (selectedFilter) {
-            "PINNED" -> notifications.filter { it.isPinned }
-            "URGENT" -> notifications.filter { it.type == "OVERDUE" || it.type == "RETURNING_TODAY" || it.type == "PERMANENCE_TODAY" }
-            "RETURNING_TODAY" -> notifications.filter { it.type == "RETURNING_TODAY" }
-            "OVERDUE" -> notifications.filter { it.type == "OVERDUE" }
-            "APPROACHING" -> notifications.filter { it.type == "APPROACHING_RETURN" || it.type == "APPROACHING_START" }
-            "ELIGIBLE" -> notifications.filter { it.type == "ELIGIBLE" }
-            "PERMANENCE" -> notifications.filter { it.type == "PERMANENCE_TODAY" || it.type == "PERMANENCE_TOMORROW" }
-            else -> notifications
-        }
+    val urgentCount = remember(notifications) {
+        notifications.count { it.type == "OVERDUE" || it.type == "RETURNING_TODAY" }
     }
 
     val statusTopDp = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
@@ -211,21 +185,9 @@ fun NotificationScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TactileCircleActionButton(
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = AppStrings.get("back", currentLang),
-                            tint = primaryAccent,
-                            isDark = effectiveDark,
-                            haptic = haptic,
-                            onClick = onBack,
-                            modifier = Modifier.testTag("notifications_back_button")
-                        )
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -270,15 +232,6 @@ fun NotificationScreen(
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = AppStrings.get("notifications_subtitle", currentLang),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 11.sp,
-                                color = textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
 
                         Spacer(modifier = Modifier.width(6.dp))
@@ -371,139 +324,7 @@ fun NotificationScreen(
                             }
                         }
 
-                        // Interactive Alert Summary Strip (4 tactile metric tiles)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Max)
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AlertKpiTile(
-                                label = AppStrings.get("notif_summary_urgent", currentLang),
-                                count = urgentCount,
-                                icon = Icons.Default.Warning,
-                                accent = RedDanger,
-                                isSelected = selectedFilter == "URGENT",
-                                isDark = effectiveDark,
-                                haptic = haptic,
-                                onClick = {
-                                    selectedFilter = if (selectedFilter == "URGENT") "ALL" else "URGENT"
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
-                            AlertKpiTile(
-                                label = AppStrings.get("notif_summary_upcoming", currentLang),
-                                count = approachingCount,
-                                icon = Icons.Default.Schedule,
-                                accent = AmberWarning,
-                                isSelected = selectedFilter == "APPROACHING",
-                                isDark = effectiveDark,
-                                haptic = haptic,
-                                onClick = {
-                                    selectedFilter = if (selectedFilter == "APPROACHING") "ALL" else "APPROACHING"
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
-                            AlertKpiTile(
-                                label = AppStrings.get("notif_summary_eligible", currentLang),
-                                count = eligibleCount,
-                                icon = Icons.Default.Star,
-                                accent = EmeraldSuccess,
-                                isSelected = selectedFilter == "ELIGIBLE",
-                                isDark = effectiveDark,
-                                haptic = haptic,
-                                onClick = {
-                                    selectedFilter = if (selectedFilter == "ELIGIBLE") "ALL" else "ELIGIBLE"
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
-                            AlertKpiTile(
-                                label = AppStrings.get("notif_summary_total", currentLang),
-                                count = notifications.size,
-                                icon = Icons.Default.NotificationsActive,
-                                accent = primaryAccent,
-                                isSelected = selectedFilter == "ALL",
-                                isDark = effectiveDark,
-                                haptic = haptic,
-                                onClick = { selectedFilter = "ALL" },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
-                        }
-
-                        // Secondary Contextual Sub-Filter Chips (complementing the 4 KPI summary tiles above)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (selectedFilter in listOf("PINNED", "RETURNING_TODAY", "OVERDUE", "PERMANENCE")) {
-                                NotificationFilterChip(
-                                    label = "${AppStrings.get("all_count", currentLang)} (${notifications.size})",
-                                    isSelected = false,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedFilter = "ALL"
-                                    },
-                                    isDark = effectiveDark,
-                                    accentColor = primaryAccent
-                                )
-                            }
-                            if (pinnedCount > 0) {
-                                NotificationFilterChip(
-                                    label = "${AppStrings.get("filter_pinned", currentLang)} ($pinnedCount)",
-                                    isSelected = selectedFilter == "PINNED",
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedFilter = if (selectedFilter == "PINNED") "ALL" else "PINNED"
-                                    },
-                                    isDark = effectiveDark,
-                                    accentColor = AmberWarning
-                                )
-                            }
-                            NotificationFilterChip(
-                                label = "${AppStrings.get("filter_returning_today", currentLang)} ($returningTodayCount)",
-                                isSelected = selectedFilter == "RETURNING_TODAY",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = if (selectedFilter == "RETURNING_TODAY") "ALL" else "RETURNING_TODAY"
-                                },
-                                isDark = effectiveDark,
-                                accentColor = primaryAccent
-                            )
-                            NotificationFilterChip(
-                                label = "${AppStrings.get("filter_overdue", currentLang)} ($overdueCount)",
-                                isSelected = selectedFilter == "OVERDUE",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = if (selectedFilter == "OVERDUE") "ALL" else "OVERDUE"
-                                },
-                                isDark = effectiveDark,
-                                accentColor = RedDanger
-                            )
-                            NotificationFilterChip(
-                                label = "${AppStrings.get("filter_permanence", currentLang)} ($permanenceCount)",
-                                isSelected = selectedFilter == "PERMANENCE",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedFilter = if (selectedFilter == "PERMANENCE") "ALL" else "PERMANENCE"
-                                },
-                                isDark = effectiveDark,
-                                accentColor = RoyalBlueAccent
-                            )
-                        }
-
-                        if (filteredList.isEmpty()) {
+                        if (notifications.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -556,34 +377,6 @@ fun NotificationScreen(
                                             color = textPrimary,
                                             textAlign = TextAlign.Center
                                         )
-
-                                        Text(
-                                            text = AppStrings.get("notifications_empty_sub", currentLang),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = textSecondary,
-                                            textAlign = TextAlign.Center
-                                        )
-
-                                        if (dismissedIds.isNotEmpty()) {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            com.example.ui.components.LiquidGlassActionButton(
-                                                text = "${AppStrings.get("restore_dismissed_btn", currentLang)} (${dismissedIds.size})",
-                                                onClick = {
-                                                    viewModel.restoreDismissedNotifications()
-                                                    Toast.makeText(
-                                                        context,
-                                                        AppStrings.get("restore_dismissed_toast", currentLang),
-                                                        Toast.LENGTH_SHORT
-                                                    ).show()
-                                                },
-                                                isDark = effectiveDark,
-                                                primaryAccent = VibrantCyan,
-                                                secondaryAccent = RoyalBlueAccent,
-                                                icon = Icons.Default.Refresh,
-                                                isPrimary = false,
-                                                modifier = Modifier.testTag("restore_dismissed_button")
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -600,7 +393,7 @@ fun NotificationScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(filteredList, key = { it.id }) { notification ->
+                                items(notifications, key = { it.id }) { notification ->
                                     NotificationCard(
                                         notification = notification,
                                         isDark = effectiveDark,
@@ -756,139 +549,6 @@ private fun TactileCircleActionButton(
                 contentDescription = contentDescription,
                 tint = tint,
                 modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AlertKpiTile(
-    label: String,
-    count: Int,
-    icon: ImageVector,
-    accent: Color,
-    isSelected: Boolean,
-    isDark: Boolean,
-    haptic: HapticFeedback,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val preset = LocalThemePreset.current
-    val effectiveDark = preset?.isDark ?: isDark
-    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
-        label = "kpiTileScale"
-    )
-
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        interactionSource = interactionSource,
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Transparent,
-        modifier = modifier
-            .defaultMinSize(minHeight = 68.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .liquidGlassPanel(
-                shape = RoundedCornerShape(18.dp),
-                cornerRadius = 18.dp,
-                isDark = effectiveDark,
-                accent = accent,
-                secondaryAccent = accent,
-                isSelected = isSelected,
-                softTintWhenSelected = true
-            )
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-            Text(
-                text = "$count",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                color = if (isSelected) accent else textPrimary
-            )
-            Text(
-                text = label,
-                fontSize = 9.5.sp,
-                lineHeight = 11.5.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                color = textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun NotificationFilterChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    isDark: Boolean,
-    accentColor: Color = MaterialTheme.colorScheme.primary
-) {
-    val preset = LocalThemePreset.current
-    val effectiveDark = preset?.isDark ?: isDark
-    val textColor = when {
-        isSelected && effectiveDark -> Color.White
-        isSelected -> accentColor
-        else -> preset?.textSecondary ?: if (effectiveDark) Color(0xFFCBD5E1) else Color(0xFF334155)
-    }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50.dp),
-        color = Color.Transparent,
-        modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
-            .liquidGlassPanel(
-                shape = RoundedCornerShape(50.dp),
-                cornerRadius = 50.dp,
-                isDark = effectiveDark,
-                accent = accentColor,
-                secondaryAccent = accentColor,
-                isSelected = isSelected,
-                softTintWhenSelected = true
-            )
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                color = textColor
             )
         }
     }

@@ -449,7 +449,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _selectedUserPersonnelId = MutableStateFlow(settingsManager.userSettings.selectedUserPersonnelId)
     val selectedUserPersonnelId: StateFlow<Long> = _selectedUserPersonnelId.asStateFlow()
 
-    private val _adminOwnPersonnelId = MutableStateFlow(settingsManager.adminSettings.selectedUserPersonnelId)
+    private val _adminOwnPersonnelId = MutableStateFlow(
+        if (currentAccessRole.value == AppAccessRole.ADMINISTRATOR) {
+            val initialEmail = _signedInUserEmail.value
+                ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull()
+            settingsManager.getAdminLinkedPersonnelId(initialEmail)
+        } else {
+            0L
+        }
+    )
     val adminOwnPersonnelId: StateFlow<Long> = _adminOwnPersonnelId.asStateFlow()
 
     private val _userWorkspaceAdminUid = MutableStateFlow(settingsManager.userWorkspaceAdminUid)
@@ -1373,7 +1381,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateAdminOwnPersonnel(personnelId: Long) {
         if (isReadOnlyUser) return
         val safeId = personnelId.coerceAtLeast(0L)
-        settingsManager.adminSettings.selectedUserPersonnelId = safeId
+        val activeEmail = _signedInUserEmail.value
+            ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull()
+        settingsManager.setAdminLinkedPersonnelId(activeEmail, safeId)
         _adminOwnPersonnelId.value = safeId
     }
 
@@ -1840,6 +1850,9 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         }
         _isAdminLoginSaved.value = saveLogin
         currentAccessRole.value = AppAccessRole.ADMINISTRATOR
+        val linkedForAccount = settingsManager.getAdminLinkedPersonnelId(normalizedEmail)
+        settingsManager.adminSettings.selectedUserPersonnelId = linkedForAccount
+        _adminOwnPersonnelId.value = linkedForAccount
         reloadProfileSettings(SettingsProfile.ADMIN)
         triggerAutoPermanenceSync()
         refreshCloudSyncSessionForRole(AppAccessRole.ADMINISTRATOR, normalizedEmail)
@@ -1853,6 +1866,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         sessionAccessLoggedKey = null
         _signedInUserEmail.value = null
         _isSuperAdmin.value = false
+        _adminOwnPersonnelId.value = 0L
         settingsManager.savedAccessRole = ""
         currentAccessRole.value = AppAccessRole.UNSELECTED
         reloadProfileSettings(SettingsProfile.ADMIN)
@@ -1873,6 +1887,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         sessionAccessLoggedKey = null
         _signedInUserEmail.value = null
         _isSuperAdmin.value = false
+        _adminOwnPersonnelId.value = 0L
         settingsManager.clearAdminActivationState()
         settingsManager.isUserLoginSaved = false
         settingsManager.savedAccessRole = ""
@@ -1908,6 +1923,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun setRobolectricTestRole(role: AppAccessRole) {
         if (!isRobolectricRuntime()) return
         currentAccessRole.value = role
+        if (role == AppAccessRole.ADMINISTRATOR) {
+            val activeEmail = _signedInUserEmail.value
+                ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull()
+            val linkedId = settingsManager.getAdminLinkedPersonnelId(activeEmail)
+            settingsManager.adminSettings.selectedUserPersonnelId = linkedId
+            _adminOwnPersonnelId.value = linkedId
+        } else {
+            _adminOwnPersonnelId.value = 0L
+        }
         reloadProfileSettings(
             if (role == AppAccessRole.USER) SettingsProfile.USER else SettingsProfile.ADMIN
         )

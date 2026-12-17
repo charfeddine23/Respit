@@ -369,6 +369,7 @@ class SettingsManager(context: Context) {
         private const val KEY_USER_PERSONA_LOCKED = "pref_user_persona_locked"
         private const val KEY_SAVED_ADMIN_ACTIVATION_CODE = "pref_saved_admin_activation_code"
         private const val KEY_ADMIN_IS_SUPER = "pref_admin_is_super"
+        private const val KEY_ADMIN_LINKED_PERSONNEL_MAP = "pref_admin_linked_personnel_map"
         private const val MAX_TRACKED_NOTIF_KEYS = 400
         const val DEFAULT_DUTY_THRESHOLD = 45
         const val DEFAULT_USER_NOTIF_HOUR = 20
@@ -660,6 +661,56 @@ class SettingsManager(context: Context) {
                 .remove(KEY_ADMIN_IS_SUPER)
                 .putBoolean(KEY_ADMIN_PASSWORD_VERIFIED, false)
                 .putBoolean(KEY_ADMIN_LOGIN_SAVED, false)
+        }
+    }
+
+    private fun readAdminLinkedPersonnelMap(): MutableMap<String, Long> {
+        val raw = safeGetAdminString(KEY_ADMIN_LINKED_PERSONNEL_MAP, null) ?: return LinkedHashMap()
+        return try {
+            val obj = org.json.JSONObject(raw)
+            val result = LinkedHashMap<String, Long>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next().trim().lowercase(java.util.Locale.ROOT)
+                if (k.isNotBlank()) {
+                    val v = obj.optLong(k, 0L).coerceAtLeast(0L)
+                    result[k] = v
+                }
+            }
+            result
+        } catch (_: Exception) {
+            LinkedHashMap()
+        }
+    }
+
+    fun getAdminLinkedPersonnelId(email: String?): Long {
+        val normalized = email?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        if (normalized.isBlank()) {
+            return adminSettings.selectedUserPersonnelId.coerceAtLeast(0L)
+        }
+        val map = readAdminLinkedPersonnelMap()
+        if (map.containsKey(normalized)) {
+            return (map[normalized] ?: 0L).coerceAtLeast(0L)
+        }
+        return if (map.isEmpty()) {
+            adminSettings.selectedUserPersonnelId.coerceAtLeast(0L)
+        } else {
+            0L
+        }
+    }
+
+    fun setAdminLinkedPersonnelId(email: String?, personnelId: Long) {
+        val safeId = personnelId.coerceAtLeast(0L)
+        val normalized = email?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        adminSettings.selectedUserPersonnelId = safeId
+        if (normalized.isNotBlank()) {
+            val map = readAdminLinkedPersonnelMap()
+            map[normalized] = safeId
+            val obj = org.json.JSONObject()
+            map.forEach { (k, v) ->
+                if (k.isNotBlank()) obj.put(k, v.coerceAtLeast(0L))
+            }
+            adminPrefs.edit { putString(KEY_ADMIN_LINKED_PERSONNEL_MAP, obj.toString()) }
         }
     }
 }

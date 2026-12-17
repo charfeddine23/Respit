@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -55,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -622,9 +624,9 @@ private fun AccessRoleOverviewTab(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(78.dp)
+                    .height(84.dp)
                     .background(bannerBrush)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -643,65 +645,91 @@ private fun AccessRoleOverviewTab(
                     )
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (!isReadOnly && cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
-                            Surface(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onTriggerCloudSync()
-                                },
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
-                                modifier = Modifier.size(36.dp)
+                        if ((!isReadOnly || !isUserPersonaLocked) && onChangeUserPersona != null) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onChangeUserPersona()
+                                    }
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = AppStrings.get("account_sync_now_btn", currentLang),
-                                        tint = SlateTextPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        } else if (isReadOnly && !isUserPersonaLocked && onChangeUserPersona != null) {
-                            Surface(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onChangeUserPersona()
-                                },
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.SwapHoriz,
-                                        contentDescription = AppStrings.get("account_switch_persona_btn", currentLang),
-                                        tint = SlateTextPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.SwapHoriz,
+                                            contentDescription = AppStrings.get(
+                                                if (!isReadOnly) "admin_link_persona_btn" else "account_switch_persona_btn",
+                                                currentLang
+                                            ),
+                                            tint = SlateTextPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSwitchRole()
-                            },
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
-                            modifier = Modifier.size(36.dp)
+                        if (!isReadOnly && cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onTriggerCloudSync()
+                                    }
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = AppStrings.get("account_sync_now_btn", currentLang),
+                                            tint = SlateTextPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSwitchRole()
+                                }
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                                    contentDescription = AppStrings.get("logout_btn", currentLang),
-                                    tint = RedDanger,
-                                    modifier = Modifier.size(17.dp)
-                                )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = if (effectiveDark) 0.92f else 0.96f),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                                        contentDescription = AppStrings.get("logout_btn", currentLang),
+                                        tint = RedDanger,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -714,7 +742,7 @@ private fun AccessRoleOverviewTab(
                 color = sheetBg,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 52.dp)
+                    .padding(top = 56.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -783,23 +811,48 @@ private fun AccessRoleOverviewTab(
                                 )
                             }
 
-                            if (!isReadOnly && isSuperAdmin) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = PurpleAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
+                            if (!isReadOnly && (isSuperAdmin || selectedUserPersonnel != null)) {
+                                Row(
                                     modifier = Modifier
-                                        .padding(top = 2.dp)
-                                        .testTag("account_super_admin_badge")
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = AppStrings.get("super_admin_badge", currentLang),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (effectiveDark) Color(0xFFD8B4FE) else PurpleAccent,
-                                        modifier = Modifier
-                                            .padding(horizontal = 10.dp, vertical = 3.dp)
-                                            .testTag("access_role_super_admin_badge")
-                                    )
+                                    if (isSuperAdmin) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = PurpleAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
+                                            modifier = Modifier.testTag("account_super_admin_badge")
+                                        ) {
+                                            Text(
+                                                text = AppStrings.get("super_admin_badge", currentLang),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (effectiveDark) Color(0xFFD8B4FE) else PurpleAccent,
+                                                modifier = Modifier
+                                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                                    .testTag("access_role_super_admin_badge")
+                                            )
+                                        }
+                                    }
+                                    if (selectedUserPersonnel != null) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = accentCyan.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
+                                            modifier = Modifier.testTag("account_admin_linked_badge")
+                                        ) {
+                                            Text(
+                                                text = "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (effectiveDark) accentCyan else roleAccent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1012,8 +1065,9 @@ private fun AccessRoleOverviewTab(
                             }
                         }
 
-                        // Row 2: Linked Personnel Member (when applicable)
-                        if (selectedUserPersonnel != null || (isReadOnly && onChangeUserPersona != null)) {
+                        // Row 2: Linked Personnel Member (Admin, Super Admin, or User)
+                        val canChangeLinkedPersona = (!isReadOnly || !isUserPersonaLocked) && onChangeUserPersona != null
+                        if (selectedUserPersonnel != null || canChangeLinkedPersona) {
                             val isEligible = selectedUserPersonnel != null &&
                                 selectedUserPersonnel.isReturnedToDuty &&
                                 effectiveDaysSinceDuty >= dutyThresholdDays
@@ -1040,6 +1094,17 @@ private fun AccessRoleOverviewTab(
                                 border = BorderStroke(1.dp, rowBorderColor),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .then(
+                                        if (canChangeLinkedPersona) {
+                                            Modifier.clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onChangeUserPersona?.invoke()
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .testTag("account_linked_member_card")
                             ) {
                                 Row(
@@ -1057,7 +1122,7 @@ private fun AccessRoleOverviewTab(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Person,
+                                            imageVector = if (selectedUserPersonnel != null) Icons.Default.Person else Icons.Default.PersonAddAlt1,
                                             contentDescription = null,
                                             tint = statusAccent,
                                             modifier = Modifier.size(21.dp)
@@ -1109,8 +1174,22 @@ private fun AccessRoleOverviewTab(
                                             )
                                         } else {
                                             Text(
-                                                text = AppStrings.get("user_select_persona_none", currentLang),
-                                                fontSize = 13.5.sp,
+                                                text = AppStrings.get(
+                                                    if (!isReadOnly) "admin_link_persona_btn" else "user_select_persona_title",
+                                                    currentLang
+                                                ),
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = AppStrings.get(
+                                                    if (!isReadOnly) "admin_link_persona_none" else "user_select_persona_none",
+                                                    currentLang
+                                                ),
+                                                fontSize = 12.5.sp,
                                                 color = textSecondary,
                                                 maxLines = 2
                                             )
@@ -1131,22 +1210,29 @@ private fun AccessRoleOverviewTab(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                    } else if (isReadOnly && !isUserPersonaLocked && onChangeUserPersona != null) {
+                                    } else if (canChangeLinkedPersona) {
                                         Box(
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .clip(CircleShape)
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onChangeUserPersona()
+                                                    onChangeUserPersona?.invoke()
                                                 }
                                                 .testTag("account_change_persona_btn"),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.SwapHoriz,
-                                                contentDescription = AppStrings.get("account_switch_persona_btn", currentLang),
-                                                tint = textSecondary,
+                                                imageVector = if (!isReadOnly && selectedUserPersonnel == null) {
+                                                    Icons.Default.PersonAddAlt1
+                                                } else {
+                                                    Icons.Default.SwapHoriz
+                                                },
+                                                contentDescription = AppStrings.get(
+                                                    if (!isReadOnly) "admin_link_persona_btn" else "account_switch_persona_btn",
+                                                    currentLang
+                                                ),
+                                                tint = if (!isReadOnly && selectedUserPersonnel == null) statusAccent else textSecondary,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }

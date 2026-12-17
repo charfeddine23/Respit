@@ -462,6 +462,7 @@ fun DashboardDialogsHost(
             isLoading = isReadOnlyUser && isCloudSelectionLoading,
             errorMessage = if (isReadOnlyUser) cloudSelectionError else null,
             currentSelectedId = if (isReadOnlyUser) selectedUserPersonnelIdState else adminOwnPersonnelIdState,
+            isAdminMode = !isReadOnlyUser,
             onRefresh = {
                 if (isReadOnlyUser) {
                     viewModel.refreshCloudPersonnelForSelection()
@@ -472,8 +473,26 @@ fun DashboardDialogsHost(
                     viewModel.updateSelectedUserPersonnel(chosenId)
                 } else {
                     viewModel.updateAdminOwnPersonnel(chosenId)
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("admin_linked_persona_toast", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
                 onDismissUserPersonaPickerDialog()
+            },
+            onClearSelection = if (!isReadOnlyUser) {
+                {
+                    viewModel.updateAdminOwnPersonnel(0L)
+                    Toast.makeText(
+                        context,
+                        AppStrings.get("admin_unlinked_persona_toast", currentLang),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    onDismissUserPersonaPickerDialog()
+                }
+            } else {
+                null
             },
             onDismiss = onDismissUserPersonaPickerDialog
         )

@@ -905,7 +905,14 @@ fun LeaveTrackerMainApp(
                                 recordsHeroTitle = heroTitle,
                                 isRecordsSearchActive = isRecordsSearchExpanded || searchQuery.isNotBlank(),
                                 onToggleRecordsSearch = {
-                                    isRecordsSearchExpanded = !isRecordsSearchExpanded
+                                    if (isRecordsSearchExpanded || searchQuery.isNotBlank()) {
+                                        isRecordsSearchExpanded = false
+                                        if (searchQuery.isNotBlank()) {
+                                            viewModel.searchQuery.value = ""
+                                        }
+                                    } else {
+                                        isRecordsSearchExpanded = true
+                                    }
                                 }
                             )
                         }
@@ -1159,6 +1166,7 @@ fun LeaveTrackerMainApp(
                                                         // Rendered above outside the Hero + rounded-top sheet branch
                                                     }
                                                     AppNavPage.SETTINGS -> {
+                                                        val activeAccountPersonnel = if (isReadOnlyUser) selectedUserPersonnel else adminOwnPersonnel
                                                         val accountDisplayName = if (isReadOnlyUser) {
                                                             selectedUserPersonnel?.getLocalizedName(currentLang)
                                                                 ?: AppStrings.get("role_user_badge", currentLang)
@@ -1167,13 +1175,13 @@ fun LeaveTrackerMainApp(
                                                                 ?: AppStrings.get("greeting_admin_label", currentLang)
                                                         }
                                                         val accountLeavesCount = remember(
-                                                            selectedUserPersonnel?.id,
-                                                            selectedUserPersonnel?.registrationNumber,
+                                                            activeAccountPersonnel?.id,
+                                                            activeAccountPersonnel?.registrationNumber,
                                                             allLeavesList
                                                         ) {
-                                                            selectedUserPersonnel?.let { Personnel.findLeavesForPersonnel(it, allLeavesList).size } ?: 0
+                                                            activeAccountPersonnel?.let { Personnel.findLeavesForPersonnel(it, allLeavesList).size } ?: 0
                                                         }
-                                                        val accountDaysSinceDuty = selectedUserPersonnel?.let { person ->
+                                                        val accountDaysSinceDuty = activeAccountPersonnel?.let { person ->
                                                             dutyReferenceMap[person.id]?.daysSinceReference ?: person.daysSinceDutyReturn
                                                         } ?: 0L
                                                         Box(
@@ -1257,10 +1265,12 @@ fun LeaveTrackerMainApp(
                                                                 isFullScreenPage = true,
                                                                 isReadOnly = isReadOnlyUser,
                                                                 signedInUserEmail = firebaseUserEmail ?: signedInUserEmail,
-                                                                selectedUserPersonnel = selectedUserPersonnel,
-                                                                onChangeUserPersona = if (isReadOnlyUser && !isUserPersonaLockedState) {
+                                                                selectedUserPersonnel = activeAccountPersonnel,
+                                                                onChangeUserPersona = if (!isReadOnlyUser || !isUserPersonaLockedState) {
                                                                     {
-                                                                        viewModel.refreshCloudPersonnelForSelection()
+                                                                        if (isReadOnlyUser) {
+                                                                            viewModel.refreshCloudPersonnelForSelection()
+                                                                        }
                                                                         showUserPersonaPickerDialog = true
                                                                     }
                                                                 } else {
@@ -1672,42 +1682,6 @@ fun LeaveTrackerMainApp(
                                                                     )
                                                                 }
 
-                                                                if (isRecordsSearchExpanded || searchQuery.isNotBlank()) {
-                                                                    item {
-                                                                        DashboardPillSearchBar(
-                                                                            searchQuery = searchQuery,
-                                                                            onSearchQueryChange = {
-                                                                                viewModel.searchQuery.value = it
-                                                                                if (it.trim().length >= 3) {
-                                                                                    viewModel.addRecentSearch(it)
-                                                                                }
-                                                                            },
-                                                                            onSubmitSearch = {
-                                                                                if (searchQuery.isNotBlank()) {
-                                                                                    viewModel.addRecentSearch(searchQuery)
-                                                                                }
-                                                                            },
-                                                                            onOpenFilter = { showFilterSortDialog = true },
-                                                                            recentSearches = recentSearches,
-                                                                            onSelectRecentSearch = { queryItem ->
-                                                                                viewModel.searchQuery.value = queryItem
-                                                                                viewModel.addRecentSearch(queryItem)
-                                                                            },
-                                                                            onRemoveRecentSearch = { queryItem ->
-                                                                                viewModel.removeRecentSearch(queryItem)
-                                                                            },
-                                                                            onClearRecentSearches = {
-                                                                                viewModel.clearRecentSearches()
-                                                                            },
-                                                                            activeFilterCount = activeFilterCount,
-                                                                            isDarkMode = isDarkMode,
-                                                                            currentLang = currentLang,
-                                                                            searchFieldTestTag = "search_field_records",
-                                                                            filterButtonTestTag = "filter_sort_dialog_button_records"
-                                                                        )
-                                                                    }
-                                                                }
-
                                                                 if (isRecordsMoreExpanded ||
                                                                     (selectedStatus != "ALL" && selectedStatus != "ON_DUTY" && selectedStatus != "AT_HOME")
                                                                 ) {
@@ -1851,99 +1825,133 @@ fun LeaveTrackerMainApp(
                                                                 }
 
                                                                 item {
-                                                                    val sectionTextPrimary = activeThemePreset?.textPrimary
-                                                                        ?: if (effectiveRecordsDark) Color.White else Color(0xFF111827)
-                                                                    val lavenderAccent = if (effectiveRecordsDark) Color(0xFFA5B4FC) else Color(0xFF6F63C8)
-                                                                    Row(
-                                                                        modifier = Modifier
-                                                                            .fillMaxWidth()
-                                                                            .padding(horizontal = 2.dp),
-                                                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                                                        verticalAlignment = Alignment.CenterVertically
-                                                                    ) {
-                                                                        Row(
-                                                                            verticalAlignment = Alignment.CenterVertically,
-                                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                                            modifier = Modifier.weight(1f)
-                                                                        ) {
-                                                                            Text(
-                                                                                text = AppStrings.get("personnel_list_title", currentLang),
-                                                                                fontSize = 18.sp,
-                                                                                fontWeight = FontWeight.ExtraBold,
-                                                                                color = sectionTextPrimary,
-                                                                                maxLines = 1,
-                                                                                overflow = TextOverflow.Ellipsis,
-                                                                                modifier = Modifier.weight(1f, fill = false)
-                                                                            )
-                                                                            Box(
-                                                                                modifier = Modifier
-                                                                                    .background(
-                                                                                        color = lavenderAccent.copy(alpha = if (effectiveRecordsDark) 0.18f else 0.12f),
-                                                                                        shape = CircleShape
-                                                                                    )
-                                                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                                                                            ) {
-                                                                                Text(
-                                                                                    text = "${personnelList.size}",
-                                                                                    fontSize = 11.sp,
-                                                                                    fontWeight = FontWeight.Bold,
-                                                                                    color = lavenderAccent
-                                                                                )
-                                                                            }
-                                                                        }
-
-                                                                        Row(
-                                                                            verticalAlignment = Alignment.CenterVertically,
-                                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                                        ) {
-                                                                            Box(
-                                                                                modifier = Modifier
-                                                                                    .defaultMinSize(minHeight = 48.dp)
-                                                                                    .clip(RoundedCornerShape(12.dp))
-                                                                                    .clickable {
-                                                                                        if (selectedStatus != "ALL" ||
-                                                                                            selectedRank != "ALL" ||
-                                                                                            searchQuery.isNotBlank() ||
-                                                                                            currentSort != SortOption.RETURN_SOON
-                                                                                        ) {
-                                                                                            viewModel.searchQuery.value = ""
-                                                                                            viewModel.selectedStatus.value = "ALL"
-                                                                                            viewModel.selectedRank.value = "ALL"
-                                                                                            viewModel.sortOption.value = SortOption.RETURN_SOON
-                                                                                            isRecordsMoreExpanded = false
-                                                                                        } else {
-                                                                                            showFilterSortDialog = true
-                                                                                        }
-                                                                                    }
-                                                                                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                                                                                    .testTag("records_see_all_button"),
-                                                                                contentAlignment = Alignment.Center
-                                                                            ) {
-                                                                                Text(
-                                                                                    text = AppStrings.get("see_all_btn", currentLang),
-                                                                                    fontSize = 13.sp,
-                                                                                    fontWeight = FontWeight.SemiBold,
-                                                                                    color = lavenderAccent,
-                                                                                    maxLines = 1
-                                                                                )
-                                                                            }
-
-                                                                            PersonnelViewModeHeaderButton(
-                                                                                currentMode = personnelViewMode,
-                                                                                isDarkMode = isDarkMode,
-                                                                                currentLang = currentLang,
-                                                                                onClick = {
-                                                                                    val modes = PersonnelViewMode.entries
-                                                                                    val nextMode = modes[(modes.indexOf(personnelViewMode) + 1) % modes.size]
-                                                                                    viewModel.setPersonnelViewMode(nextMode)
+                                                                    if (isRecordsSearchExpanded || searchQuery.isNotBlank()) {
+                                                                        DashboardPillSearchBar(
+                                                                            searchQuery = searchQuery,
+                                                                            onSearchQueryChange = {
+                                                                                viewModel.searchQuery.value = it
+                                                                                if (it.trim().length >= 3) {
+                                                                                    viewModel.addRecentSearch(it)
                                                                                 }
-                                                                            )
+                                                                            },
+                                                                            onSubmitSearch = {
+                                                                                if (searchQuery.isNotBlank()) {
+                                                                                    viewModel.addRecentSearch(searchQuery)
+                                                                                }
+                                                                            },
+                                                                            onOpenFilter = { showFilterSortDialog = true },
+                                                                            recentSearches = recentSearches,
+                                                                            onSelectRecentSearch = { queryItem ->
+                                                                                viewModel.searchQuery.value = queryItem
+                                                                                viewModel.addRecentSearch(queryItem)
+                                                                            },
+                                                                            onRemoveRecentSearch = { queryItem ->
+                                                                                viewModel.removeRecentSearch(queryItem)
+                                                                            },
+                                                                            onClearRecentSearches = {
+                                                                                viewModel.clearRecentSearches()
+                                                                            },
+                                                                            activeFilterCount = activeFilterCount,
+                                                                            isDarkMode = isDarkMode,
+                                                                            currentLang = currentLang,
+                                                                            searchFieldTestTag = "search_field_records",
+                                                                            filterButtonTestTag = "filter_sort_dialog_button_records"
+                                                                        )
+                                                                    } else {
+                                                                        val sectionTextPrimary = activeThemePreset?.textPrimary
+                                                                            ?: if (effectiveRecordsDark) Color.White else Color(0xFF111827)
+                                                                        val lavenderAccent = if (effectiveRecordsDark) Color(0xFFA5B4FC) else Color(0xFF6F63C8)
+                                                                        Row(
+                                                                            modifier = Modifier
+                                                                                .fillMaxWidth()
+                                                                                .padding(horizontal = 2.dp),
+                                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                                            verticalAlignment = Alignment.CenterVertically
+                                                                        ) {
+                                                                            Row(
+                                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                                modifier = Modifier.weight(1f)
+                                                                            ) {
+                                                                                Text(
+                                                                                    text = AppStrings.get("personnel_list_title", currentLang),
+                                                                                    fontSize = 18.sp,
+                                                                                    fontWeight = FontWeight.ExtraBold,
+                                                                                    color = sectionTextPrimary,
+                                                                                    maxLines = 1,
+                                                                                    overflow = TextOverflow.Ellipsis,
+                                                                                    modifier = Modifier.weight(1f, fill = false)
+                                                                                )
+                                                                                Box(
+                                                                                    modifier = Modifier
+                                                                                        .background(
+                                                                                            color = lavenderAccent.copy(alpha = if (effectiveRecordsDark) 0.18f else 0.12f),
+                                                                                            shape = CircleShape
+                                                                                        )
+                                                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                                                ) {
+                                                                                    Text(
+                                                                                        text = "${personnelList.size}",
+                                                                                        fontSize = 11.sp,
+                                                                                        fontWeight = FontWeight.Bold,
+                                                                                        color = lavenderAccent
+                                                                                    )
+                                                                                }
+                                                                            }
 
-                                                                            DirectoryCalendarHeaderButton(
-                                                                                isDarkMode = isDarkMode,
-                                                                                currentLang = currentLang,
-                                                                                onClick = { showDirectoryCalendarDialog = true }
-                                                                            )
+                                                                            Row(
+                                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                                            ) {
+                                                                                Box(
+                                                                                    modifier = Modifier
+                                                                                        .defaultMinSize(minHeight = 48.dp)
+                                                                                        .clip(RoundedCornerShape(12.dp))
+                                                                                        .clickable {
+                                                                                            if (selectedStatus != "ALL" ||
+                                                                                                selectedRank != "ALL" ||
+                                                                                                searchQuery.isNotBlank() ||
+                                                                                                currentSort != SortOption.RETURN_SOON
+                                                                                            ) {
+                                                                                                viewModel.searchQuery.value = ""
+                                                                                                viewModel.selectedStatus.value = "ALL"
+                                                                                                viewModel.selectedRank.value = "ALL"
+                                                                                                viewModel.sortOption.value = SortOption.RETURN_SOON
+                                                                                                isRecordsMoreExpanded = false
+                                                                                            } else {
+                                                                                                showFilterSortDialog = true
+                                                                                            }
+                                                                                        }
+                                                                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                                                                        .testTag("records_see_all_button"),
+                                                                                    contentAlignment = Alignment.Center
+                                                                                ) {
+                                                                                    Text(
+                                                                                        text = AppStrings.get("see_all_btn", currentLang),
+                                                                                        fontSize = 13.sp,
+                                                                                        fontWeight = FontWeight.SemiBold,
+                                                                                        color = lavenderAccent,
+                                                                                        maxLines = 1
+                                                                                    )
+                                                                                }
+
+                                                                                PersonnelViewModeHeaderButton(
+                                                                                    currentMode = personnelViewMode,
+                                                                                    isDarkMode = isDarkMode,
+                                                                                    currentLang = currentLang,
+                                                                                    onClick = {
+                                                                                        val modes = PersonnelViewMode.entries
+                                                                                        val nextMode = modes[(modes.indexOf(personnelViewMode) + 1) % modes.size]
+                                                                                        viewModel.setPersonnelViewMode(nextMode)
+                                                                                    }
+                                                                                )
+
+                                                                                DirectoryCalendarHeaderButton(
+                                                                                    isDarkMode = isDarkMode,
+                                                                                    currentLang = currentLang,
+                                                                                    onClick = { showDirectoryCalendarDialog = true }
+                                                                                )
+                                                                            }
                                                                         }
                                                                     }
                                                                 }
