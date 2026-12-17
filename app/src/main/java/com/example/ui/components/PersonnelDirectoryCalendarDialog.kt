@@ -34,7 +34,9 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Today
@@ -72,7 +74,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.LeaveRecord
 import com.example.data.Personnel
 import com.example.data.PersonnelCalendarCalculator
-import com.example.data.formatRank
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
@@ -210,6 +211,18 @@ fun PersonnelDirectoryCalendarDialog(
         }
     }
 
+    val selectedDayEval = remember(activePerson, intervals, selectedDayMillis, dutyThresholdDays, todayStart) {
+        activePerson?.let {
+            PersonnelCalendarCalculator.evaluateDay(
+                person = it,
+                intervals = intervals,
+                targetDayMillis = selectedDayMillis,
+                thresholdDays = dutyThresholdDays,
+                todayMillis = todayStart
+            )
+        }
+    }
+
     fun jumpToDay(dayMillis: Long) {
         val norm = Personnel.toStartOfDay(dayMillis)
         selectedDayMillis = norm
@@ -261,7 +274,7 @@ fun PersonnelDirectoryCalendarDialog(
         val daysInMonth = firstCal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val firstDow = firstCal.get(Calendar.DAY_OF_WEEK) // Sun=1..Sat=7
         val leadingEmpty = (firstDow - Calendar.SATURDAY + 7) % 7
-        val totalSlots = ((leadingEmpty + daysInMonth + 6) / 7) * 7
+        val totalSlots = 42
         List(totalSlots) { slot ->
             val dayNum = slot - leadingEmpty + 1
             if (dayNum in 1..daysInMonth) {
@@ -288,7 +301,7 @@ fun PersonnelDirectoryCalendarDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.95f)
                     .widthIn(max = 560.dp)
-                    .heightIn(max = 760.dp)
+                    .heightIn(min = 560.dp, max = 780.dp)
                     .liquidGlassDialogShell(
                         shape = RoundedCornerShape(28.dp),
                         cornerRadius = 28.dp,
@@ -332,14 +345,6 @@ fun PersonnelDirectoryCalendarDialog(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = textPrimary,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = AppStrings.get("directory_calendar_subtitle", currentLang),
-                                fontSize = 11.5.sp,
-                                lineHeight = 15.sp,
-                                color = textSecondary,
-                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -399,13 +404,6 @@ fun PersonnelDirectoryCalendarDialog(
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = formatRank(activePerson.rank, currentLang),
-                                        fontSize = 11.5.sp,
-                                        color = textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -516,13 +514,6 @@ fun PersonnelDirectoryCalendarDialog(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
-                                                    Text(
-                                                        text = formatRank(p.rank, currentLang),
-                                                        fontSize = 11.sp,
-                                                        color = textSecondary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
                                                 }
                                                 if (isCurrent) {
                                                     Icon(
@@ -540,9 +531,41 @@ fun PersonnelDirectoryCalendarDialog(
                         }
                     }
 
-                    // 3. Quick Jump Chips: Today & Projected Eligibility Date
-                    if (baselineTodayEval != null) {
-                        val eligibleDateStr = DateFormats.formatIsoDateBidiSafe(baselineTodayEval.projectedEligibleDateMillis)
+                    // 3. Quick Jump & Selected Date Duty Days Pill
+                    if (selectedDayEval != null) {
+                        val selectedDateStr = DateFormats.formatIsoDateBidiSafe(selectedDayMillis)
+                        val isSelectedLeave = selectedDayEval.isOnRegularLeaveOnDate
+                        val isSelectedEligible = selectedDayEval.isEligibleOnDate
+                        val chipAccent = when {
+                            isSelectedLeave -> SkyLeaveBlue
+                            isSelectedEligible -> EmeraldSuccess
+                            else -> accent
+                        }
+                        val chipTextColor = when {
+                            isSelectedLeave -> if (effectiveDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
+                            isSelectedEligible -> if (effectiveDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                            else -> if (effectiveDark) CalendarLavenderDark else CalendarLavenderDeep
+                        }
+                        val chipIcon = when {
+                            isSelectedLeave -> Icons.Default.EventBusy
+                            isSelectedEligible -> Icons.Default.Star
+                            else -> Icons.Default.Schedule
+                        }
+                        val chipLabel = if (isSelectedLeave) {
+                            String.format(
+                                Locale.US,
+                                AppStrings.get("directory_calendar_selected_leave_fmt", currentLang),
+                                selectedDateStr
+                            )
+                        } else {
+                            String.format(
+                                Locale.US,
+                                AppStrings.get("directory_calendar_selected_days_fmt", currentLang),
+                                selectedDayEval.daysOnDutyAtTarget.toInt(),
+                                selectedDateStr
+                            )
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -577,14 +600,14 @@ fun PersonnelDirectoryCalendarDialog(
                             }
 
                             Surface(
-                                onClick = { jumpToDay(baselineTodayEval.projectedEligibleDateMillis) },
+                                onClick = { jumpToDay(selectedDayMillis) },
                                 shape = CircleShape,
-                                color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.16f else 0.11f),
-                                border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.35f)),
+                                color = chipAccent.copy(alpha = if (effectiveDark) 0.16f else 0.11f),
+                                border = BorderStroke(1.dp, chipAccent.copy(alpha = 0.35f)),
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("calendar_jump_eligible")
+                                    .testTag("calendar_selected_days_btn")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -592,17 +615,17 @@ fun PersonnelDirectoryCalendarDialog(
                                     horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Star,
+                                        imageVector = chipIcon,
                                         contentDescription = null,
-                                        tint = EmeraldSuccess,
+                                        tint = chipAccent,
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "${AppStrings.get("directory_calendar_eligible_btn", currentLang)}: $eligibleDateStr",
+                                        text = chipLabel,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (effectiveDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                                        color = chipTextColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -685,7 +708,7 @@ fun PersonnelDirectoryCalendarDialog(
                                             Spacer(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(44.dp)
+                                                    .height(42.dp)
                                             )
                                         } else {
                                             val c = Calendar.getInstance().apply { timeInMillis = dayMillis }
@@ -704,20 +727,18 @@ fun PersonnelDirectoryCalendarDialog(
                                                 isSelected -> null // Uses gradient brush
                                                 isRegularLeave -> SkyLeaveBlue.copy(alpha = if (effectiveDark) 0.28f else 0.18f)
                                                 isShortLeave -> CyanGlow.copy(alpha = if (effectiveDark) 0.22f else 0.16f)
-                                                isEligibleDay -> EmeraldSuccess.copy(alpha = if (effectiveDark) 0.22f else 0.15f)
                                                 else -> Color.Transparent
                                             }
                                             val cellBorder = when {
                                                 isSelected -> null
+                                                isEligibleDay -> BorderStroke(1.8.dp, EmeraldSuccess)
                                                 isToday -> BorderStroke(1.6.dp, accent)
-                                                isEligibleDay -> BorderStroke(1.2.dp, EmeraldSuccess.copy(alpha = 0.75f))
                                                 else -> null
                                             }
                                             val numColor = when {
                                                 isSelected -> Color.White
                                                 isRegularLeave -> if (effectiveDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
                                                 isShortLeave -> if (effectiveDark) Color(0xFF67E8F9) else Color(0xFF0E7490)
-                                                isEligibleDay -> if (effectiveDark) Color(0xFF6EE7B7) else Color(0xFF047857)
                                                 else -> textPrimary
                                             }
 
@@ -758,15 +779,16 @@ fun PersonnelDirectoryCalendarDialog(
                                                     Text(
                                                         text = dayNum.toString(),
                                                         fontSize = 12.5.sp,
-                                                        fontWeight = if (isSelected || isToday || isEligibleDay) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                        fontWeight = if (isSelected || isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
                                                         color = numColor
                                                     )
-                                                    if (isReturnDay || isEligibleDay || isShortLeave) {
-                                                        val dotColor = when {
-                                                            isSelected -> Color.White
-                                                            isEligibleDay -> EmeraldSuccess
-                                                            isReturnDay -> AmberWarning
-                                                            else -> Color(0xFF06B6D4)
+                                                    if (isReturnDay || isShortLeave) {
+                                                        val dotColor = if (isSelected) {
+                                                            Color.White
+                                                        } else if (isReturnDay) {
+                                                            AmberWarning
+                                                        } else {
+                                                            Color(0xFF06B6D4)
                                                         }
                                                         Box(
                                                             modifier = Modifier
@@ -808,7 +830,8 @@ fun PersonnelDirectoryCalendarDialog(
                                 CalendarLegendDot(
                                     color = EmeraldSuccess,
                                     label = AppStrings.get("directory_calendar_legend_eligible", currentLang),
-                                    textSecondary = textSecondary
+                                    textSecondary = textSecondary,
+                                    isOutlineOnly = true
                                 )
                             }
                         }
@@ -823,7 +846,8 @@ fun PersonnelDirectoryCalendarDialog(
 private fun CalendarLegendDot(
     color: Color,
     label: String,
-    textSecondary: Color
+    textSecondary: Color,
+    isOutlineOnly: Boolean = false
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -833,7 +857,13 @@ private fun CalendarLegendDot(
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(color)
+                .then(
+                    if (isOutlineOnly) {
+                        Modifier.border(1.5.dp, color, CircleShape)
+                    } else {
+                        Modifier.background(color)
+                    }
+                )
         )
         Text(
             text = label,

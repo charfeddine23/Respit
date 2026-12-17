@@ -4785,10 +4785,38 @@ class PermanenceAndRoleGateTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("directory_calendar_dialog").assertIsDisplayed()
+            composeRule.onNodeWithText(
+                AppStrings.get("directory_calendar_subtitle", AppLanguage.ENGLISH)
+            ).assertDoesNotExist()
             composeRule.onNodeWithTag("calendar_person_selector").assertIsDisplayed()
+            composeRule.onNodeWithText("Captain", substring = true).assertDoesNotExist()
             composeRule.onNodeWithTag("calendar_jump_today").assertIsDisplayed()
-            composeRule.onNodeWithTag("calendar_jump_eligible").performScrollTo().assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("calendar_jump_eligible").assertDoesNotExist()
+            composeRule.onNodeWithTag("calendar_selected_days_btn")
+                .assertIsDisplayed()
+                .assertTextContains("15 days", substring = true)
+
+            val initialDialogHeight = composeRule.onNodeWithTag("directory_calendar_dialog")
+                .fetchSemanticsNode().boundsInRoot.height
+
+            // Switching to next month (January) preserves exact dialog height via fixed 6-row grid
+            composeRule.onNodeWithTag("calendar_next_month").performClick()
             composeRule.waitForIdle()
+            val nextMonthDialogHeight = composeRule.onNodeWithTag("directory_calendar_dialog")
+                .fetchSemanticsNode().boundsInRoot.height
+            assertEquals(initialDialogHeight, nextMonthDialogHeight, 1.5f)
+            composeRule.onNodeWithTag("calendar_prev_month").performClick()
+            composeRule.waitForIdle()
+
+            // Tap day 25 in current month -> selected-days pill updates from 15 days to 25 days
+            val cal25 = Calendar.getInstance().apply { timeInMillis = offsetDay(10) }
+            val tag25 = "calendar_day_${cal25.get(Calendar.YEAR)}_${cal25.get(Calendar.MONTH) + 1}_${cal25.get(Calendar.DAY_OF_MONTH)}"
+            composeRule.onNodeWithTag(tag25).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("calendar_selected_days_btn")
+                .assertIsDisplayed()
+                .assertTextContains("25 days", substring = true)
+
             composeRule.onNodeWithTag("calendar_month_title").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("calendar_eval_card").assertDoesNotExist()
         }
