@@ -1441,14 +1441,11 @@ private fun AccessRoleUserLogsTab(
         }
 
         if (isLoading && userAccessLogs.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = accentCyan)
-            }
+            GenericListSkeleton(
+                count = 4,
+                isDark = effectiveDark,
+                testTag = "user_access_logs_shimmer"
+            )
         } else if (userAccessLogs.isEmpty()) {
             Box(
                 modifier = Modifier

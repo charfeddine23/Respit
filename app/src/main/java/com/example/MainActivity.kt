@@ -148,6 +148,8 @@ import com.example.ui.components.PersonnelGridCard
 import com.example.ui.components.PersonnelLuxuryGlassCard
 import com.example.ui.components.PersonnelTimelineReadinessCard
 import com.example.ui.components.PersonnelViewModeHeaderButton
+import com.example.ui.components.PersonnelCardSkeletonList
+import com.example.ui.components.shouldShowCloudShimmer
 import com.example.cloud.AdminAccountStatus
 import com.example.cloud.SilentErrorReporter
 import com.example.ui.components.SideNavigationDrawerContent
@@ -1975,8 +1977,23 @@ fun LeaveTrackerMainApp(
 
                                                                 if (personnelList.isEmpty()) {
                                                                     item {
-                                                                        val emptyAccent = if (effectiveRecordsDark) Color(0xFFA5B4FC) else Color(0xFF7467C9)
-                                                                        Surface(
+                                                                        if (shouldShowCloudShimmer(
+                                                                                isDataEmpty = allPersonnelList.isEmpty(),
+                                                                                cloudSyncState = cloudSyncState
+                                                                            )
+                                                                        ) {
+                                                                            PersonnelCardSkeletonList(
+                                                                                count = 5,
+                                                                                isDark = effectiveRecordsDark,
+                                                                                cloudSyncState = cloudSyncState,
+                                                                                currentLang = currentLang,
+                                                                                animationsEnabled = isDynamicAnimationsEnabled,
+                                                                                onRetry = { viewModel.triggerManualCloudSync() },
+                                                                                testTag = "records_shimmer_skeleton"
+                                                                            )
+                                                                        } else {
+                                                                            val emptyAccent = if (effectiveRecordsDark) Color(0xFFA5B4FC) else Color(0xFF7467C9)
+                                                                            Surface(
                                                                             shape = RoundedCornerShape(20.dp),
                                                                             color = if (effectiveRecordsDark) Color(0xFF151E30) else Color.White,
                                                                             border = BorderStroke(
@@ -2055,6 +2072,7 @@ fun LeaveTrackerMainApp(
                                                                                     }
                                                                                 }
                                                                             }
+                                                                        }
                                                                         }
                                                                     }
                                                                 } else if (personnelViewMode == PersonnelViewMode.GRID) {

@@ -103,6 +103,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LeaveAnalyticsReport
 import com.example.data.MonthlyLeaveStat
+import com.example.ui.components.AnalyticsSkeletonContent
+import com.example.ui.components.shouldShowCloudShimmer
 import com.example.data.PersonnelAnnualLeaveStat
 import com.example.data.RankLeaveStat
 import com.example.data.ReferenceDateSource
@@ -164,6 +166,7 @@ fun AnalyticsDashboardScreen(
     val animationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
     val dutyThreshold by viewModel.dutyThresholdDays.collectAsState()
     val report by viewModel.analyticsReport.collectAsState()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
 
     var activeSectionTab by rememberSaveable { mutableStateOf(AnalyticsSectionTab.OVERVIEW) }
     var chartMetric by rememberSaveable { mutableStateOf(MonthlyChartMetric.COUNT) }
@@ -456,7 +459,21 @@ fun AnalyticsDashboardScreen(
                     }
                 }
 
-                when (activeSectionTab) {
+                if (shouldShowCloudShimmer(
+                        isDataEmpty = report.totalLeavesInYear == 0 && report.personnelAnnualStats.isEmpty(),
+                        cloudSyncState = cloudSyncState
+                    )
+                ) {
+                    item {
+                        AnalyticsSkeletonContent(
+                            isDark = isDarkMode,
+                            cloudSyncState = cloudSyncState,
+                            currentLang = currentLang,
+                            animationsEnabled = animationsEnabled,
+                            onRetry = { viewModel.triggerManualCloudSync() }
+                        )
+                    }
+                } else when (activeSectionTab) {
                     AnalyticsSectionTab.OVERVIEW -> {
                         // 2. Executive KPI Summary Grid
                         item {

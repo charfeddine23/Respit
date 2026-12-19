@@ -107,6 +107,8 @@ import com.example.data.Personnel
 import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.ui.PersonnelViewModel
+import com.example.ui.components.PermanenceSkeletonContent
+import com.example.ui.components.shouldShowCloudShimmer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
@@ -212,6 +214,7 @@ fun PermanenceScreen(
     val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsState()
     val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsState()
     val isPermanenceRefreshing by viewModel.isPermanenceRefreshing.collectAsState()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
 
     val todayStart = remember(vmTodayMillis) { Personnel.toStartOfDay(vmTodayMillis) }
     val currentActiveYearMonth = remember(todayStart) {
@@ -423,16 +426,26 @@ fun PermanenceScreen(
                 )
             }
 
-            // 2. Empty state if no جندي / عريف / عريف أول exist
+            // 2. Empty/shimmer state if no جندي / عريف / عريف أول exist
             if (summary.eligiblePersonnelCount == 0) {
                 item {
-                    PermanenceEmptyCard(
-                        currentLang = currentLang,
-                        effectiveDark = effectiveDark,
-                        primaryAccent = primaryAccent,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary
-                    )
+                    if (shouldShowCloudShimmer(isDataEmpty = true, cloudSyncState = cloudSyncState)) {
+                        PermanenceSkeletonContent(
+                            isDark = effectiveDark,
+                            cloudSyncState = cloudSyncState,
+                            currentLang = currentLang,
+                            animationsEnabled = animationsEnabled,
+                            onRetry = { viewModel.triggerManualCloudSync() }
+                        )
+                    } else {
+                        PermanenceEmptyCard(
+                            currentLang = currentLang,
+                            effectiveDark = effectiveDark,
+                            primaryAccent = primaryAccent,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary
+                        )
+                    }
                 }
             } else {
                 // 3. Action Strip: Duty Order + Swap Two Shifts (Smart schedule updates automatically)

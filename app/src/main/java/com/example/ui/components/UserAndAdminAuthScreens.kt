@@ -1236,23 +1236,28 @@ private fun UserPersonaSelectableList(
 
     when {
         isLoading && personnelList.isEmpty() -> {
-            Box(modifier = modifier, contentAlignment = Alignment.Center) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CircularProgressIndicator(color = accentColor, modifier = Modifier.size(32.dp))
-                    Text(
-                        text = AppStrings.get("user_select_persona_loading", currentLang),
-                        color = textSecondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
+            Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
+                GenericListSkeleton(
+                    count = 4,
+                    isDark = isDark,
+                    statusLabel = AppStrings.get("user_select_persona_loading", currentLang),
+                    testTag = "user_persona_shimmer"
+                )
             }
         }
         personnelList.isEmpty() -> {
-            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Column(
+                modifier = modifier,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!errorMessage.isNullOrBlank()) {
+                    GenericListSkeleton(
+                        count = 2,
+                        isDark = isDark,
+                        testTag = "user_persona_error_shimmer"
+                    )
+                }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),

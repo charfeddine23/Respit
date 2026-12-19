@@ -829,7 +829,7 @@ private fun WorkspaceInitializingCard(
     textSecondary: Color,
     currentLang: AppLanguage
 ) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlass(
@@ -838,20 +838,15 @@ private fun WorkspaceInitializingCard(
                 isDark = isDark,
                 cornerRadius = 22.dp
             )
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
+            .padding(16.dp)
+            .testTag("workspace_initializing_shimmer"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            CircularProgressIndicator(color = accentCyan)
-            Text(
-                text = AppStrings.get("workspace_initializing", currentLang),
-                color = textSecondary,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-        }
+        GenericListSkeleton(
+            count = 3,
+            isDark = isDark,
+            statusLabel = AppStrings.get("workspace_initializing", currentLang),
+            testTag = "workspace_shimmer_list"
+        )
     }
 }

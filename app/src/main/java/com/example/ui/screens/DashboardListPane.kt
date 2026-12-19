@@ -63,10 +63,13 @@ import com.example.ui.PersonnelViewModel
 import com.example.ui.SortOption
 import com.example.ui.components.AppNavPage
 import com.example.ui.components.DashboardQuickActionRow
+import com.example.ui.components.GenericListSkeleton
 import com.example.ui.components.GoogleAccountAvatar
 import com.example.ui.components.HomeNextPermanenceCard
+import com.example.ui.components.ShimmerCloudStatusBanner
 import com.example.ui.components.StatisticsSection
 import com.example.ui.components.resolveUserNextPermanence
+import com.example.ui.components.shouldShowCloudShimmer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
@@ -340,7 +343,23 @@ fun DashboardListPane(
             }
         }
 
-        // 2. Next Permanence Duty Card for the active user (directly above Quick Actions)
+        // 2. Cloud sync shimmer state when no personnel data is available yet
+        if (shouldShowCloudShimmer(isDataEmpty = stats.total == 0, cloudSyncState = cloudSyncState)) {
+            item {
+                GenericListSkeleton(
+                    count = 2,
+                    isDark = effectiveDark,
+                    showStatusBanner = true,
+                    cloudSyncState = cloudSyncState,
+                    currentLang = currentLang,
+                    animationsEnabled = isDynamicAnimationsEnabled,
+                    onRetry = { viewModel.triggerManualCloudSync() },
+                    testTag = "dashboard_shimmer_skeleton"
+                )
+            }
+        }
+
+        // 2b. Next Permanence Duty Card for the active user (directly above Quick Actions)
         item {
             HomeNextPermanenceCard(
                 status = nextPermanenceStatus,

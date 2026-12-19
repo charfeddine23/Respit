@@ -104,8 +104,11 @@ import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.formatWilaya
 import com.example.ui.PersonnelViewModel
+import com.example.ui.components.DatabaseLeavesSkeletonList
 import com.example.ui.components.LiquidGlassActionButton
 import com.example.ui.components.LiquidGlassConfirmDialog
+import com.example.ui.components.PersonnelCardSkeletonList
+import com.example.ui.components.shouldShowCloudShimmer
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
@@ -368,11 +371,26 @@ fun RoomDatabaseScreen(
 
                                 if (filteredPersonnel.isEmpty()) {
                                     item {
-                                        EmptyDatabaseState(
-                                            isDarkMode = effectiveDark,
-                                            title = AppStrings.get("no_results", currentLang),
-                                            description = AppStrings.get("no_results_desc", currentLang)
-                                        )
+                                        if (shouldShowCloudShimmer(
+                                                isDataEmpty = personnelList.isEmpty(),
+                                                cloudSyncState = cloudSyncState
+                                            )
+                                        ) {
+                                            PersonnelCardSkeletonList(
+                                                count = 4,
+                                                isDark = effectiveDark,
+                                                cloudSyncState = cloudSyncState,
+                                                currentLang = currentLang,
+                                                onRetry = { viewModel.triggerManualCloudSync() },
+                                                testTag = "database_personnel_shimmer"
+                                            )
+                                        } else {
+                                            EmptyDatabaseState(
+                                                isDarkMode = effectiveDark,
+                                                title = AppStrings.get("no_results", currentLang),
+                                                description = AppStrings.get("no_results_desc", currentLang)
+                                            )
+                                        }
                                     }
                                 } else {
                                     items(filteredPersonnel, key = { it.id }) { person ->
@@ -404,11 +422,25 @@ fun RoomDatabaseScreen(
 
                                 if (filteredLeaves.isEmpty()) {
                                     item {
-                                        EmptyDatabaseState(
-                                            isDarkMode = effectiveDark,
-                                            title = AppStrings.get("room_no_leaves", currentLang),
-                                            description = AppStrings.get("room_no_leaves_desc", currentLang)
-                                        )
+                                        if (shouldShowCloudShimmer(
+                                                isDataEmpty = leavesList.isEmpty(),
+                                                cloudSyncState = cloudSyncState
+                                            )
+                                        ) {
+                                            DatabaseLeavesSkeletonList(
+                                                count = 4,
+                                                isDark = effectiveDark,
+                                                cloudSyncState = cloudSyncState,
+                                                currentLang = currentLang,
+                                                onRetry = { viewModel.triggerManualCloudSync() }
+                                            )
+                                        } else {
+                                            EmptyDatabaseState(
+                                                isDarkMode = effectiveDark,
+                                                title = AppStrings.get("room_no_leaves", currentLang),
+                                                description = AppStrings.get("room_no_leaves_desc", currentLang)
+                                            )
+                                        }
                                     }
                                 } else {
                                     items(filteredLeaves, key = { it.id }) { leave ->

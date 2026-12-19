@@ -546,14 +546,15 @@ fun SuperAdminConsolePanel(
                     }
 
                     if (isConsoleLoading) {
-                        Box(
+                        GenericListSkeleton(
+                            count = 4,
+                            isDark = effectiveDark,
+                            testTag = "super_admin_shimmer",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = primaryAccent)
-                        }
+                                .weight(1f)
+                                .padding(top = 4.dp)
+                        )
                     } else if (selectedTab == 2) {
                         SuperAdminErrorReportsTabContent(
                             errorReports = errorReports,
