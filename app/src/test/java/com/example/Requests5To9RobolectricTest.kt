@@ -15,14 +15,18 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppDatabase
+import com.example.data.LeaveRecord
 import com.example.data.Personnel
+import com.example.data.PersonnelCalendarCalculator
 import com.example.data.SettingsManager
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.components.AddNewLeaveDialog
 import com.example.ui.components.InAppUpdateDialog
+import com.example.ui.components.PersonnelDirectoryCalendarDialog
 import com.example.ui.components.UserPersonaPickerDialog
 import com.example.ui.components.UserPersonaSelectionScreen
+import java.util.Calendar
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -144,7 +148,7 @@ class Requests5To9RobolectricTest {
             Personnel.toStartOfDay(savedReturn),
             Personnel.toStartOfDay(savedStart)
         )
-        assertEquals(-18L, dutyCountdown)
+        assertEquals(-17L, dutyCountdown)
     }
 
     @Test
@@ -301,5 +305,75 @@ class Requests5To9RobolectricTest {
         composeRule.onNodeWithTag("user_persona_confirm_btn").assertIsNotEnabled()
         composeRule.onNodeWithTag("user_persona_sign_out_btn").assertIsDisplayed().performClick()
         assertTrue(signedOut)
+    }
+
+    @Test
+    fun leaveEligibilityCalendar_rendersUnifiedRibbonIncludingReturnDay() {
+        fun dateMillis(year: Int, monthZero: Int, day: Int): Long = Calendar.getInstance().apply {
+            set(year, monthZero, day, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        // 2026-01-05 (Mon) to 2026-01-08 (Thu) -> strictly inside the same week row, 4 inclusive days
+        val start = dateMillis(2026, Calendar.JANUARY, 5)
+        val returnDay = dateMillis(2026, Calendar.JANUARY, 8)
+        val today = dateMillis(2026, Calendar.JANUARY, 10)
+        val person = Personnel(
+            id = 401L,
+            fullName = "أحمد",
+            fullNameLatin = "Ahmed",
+            rank = "عريف - Caporal",
+            registrationNumber = "DZ-401",
+            startDateMillis = start,
+            returnDateMillis = returnDay,
+            isReturnedToDuty = true,
+            leaveType = "عطلة سنوية"
+        )
+        val leave = LeaveRecord(
+            id = 1L,
+            personnelId = person.id,
+            personnelName = person.fullName,
+            rank = person.rank,
+            registrationNumber = person.registrationNumber,
+            leaveType = "عطلة سنوية",
+            startDateMillis = start,
+            returnDateMillis = returnDay,
+            durationDays = Personnel.inclusiveLeaveDays(start, returnDay)
+        )
+        assertEquals(4L, leave.durationDays)
+
+        val intervals = PersonnelCalendarCalculator.buildLeaveIntervals(person, listOf(leave))
+        assertEquals(1, intervals.size)
+        assertTrue("Return day must be included in unified ribbon", intervals.first().containsInclusiveRibbonDay(returnDay))
+
+        composeRule.setContent {
+            MyApplicationTheme(darkTheme = true) {
+                PersonnelDirectoryCalendarDialog(
+                    allPersonnel = listOf(person),
+                    allLeaves = listOf(leave),
+                    initialPersonnel = person,
+                    dutyThresholdDays = 45,
+                    todayMillis = today,
+                    isDarkMode = true,
+                    currentLang = AppLanguage.ENGLISH,
+                    isReadOnly = false,
+                    isNoScreenshotEnabled = false,
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Find the single contiguous horizontal ribbon covering columns of Jan 5..8 (same week row, 4-day span)
+        val matchingRibbons = (0..5).flatMap { weekIdx ->
+            (0..6).mapNotNull { startCol ->
+                val endCol = startCol + 3
+                if (endCol > 6) null
+                else composeRule.onAllNodesWithTag("calendar_ribbon_REGULAR_${weekIdx}_${startCol}_${endCol}")
+                    .fetchSemanticsNodes()
+                    .takeIf { it.isNotEmpty() }
+            }
+        }
+        assertEquals("Expected exactly one unified 4-day ribbon merging return day", 1, matchingRibbons.size)
     }
 }

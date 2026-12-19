@@ -20,6 +20,11 @@ data class CalendarLeaveInterval(
     fun isReturnDayOnly(dayStart: Long): Boolean {
         return startDay < returnDay && dayStart == returnDay
     }
+
+    /** Inclusive range [startDay, returnDay] used for unified horizontal calendar ribbon rendering. */
+    fun containsInclusiveRibbonDay(dayStart: Long): Boolean {
+        return dayStart in startDay..returnDay
+    }
 }
 
 data class CalendarDayEvaluation(

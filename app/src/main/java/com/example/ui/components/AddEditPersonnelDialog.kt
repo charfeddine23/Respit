@@ -233,7 +233,7 @@ fun AddEditPersonnelDialog(
     }
     var returnDateMillis by remember(personnelToEdit?.id) {
         mutableLongStateOf(
-            if (hasInitialLeave) personnelToEdit.returnDateMillis else getOffsetMillis(Personnel.toStartOfDay(now), 10)
+            if (hasInitialLeave) personnelToEdit.returnDateMillis else getOffsetMillis(Personnel.toStartOfDay(now), 9)
         )
     }
     var leaveType by remember(personnelToEdit?.id) {
@@ -1799,7 +1799,7 @@ private fun OptionalLeaveEditorDialog(
     }
     var draftReturnMillis by remember {
         mutableLongStateOf(
-            if (initialReturnMillis > 0L) initialReturnMillis else getOffsetMillis(draftStartMillis, 10)
+            if (initialReturnMillis > 0L) initialReturnMillis else getOffsetMillis(draftStartMillis, 9)
         )
     }
 
@@ -1815,7 +1815,7 @@ private fun OptionalLeaveEditorDialog(
                 c.set(Calendar.MILLISECOND, 0)
                 draftStartMillis = c.timeInMillis
                 if (draftReturnMillis < draftStartMillis) {
-                    draftReturnMillis = getOffsetMillis(draftStartMillis, 10)
+                    draftReturnMillis = getOffsetMillis(draftStartMillis, 9)
                 }
             },
             startCal.get(Calendar.YEAR),
@@ -2108,7 +2108,7 @@ private fun OptionalLeaveEditorDialog(
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             draftReturnMillis = getOffsetMillis(
                                                                 draftStartMillis,
-                                                                days.coerceAtLeast(1)
+                                                                (days.coerceAtLeast(1) - 1).coerceAtLeast(0)
                                                             )
                                                         }
                                                     )

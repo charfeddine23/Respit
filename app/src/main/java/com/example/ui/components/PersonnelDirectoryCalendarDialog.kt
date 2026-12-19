@@ -696,106 +696,220 @@ fun PersonnelDirectoryCalendarDialog(
                                 }
                             }
 
-                            // Day Grid
+                            // Day Grid with unified horizontal leave ribbons (including return day)
                             val eligibleMilestoneDay = baselineTodayEval?.projectedEligibleDateMillis
-                            monthCells.chunked(7).forEach { week ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            monthCells.chunked(7).forEachIndexed { weekIndex, week ->
+                                val dayKinds = week.map { dayMillis ->
+                                    when {
+                                        dayMillis == null -> CalendarRibbonKind.NONE
+                                        intervals.any { !it.isShortLeave && it.containsInclusiveRibbonDay(dayMillis) } -> CalendarRibbonKind.REGULAR
+                                        intervals.any { it.isShortLeave && it.containsInclusiveRibbonDay(dayMillis) } -> CalendarRibbonKind.SHORT
+                                        else -> CalendarRibbonKind.NONE
+                                    }
+                                }
+                                val ribbonRuns = buildList {
+                                    var col = 0
+                                    while (col < dayKinds.size) {
+                                        val kind = dayKinds[col]
+                                        var endCol = col
+                                        while (endCol + 1 < dayKinds.size && dayKinds[endCol + 1] == kind) {
+                                            endCol++
+                                        }
+                                        add(CalendarRibbonRun(kind = kind, startCol = col, endCol = endCol))
+                                        col = endCol + 1
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    week.forEach { dayMillis ->
-                                        if (dayMillis == null) {
-                                            Spacer(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(42.dp)
-                                            )
-                                        } else {
-                                            val c = Calendar.getInstance().apply { timeInMillis = dayMillis }
-                                            val dayNum = c.get(Calendar.DAY_OF_MONTH)
-                                            val monthNum = c.get(Calendar.MONTH) + 1
-                                            val yearNum = c.get(Calendar.YEAR)
-
-                                            val isSelected = dayMillis == selectedDayMillis
-                                            val isToday = dayMillis == todayStart
-                                            val isRegularLeave = intervals.any { !it.isShortLeave && it.containsLeaveDay(dayMillis) }
-                                            val isShortLeave = intervals.any { it.isShortLeave && it.containsLeaveDay(dayMillis) }
-                                            val isReturnDay = intervals.any { it.isReturnDayOnly(dayMillis) }
-                                            val isEligibleDay = eligibleMilestoneDay != null && dayMillis == eligibleMilestoneDay
-
-                                            val cellBg = when {
-                                                isSelected -> null // Uses gradient brush
-                                                isRegularLeave -> SkyLeaveBlue.copy(alpha = if (effectiveDark) 0.28f else 0.18f)
-                                                isShortLeave -> CyanGlow.copy(alpha = if (effectiveDark) 0.22f else 0.16f)
-                                                else -> Color.Transparent
-                                            }
-                                            val cellBorder = when {
-                                                isSelected -> null
-                                                isEligibleDay -> BorderStroke(1.8.dp, EmeraldSuccess)
-                                                isToday -> BorderStroke(1.6.dp, accent)
-                                                else -> null
-                                            }
-                                            val numColor = when {
-                                                isSelected -> Color.White
-                                                isRegularLeave -> if (effectiveDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
-                                                isShortLeave -> if (effectiveDark) Color(0xFF67E8F9) else Color(0xFF0E7490)
-                                                else -> textPrimary
-                                            }
-
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .minimumInteractiveComponentSize()
-                                                    .height(42.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .then(
-                                                        if (isSelected) {
-                                                            Modifier
-                                                                .shadow(4.dp, RoundedCornerShape(12.dp))
-                                                                .background(
-                                                                    Brush.linearGradient(listOf(CalendarLavenderLight, accentDeep))
-                                                                )
-                                                        } else if (cellBg != null) {
-                                                            Modifier.background(cellBg)
+                                    // Background Layer: ONE seamless horizontal pill band per contiguous run
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ribbonRuns.forEach { run ->
+                                            val spanWeight = (run.endCol - run.startCol + 1).toFloat()
+                                            if (run.kind == CalendarRibbonKind.NONE) {
+                                                Spacer(
+                                                    modifier = Modifier
+                                                        .weight(spanWeight)
+                                                        .height(34.dp)
+                                                )
+                                            } else {
+                                                val firstDay = week[run.startCol] ?: 0L
+                                                val lastDay = week[run.endCol] ?: 0L
+                                                val isRegular = run.kind == CalendarRibbonKind.REGULAR
+                                                val continuesFromPrevWeek = run.startCol == 0 && intervals.any { iv ->
+                                                    (if (isRegular) !iv.isShortLeave else iv.isShortLeave) &&
+                                                        firstDay > iv.startDay && firstDay <= iv.returnDay
+                                                }
+                                                val continuesIntoNextWeek = run.endCol == 6 && intervals.any { iv ->
+                                                    (if (isRegular) !iv.isShortLeave else iv.isShortLeave) &&
+                                                        lastDay >= iv.startDay && lastDay < iv.returnDay
+                                                }
+                                                val startRadius = if (continuesFromPrevWeek) 4.dp else 17.dp
+                                                val endRadius = if (continuesIntoNextWeek) 4.dp else 17.dp
+                                                val ribbonShape = RoundedCornerShape(
+                                                    topStart = startRadius,
+                                                    bottomStart = startRadius,
+                                                    topEnd = endRadius,
+                                                    bottomEnd = endRadius
+                                                )
+                                                val bandBrush = if (isRegular) {
+                                                    Brush.horizontalGradient(
+                                                        if (effectiveDark) {
+                                                            listOf(
+                                                                SkyLeaveBlue.copy(alpha = 0.24f),
+                                                                SkyLeaveBlue.copy(alpha = 0.34f),
+                                                                SkyLeaveBlue.copy(alpha = 0.24f)
+                                                            )
                                                         } else {
-                                                            Modifier
+                                                            listOf(
+                                                                SkyLeaveBlue.copy(alpha = 0.16f),
+                                                                SkyLeaveBlue.copy(alpha = 0.24f),
+                                                                SkyLeaveBlue.copy(alpha = 0.16f)
+                                                            )
                                                         }
                                                     )
-                                                    .then(
-                                                        if (cellBorder != null) {
-                                                            Modifier.border(cellBorder, RoundedCornerShape(12.dp))
+                                                } else {
+                                                    Brush.horizontalGradient(
+                                                        if (effectiveDark) {
+                                                            listOf(
+                                                                CyanGlow.copy(alpha = 0.20f),
+                                                                CyanGlow.copy(alpha = 0.30f),
+                                                                CyanGlow.copy(alpha = 0.20f)
+                                                            )
                                                         } else {
-                                                            Modifier
+                                                            listOf(
+                                                                CyanGlow.copy(alpha = 0.14f),
+                                                                CyanGlow.copy(alpha = 0.22f),
+                                                                CyanGlow.copy(alpha = 0.14f)
+                                                            )
                                                         }
                                                     )
-                                                    .clickable { selectedDayMillis = dayMillis }
-                                                    .testTag("calendar_day_${yearNum}_${monthNum}_${dayNum}"),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.Center
-                                                ) {
-                                                    Text(
-                                                        text = dayNum.toString(),
-                                                        fontSize = 12.5.sp,
-                                                        fontWeight = if (isSelected || isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                        color = numColor
-                                                    )
-                                                    if (isReturnDay || isShortLeave) {
-                                                        val dotColor = if (isSelected) {
-                                                            Color.White
-                                                        } else if (isReturnDay) {
-                                                            AmberWarning
-                                                        } else {
-                                                            Color(0xFF06B6D4)
-                                                        }
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(4.dp)
-                                                                .clip(CircleShape)
-                                                                .background(dotColor)
+                                                }
+                                                val bandBorderColor = if (isRegular) {
+                                                    SkyLeaveBlue.copy(alpha = if (effectiveDark) 0.45f else 0.36f)
+                                                } else {
+                                                    CyanGlow.copy(alpha = if (effectiveDark) 0.42f else 0.34f)
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(spanWeight)
+                                                        .padding(
+                                                            start = if (continuesFromPrevWeek) 0.dp else 2.dp,
+                                                            end = if (continuesIntoNextWeek) 0.dp else 2.dp
                                                         )
+                                                        .height(34.dp)
+                                                        .clip(ribbonShape)
+                                                        .background(bandBrush)
+                                                        .border(
+                                                            width = 1.dp,
+                                                            color = bandBorderColor,
+                                                            shape = ribbonShape
+                                                        )
+                                                        .testTag("calendar_ribbon_${run.kind.name}_${weekIndex}_${run.startCol}_${run.endCol}")
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Foreground Layer: Interactive day cells (numbers, return dot, today/eligible ring, selection pill)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        week.forEachIndexed { colIndex, dayMillis ->
+                                            if (dayMillis == null) {
+                                                Spacer(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(48.dp)
+                                                )
+                                            } else {
+                                                val c = Calendar.getInstance().apply { timeInMillis = dayMillis }
+                                                val dayNum = c.get(Calendar.DAY_OF_MONTH)
+                                                val monthNum = c.get(Calendar.MONTH) + 1
+                                                val yearNum = c.get(Calendar.YEAR)
+
+                                                val isSelected = dayMillis == selectedDayMillis
+                                                val isToday = dayMillis == todayStart
+                                                val bandKind = dayKinds[colIndex]
+                                                val isInRegularBand = bandKind == CalendarRibbonKind.REGULAR
+                                                val isInShortBand = bandKind == CalendarRibbonKind.SHORT
+                                                val isReturnDay = intervals.any { it.isReturnDayOnly(dayMillis) }
+                                                val isEligibleDay = eligibleMilestoneDay != null && dayMillis == eligibleMilestoneDay
+
+                                                val ringBorder = when {
+                                                    isSelected -> null
+                                                    isEligibleDay -> BorderStroke(1.8.dp, EmeraldSuccess)
+                                                    isToday -> BorderStroke(1.6.dp, accent)
+                                                    else -> null
+                                                }
+                                                val numColor = when {
+                                                    isSelected -> Color.White
+                                                    isInRegularBand -> if (effectiveDark) Color(0xFFBAE6FD) else Color(0xFF0369A1)
+                                                    isInShortBand -> if (effectiveDark) Color(0xFF67E8F9) else Color(0xFF0E7490)
+                                                    else -> textPrimary
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .minimumInteractiveComponentSize()
+                                                        .height(48.dp)
+                                                        .clickable { selectedDayMillis = dayMillis }
+                                                        .testTag("calendar_day_${yearNum}_${monthNum}_${dayNum}"),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(CircleShape)
+                                                            .then(
+                                                                if (isSelected) {
+                                                                    Modifier
+                                                                        .shadow(4.dp, CircleShape)
+                                                                        .background(
+                                                                            Brush.linearGradient(listOf(CalendarLavenderLight, accentDeep))
+                                                                        )
+                                                                } else {
+                                                                    Modifier
+                                                                }
+                                                            )
+                                                            .then(
+                                                                if (ringBorder != null) {
+                                                                    Modifier.border(ringBorder, CircleShape)
+                                                                } else {
+                                                                    Modifier
+                                                                }
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.Center
+                                                        ) {
+                                                            Text(
+                                                                text = dayNum.toString(),
+                                                                fontSize = 12.5.sp,
+                                                                fontWeight = if (isSelected || isToday || isInRegularBand || isInShortBand) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                                color = numColor
+                                                            )
+                                                            if (isReturnDay) {
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .size(4.dp)
+                                                                        .clip(CircleShape)
+                                                                        .background(if (isSelected) Color.White else AmberWarning)
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -873,3 +987,15 @@ private fun CalendarLegendDot(
         )
     }
 }
+
+private enum class CalendarRibbonKind {
+    NONE,
+    REGULAR,
+    SHORT
+}
+
+private data class CalendarRibbonRun(
+    val kind: CalendarRibbonKind,
+    val startCol: Int,
+    val endCol: Int
+)
