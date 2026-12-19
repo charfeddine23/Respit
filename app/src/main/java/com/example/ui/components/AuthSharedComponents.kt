@@ -97,7 +97,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DarkTealBorder
-import com.example.ui.theme.DarkTealSurface
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.GlassCardBorder
 import com.example.ui.theme.KufiArabicBrandFontFamily

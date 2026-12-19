@@ -35,7 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +66,6 @@ import com.example.ui.components.DashboardQuickActionRow
 import com.example.ui.components.GenericListSkeleton
 import com.example.ui.components.GoogleAccountAvatar
 import com.example.ui.components.HomeNextPermanenceCard
-import com.example.ui.components.ShimmerCloudStatusBanner
 import com.example.ui.components.StatisticsSection
 import com.example.ui.components.resolveUserNextPermanence
 import com.example.ui.components.shouldShowCloudShimmer
@@ -141,7 +140,7 @@ fun DashboardListPane(
     val directoryLavender = activeThemePreset?.primary ?: if (effectiveDark) Color(0xFFA5B4FC) else DirectoryLavenderTint
     val lavenderSoftBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
 
-    val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsState()
+    val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsStateWithLifecycle()
     val nextPermanenceStatus = remember(
         resolvedUserPersonnel,
         allPersonnelList,

@@ -143,6 +143,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_9_10,
                         MIGRATION_10_11
                     )
+                    .fallbackToDestructiveMigrationFrom(dropAllTables = false, 1, 2, 3)
                     .build()
                 INSTANCE = instance
                 instance

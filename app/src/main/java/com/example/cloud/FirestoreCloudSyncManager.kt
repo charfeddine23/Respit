@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
+import com.example.BuildConfig
 import com.example.data.LeaveRecord
 import com.example.data.PermanenceAssignment
 import com.example.data.Personnel
@@ -503,7 +504,7 @@ class FirestoreCloudSyncManager(
         if (currentAuthUid != expectedAuthUid) return
 
         scope.launch(Dispatchers.IO) {
-            Log.d(TAG, "Triggering cloud sync ($reason) for hostUid=$hostUid")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Triggering cloud sync ($reason)")
             reconcileWithCloud(db = db, uid = hostUid, isReadOnly = activeIsReadOnly)
         }
     }
@@ -547,7 +548,7 @@ class FirestoreCloudSyncManager(
                 errorMessage = null
             )
         }
-        Log.d(TAG, "Cloud sync session stopped ($reason)")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Cloud sync session stopped ($reason)")
     }
 
     suspend fun logUserAccess(entry: UserAccessLogEntry): Result<Unit> {

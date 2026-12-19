@@ -156,7 +156,7 @@ fun normalizeWilaya(raw: String?): String {
  * Ensures backward compatibility with existing databases and imports.
  */
 fun normalizeRank(raw: String?): String {
-    if (raw.isNullOrBlank()) return algerianRanks.last() // "جندي - Djoundi / Soldat"
+    if (raw.isNullOrBlank()) return algerianRanks.lastOrNull() ?: "جندي - Djoundi / Soldat"
     val trimmed = raw.trim()
 
     // 1. Exact match

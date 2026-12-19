@@ -7,4 +7,5 @@
     <exclude domain="database" path="personnel_leaves_db" />
     <exclude domain="database" path="personnel_leaves_db-wal" />
     <exclude domain="database" path="personnel_leaves_db-shm" />
+    <exclude domain="file" path="silent_error_queue.json" />
 </full-backup-content>

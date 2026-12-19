@@ -3,18 +3,12 @@ package com.example.ui.components
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,18 +23,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,10 +43,6 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,7 +52,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,7 +68,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -97,23 +79,18 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.LeaveStatus
 import com.example.data.Personnel
 import com.example.data.formatRank
@@ -122,7 +99,6 @@ import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalLiquidGlassOptics
-import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SkyLeaveBlue
@@ -209,155 +185,6 @@ fun Modifier.heroAtmosphericGlow(
         center = Offset(w * 0.84f, heroBandHeight * 0.34f),
         radius = w * 0.48f
     )
-}
-
-/**
- * Translucent Liquid Glass Hero Capsule matching AppBottomNavigationPanel's optical behavior
- * (live Android 12+ backdrop blur & frosted indigo glass by default, switching to full
- * AGSL Shader refraction + chromatic dispersion when Liquid Glass Lab is enabled).
- */
-@Composable
-fun HeroLiquidGlassCapsule(
-    modifier: Modifier = Modifier,
-    isDarkMode: Boolean,
-    activeAccent: Color,
-    isLiving: Boolean = false,
-    backdropLayer: GraphicsLayer? = null,
-    backdropOffsetInRoot: Offset = Offset.Zero,
-    content: @Composable BoxScope.() -> Unit
-) {
-    val optics = LocalLiquidGlassOptics.current.clamped()
-    val fullGlassActive = optics.isFullAppGlassEnabled
-    val capsuleRadiusDp = if (fullGlassActive) optics.cornerRadiusDp.coerceIn(16f, 34f).dp else 26.dp
-    val capsuleShape = RoundedCornerShape(capsuleRadiusDp)
-    var capsulePositionInRoot by remember { mutableStateOf(Offset.Zero) }
-
-    val supportsHardwareBlur = remember {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            !Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
-    }
-
-    val capsuleBreath = if (isLiving) {
-        val inf = rememberInfiniteTransition(label = "livingHeroCapsule")
-        val p by inf.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "heroCapsuleBreath"
-        )
-        p
-    } else 0f
-
-    val hasLiveBlur = backdropLayer != null && (supportsHardwareBlur || fullGlassActive)
-    val baseGlassColor = if (isDarkMode) Color(0xFF131836) else Color(0xFF2B2F5A)
-    val fillColor = if (fullGlassActive) {
-        baseGlassColor.copy(alpha = (0.20f + optics.tintScrim * 0.42f).coerceIn(0.20f, 0.62f))
-    } else {
-        baseGlassColor.copy(
-            alpha = if (hasLiveBlur) {
-                if (isDarkMode) 0.48f else 0.40f
-            } else {
-                if (isDarkMode) 0.62f else 0.54f
-            }
-        )
-    }
-
-    val borderBrush = if (fullGlassActive) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = (0.36f + optics.specularRim * 0.60f).coerceIn(0.28f, 0.98f)),
-                activeAccent.copy(alpha = (0.26f + optics.accentGlow * 0.52f).coerceIn(0.22f, 0.85f))
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isLiving) 0.34f + 0.14f * capsuleBreath else 0.34f),
-                activeAccent.copy(alpha = if (isLiving) 0.28f + 0.14f * capsuleBreath else 0.22f),
-                Color.White.copy(alpha = 0.14f)
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .shadow(
-                elevation = if (fullGlassActive) 12.dp else if (isLiving) 10.dp else 8.dp,
-                shape = capsuleShape,
-                clip = false,
-                ambientColor = Color(0x55090B1A),
-                spotColor = if (fullGlassActive || isLiving) activeAccent.copy(alpha = 0.30f) else Color(0x550B0F26)
-            )
-            .clip(capsuleShape)
-            .onGloballyPositioned { coords ->
-                capsulePositionInRoot = coords.positionInRoot()
-            }
-    ) {
-        if (backdropLayer != null && (supportsHardwareBlur || fullGlassActive)) {
-            val canvasModifier = if (fullGlassActive) {
-                Modifier
-                    .matchParentSize()
-                    .liquidGlassOpticsLayer(
-                        config = optics,
-                        tintColor = baseGlassColor,
-                        accentColor = activeAccent
-                    )
-            } else {
-                Modifier
-                    .matchParentSize()
-                    .blur(radius = if (isLiving) 22.dp else 18.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
-            }
-            Canvas(modifier = canvasModifier) {
-                val layerSize = backdropLayer.size
-                if (layerSize.width > 0 && layerSize.height > 0) {
-                    val dx = backdropOffsetInRoot.x - capsulePositionInRoot.x
-                    val dy = backdropOffsetInRoot.y - capsulePositionInRoot.y
-                    withTransform({
-                        translate(left = dx, top = dy)
-                    }) {
-                        drawLayer(backdropLayer)
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(fillColor)
-                .drawWithContent {
-                    drawContent()
-                    val sheenAlpha = if (fullGlassActive) {
-                        (0.24f + optics.specularRim * 0.45f).coerceIn(0.16f, 0.78f)
-                    } else {
-                        (if (isLiving) 0.34f + 0.14f * capsuleBreath else 0.30f)
-                    }
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = sheenAlpha),
-                                activeAccent.copy(alpha = sheenAlpha * 0.65f),
-                                Color.Transparent
-                            )
-                        ),
-                        start = Offset(size.width * 0.10f, 1.5.dp.toPx()),
-                        end = Offset(size.width * 0.90f, 1.5.dp.toPx()),
-                        strokeWidth = 1.6.dp.toPx()
-                    )
-                }
-                .border(
-                    width = if (fullGlassActive) (1.0f + optics.specularRim * 0.55f).dp else 1.dp,
-                    brush = borderBrush,
-                    shape = capsuleShape
-                )
-        )
-
-        content()
-    }
 }
 
 /**

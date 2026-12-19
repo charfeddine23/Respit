@@ -59,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,12 +91,10 @@ import com.example.data.algerianLeaveTypes
 import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.data.isShortLeaveType
-import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.PurpleAccent
-import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SyncDialogLiquidGlassWindow
 import com.example.ui.theme.liquidGlassDialogShell
@@ -254,6 +253,11 @@ fun AddNewLeaveDialog(
             returnCal.get(Calendar.MONTH),
             returnCal.get(Calendar.DAY_OF_MONTH)
         )
+    }
+
+    LaunchedEffect(isNoScreenshotEnabled, startDatePickerDialog, returnDatePickerDialog) {
+        WindowSecurityHelper.applySecureFlag(startDatePickerDialog, isNoScreenshotEnabled)
+        WindowSecurityHelper.applySecureFlag(returnDatePickerDialog, isNoScreenshotEnabled)
     }
 
     val filteredPersonnel = remember(personnelList, personnelSearchQuery, currentLang) {

@@ -7,7 +7,6 @@ import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.DateFormats
 import java.util.Calendar
-import java.util.Locale
 
 enum class LeaveStatus(
     val hexColor: Long

@@ -53,12 +53,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
@@ -74,7 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -91,9 +88,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -153,8 +148,6 @@ import com.example.ui.components.shouldShowCloudShimmer
 import com.example.cloud.AdminAccountStatus
 import com.example.cloud.SilentErrorReporter
 import com.example.ui.components.SideNavigationDrawerContent
-import com.example.ui.components.heroAtmosphericGlow
-import com.example.ui.components.rememberPersonnelHeroBrush
 import com.example.ui.components.stripLeadingEmojiPrefix
 import com.example.ui.components.windowWidthClassFor
 import com.example.ui.navigation.AuthPortalFlow
@@ -172,17 +165,14 @@ import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DynamicAuroraBackground
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.LiquidGlassDefaults
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.PurpleAccent
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.VibrantCyan
-import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.liquidGlassDialogShell
 import com.example.ui.theme.liquidGlassPanel
-import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.AppUpdateState
 import com.example.util.ExcelXlsxExporter
@@ -201,6 +191,9 @@ class MainActivity : FragmentActivity() {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(PersonnelViewModel::class.java)) {
+                    "Unknown ViewModel class: ${modelClass.name}"
+                }
                 return PersonnelViewModel(application) as T
             }
         }
@@ -285,11 +278,11 @@ class MainActivity : FragmentActivity() {
         // Enforce Maximum Security (No Screenshot) from very first frame when enabled
         WindowSecurityHelper.applySecureFlag(this, viewModel.isNoScreenshotEnabled.value)
         setContent {
-            val themeMode by viewModel.currentThemeMode.collectAsState()
-            val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsState()
-            val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsState()
-            val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
-            val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsState()
+            val themeMode by viewModel.currentThemeMode.collectAsStateWithLifecycle()
+            val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsStateWithLifecycle()
+            val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsStateWithLifecycle()
+            val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsStateWithLifecycle()
+            val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsStateWithLifecycle()
             val activeThemePreset = remember(selectedThemeEngineId) {
                 com.example.ui.theme.ThemeEngine.findById(selectedThemeEngineId)
             }
@@ -299,7 +292,7 @@ class MainActivity : FragmentActivity() {
                 viewModel.isDarkMode.value = isDarkTheme
             }
 
-            val currentLang by viewModel.currentLanguage.collectAsState()
+            val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
             val navSignal by openNotificationsSignal
             val notifPersonnelId by openNotificationPersonnelId
             val notifPermanence by openNotificationPermanence
@@ -361,26 +354,26 @@ fun LeaveTrackerMainApp(
     val context = LocalContext.current
     val authScope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
-    val currentAccessRole by viewModel.currentAccessRole.collectAsState()
-    val signedInUserEmail by viewModel.signedInUserEmail.collectAsState()
+    val currentAccessRole by viewModel.currentAccessRole.collectAsStateWithLifecycle()
+    val signedInUserEmail by viewModel.signedInUserEmail.collectAsStateWithLifecycle()
     val isReadOnlyUser = currentAccessRole == AppAccessRole.USER
 
     var firebaseUserEmail by remember { mutableStateOf(UserAuthHelper.currentSignedInEmail()) }
     var firebaseUserPhotoUrl by remember { mutableStateOf(UserAuthHelper.currentSignedInPhotoUrl()) }
 
-    val isLocked by viewModel.isLocked.collectAsState()
-    val currentThemeMode by viewModel.currentThemeMode.collectAsState()
-    val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsState()
+    val isLocked by viewModel.isLocked.collectAsStateWithLifecycle()
+    val currentThemeMode by viewModel.currentThemeMode.collectAsStateWithLifecycle()
+    val selectedThemeEngineId by viewModel.selectedThemeEngineId.collectAsStateWithLifecycle()
     val activeThemePreset = com.example.ui.theme.LocalThemePreset.current
-    val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val dutyThreshold by viewModel.dutyThresholdDays.collectAsState()
-    val lastUndo by viewModel.lastUndoAction.collectAsState()
-    val currentLang by viewModel.currentLanguage.collectAsState()
-    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
+    val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val dutyThreshold by viewModel.dutyThresholdDays.collectAsStateWithLifecycle()
+    val lastUndo by viewModel.lastUndoAction.collectAsStateWithLifecycle()
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsStateWithLifecycle()
     val effectiveNoScreenshot = isNoScreenshotEnabled
-    val isFitToScreenEnabled by viewModel.isFitToScreenEnabled.collectAsState()
-    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
+    val isFitToScreenEnabled by viewModel.isFitToScreenEnabled.collectAsStateWithLifecycle()
+    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
         val firebaseAuth = UserAuthHelper.authInstanceOrNull()
@@ -454,56 +447,56 @@ fun LeaveTrackerMainApp(
         viewModel.logoutAccessRole()
     }
 
-    val selectedUserPersonnelIdState by viewModel.selectedUserPersonnelId.collectAsState()
-    val personnelList by viewModel.filteredPersonnel.collectAsState()
-    val allPersonnelList by viewModel.allPersonnel.collectAsState()
-    val allLeavesList by viewModel.allLeaves.collectAsState()
-    val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsState()
-    val dutyReferenceMap by viewModel.dutyReferenceMap.collectAsState()
-    val lastShortLeaveMap by viewModel.lastShortLeaveMap.collectAsState()
-    val upcomingScheduledLeavesMap by viewModel.upcomingScheduledLeavesMap.collectAsState()
-    val stats by viewModel.stats.collectAsState()
-    val uniqueRanks by viewModel.uniqueRanks.collectAsState()
+    val selectedUserPersonnelIdState by viewModel.selectedUserPersonnelId.collectAsStateWithLifecycle()
+    val personnelList by viewModel.filteredPersonnel.collectAsStateWithLifecycle()
+    val allPersonnelList by viewModel.allPersonnel.collectAsStateWithLifecycle()
+    val allLeavesList by viewModel.allLeaves.collectAsStateWithLifecycle()
+    val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsStateWithLifecycle()
+    val dutyReferenceMap by viewModel.dutyReferenceMap.collectAsStateWithLifecycle()
+    val lastShortLeaveMap by viewModel.lastShortLeaveMap.collectAsStateWithLifecycle()
+    val upcomingScheduledLeavesMap by viewModel.upcomingScheduledLeavesMap.collectAsStateWithLifecycle()
+    val stats by viewModel.stats.collectAsStateWithLifecycle()
+    val uniqueRanks by viewModel.uniqueRanks.collectAsStateWithLifecycle()
 
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val recentSearches by viewModel.recentSearches.collectAsState()
-    val selectedRank by viewModel.selectedRank.collectAsState()
-    val selectedStatus by viewModel.selectedStatus.collectAsState()
-    val currentSort by viewModel.sortOption.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+    val selectedRank by viewModel.selectedRank.collectAsStateWithLifecycle()
+    val selectedStatus by viewModel.selectedStatus.collectAsStateWithLifecycle()
+    val currentSort by viewModel.sortOption.collectAsStateWithLifecycle()
 
-    val notificationsList by viewModel.notifications.collectAsState()
+    val notificationsList by viewModel.notifications.collectAsStateWithLifecycle()
     val notificationsCount = notificationsList.size
-    val todayMillis by viewModel.todayMillis.collectAsState()
-    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
-    val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsState()
-    val adminOwnPersonnel by viewModel.adminOwnPersonnel.collectAsState()
-    val cloudSelectionPersonnel by viewModel.cloudSelectionPersonnel.collectAsState()
-    val isCloudSelectionLoading by viewModel.isCloudSelectionLoading.collectAsState()
-    val cloudSelectionError by viewModel.cloudSelectionError.collectAsState()
-    val isDriveSyncEnabled by viewModel.isDriveSyncEnabled.collectAsState()
-    val lastDriveBackupTime by viewModel.lastDriveBackupTime.collectAsState()
-    val appUpdateState by viewModel.appUpdateState.collectAsState()
-    val showUpdateDialog by viewModel.showUpdateDialog.collectAsState()
-    val userNotificationHour by viewModel.userNotificationHour.collectAsState()
-    val userNotificationMinute by viewModel.userNotificationMinute.collectAsState()
-    val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsState()
-    val personnelViewMode by viewModel.personnelViewMode.collectAsState()
-    val userAccessLogs by viewModel.userAccessLogs.collectAsState()
-    val isUserAccessLogsLoading by viewModel.isUserAccessLogsLoading.collectAsState()
-    val workspaceConfig by viewModel.workspaceConfig.collectAsState()
-    val workspaceMembers by viewModel.workspaceMembers.collectAsState()
-    val isWorkspaceActionLoading by viewModel.isWorkspaceActionLoading.collectAsState()
-    val workspaceActionMessage by viewModel.workspaceActionMessage.collectAsState()
-    val userActivationKeyCode by viewModel.userActivationKeyCode.collectAsState()
-    val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsState()
-    val isSuperAdmin by viewModel.isSuperAdmin.collectAsState()
-    val adminAccessRequests by viewModel.adminAccessRequests.collectAsState()
-    val adminActivationCodes by viewModel.adminActivationCodes.collectAsState()
-    val approvedAdmins by viewModel.approvedAdmins.collectAsState()
-    val errorReports by viewModel.errorReports.collectAsState()
-    val isSuperAdminConsoleLoading by viewModel.isSuperAdminConsoleLoading.collectAsState()
-    val isSuperAdminActionLoading by viewModel.isSuperAdminActionLoading.collectAsState()
-    val superAdminActionMessage by viewModel.superAdminActionMessage.collectAsState()
+    val todayMillis by viewModel.todayMillis.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
+    val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsStateWithLifecycle()
+    val adminOwnPersonnel by viewModel.adminOwnPersonnel.collectAsStateWithLifecycle()
+    val cloudSelectionPersonnel by viewModel.cloudSelectionPersonnel.collectAsStateWithLifecycle()
+    val isCloudSelectionLoading by viewModel.isCloudSelectionLoading.collectAsStateWithLifecycle()
+    val cloudSelectionError by viewModel.cloudSelectionError.collectAsStateWithLifecycle()
+    val isDriveSyncEnabled by viewModel.isDriveSyncEnabled.collectAsStateWithLifecycle()
+    val lastDriveBackupTime by viewModel.lastDriveBackupTime.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
+    val userNotificationHour by viewModel.userNotificationHour.collectAsStateWithLifecycle()
+    val userNotificationMinute by viewModel.userNotificationMinute.collectAsStateWithLifecycle()
+    val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsStateWithLifecycle()
+    val personnelViewMode by viewModel.personnelViewMode.collectAsStateWithLifecycle()
+    val userAccessLogs by viewModel.userAccessLogs.collectAsStateWithLifecycle()
+    val isUserAccessLogsLoading by viewModel.isUserAccessLogsLoading.collectAsStateWithLifecycle()
+    val workspaceConfig by viewModel.workspaceConfig.collectAsStateWithLifecycle()
+    val workspaceMembers by viewModel.workspaceMembers.collectAsStateWithLifecycle()
+    val isWorkspaceActionLoading by viewModel.isWorkspaceActionLoading.collectAsStateWithLifecycle()
+    val workspaceActionMessage by viewModel.workspaceActionMessage.collectAsStateWithLifecycle()
+    val userActivationKeyCode by viewModel.userActivationKeyCode.collectAsStateWithLifecycle()
+    val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsStateWithLifecycle()
+    val isSuperAdmin by viewModel.isSuperAdmin.collectAsStateWithLifecycle()
+    val adminAccessRequests by viewModel.adminAccessRequests.collectAsStateWithLifecycle()
+    val adminActivationCodes by viewModel.adminActivationCodes.collectAsStateWithLifecycle()
+    val approvedAdmins by viewModel.approvedAdmins.collectAsStateWithLifecycle()
+    val errorReports by viewModel.errorReports.collectAsStateWithLifecycle()
+    val isSuperAdminConsoleLoading by viewModel.isSuperAdminConsoleLoading.collectAsStateWithLifecycle()
+    val isSuperAdminActionLoading by viewModel.isSuperAdminActionLoading.collectAsStateWithLifecycle()
+    val superAdminActionMessage by viewModel.superAdminActionMessage.collectAsStateWithLifecycle()
     val pendingAdminRequestsCount = remember(adminAccessRequests) {
         adminAccessRequests.count { it.status == AdminAccountStatus.PENDING }
     }
@@ -661,9 +654,9 @@ fun LeaveTrackerMainApp(
             }
         }
     }
-    val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsState()
-    val trashedPersonnel by viewModel.trashedPersonnel.collectAsState()
-    val trashedCount by viewModel.trashedCount.collectAsState()
+    val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsStateWithLifecycle()
+    val trashedPersonnel by viewModel.trashedPersonnel.collectAsStateWithLifecycle()
+    val trashedCount by viewModel.trashedCount.collectAsStateWithLifecycle()
 
     LaunchedEffect(swipeUndoTicket) {
         if (lastSwipeDeletedPerson != null) {

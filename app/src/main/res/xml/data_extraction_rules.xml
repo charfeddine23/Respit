@@ -8,6 +8,7 @@
         <exclude domain="database" path="personnel_leaves_db" />
         <exclude domain="database" path="personnel_leaves_db-wal" />
         <exclude domain="database" path="personnel_leaves_db-shm" />
+        <exclude domain="file" path="silent_error_queue.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="app_saved_credentials_vault.xml" />
@@ -17,5 +18,6 @@
         <exclude domain="database" path="personnel_leaves_db" />
         <exclude domain="database" path="personnel_leaves_db-wal" />
         <exclude domain="database" path="personnel_leaves_db-shm" />
+        <exclude domain="file" path="silent_error_queue.json" />
     </device-transfer>
 </data-extraction-rules>

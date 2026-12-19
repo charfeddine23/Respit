@@ -85,6 +85,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1839,6 +1840,11 @@ private fun OptionalLeaveEditorDialog(
             returnCal.get(Calendar.MONTH),
             returnCal.get(Calendar.DAY_OF_MONTH)
         )
+    }
+
+    LaunchedEffect(isNoScreenshotEnabled, startDatePickerDialog, returnDatePickerDialog) {
+        WindowSecurityHelper.applySecureFlag(startDatePickerDialog, isNoScreenshotEnabled)
+        WindowSecurityHelper.applySecureFlag(returnDatePickerDialog, isNoScreenshotEnabled)
     }
 
     val draftTotalDays = remember(draftStartMillis, draftReturnMillis) {

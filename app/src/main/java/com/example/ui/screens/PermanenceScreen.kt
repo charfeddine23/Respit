@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -62,7 +61,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,7 +70,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +79,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -122,7 +119,6 @@ import com.example.ui.theme.SyncDialogLiquidGlassWindow
 import com.example.ui.theme.VibrantCyan
 import com.example.ui.theme.liquidGlass
 import com.example.ui.theme.liquidGlassDialogShell
-import com.example.ui.theme.liquidGlassPanel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.SyncDialogSecureWindow
@@ -194,9 +190,9 @@ fun PermanenceScreen(
     BackHandler { onBack() }
 
     val context = LocalContext.current
-    val currentLang by viewModel.currentLanguage.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
-    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsStateWithLifecycle()
     val animationsEnabled = LocalAnimationsEnabled.current
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
@@ -206,15 +202,15 @@ fun PermanenceScreen(
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
 
-    val selectedYearMonth by viewModel.selectedPermanenceYearMonth.collectAsState()
-    val storedSummary by viewModel.permanenceMonthSummary.collectAsState()
-    val vmTodayMillis by viewModel.todayMillis.collectAsState()
-    val allPersonnel by viewModel.allPersonnel.collectAsState()
-    val allLeaves by viewModel.allLeaves.collectAsState()
-    val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsState()
-    val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsState()
-    val isPermanenceRefreshing by viewModel.isPermanenceRefreshing.collectAsState()
-    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
+    val selectedYearMonth by viewModel.selectedPermanenceYearMonth.collectAsStateWithLifecycle()
+    val storedSummary by viewModel.permanenceMonthSummary.collectAsStateWithLifecycle()
+    val vmTodayMillis by viewModel.todayMillis.collectAsStateWithLifecycle()
+    val allPersonnel by viewModel.allPersonnel.collectAsStateWithLifecycle()
+    val allLeaves by viewModel.allLeaves.collectAsStateWithLifecycle()
+    val allPermanenceAssignments by viewModel.allPermanenceAssignments.collectAsStateWithLifecycle()
+    val customOrderIds by viewModel.permanenceCustomOrderIds.collectAsStateWithLifecycle()
+    val isPermanenceRefreshing by viewModel.isPermanenceRefreshing.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
 
     val todayStart = remember(vmTodayMillis) { Personnel.toStartOfDay(vmTodayMillis) }
     val currentActiveYearMonth = remember(todayStart) {

@@ -96,10 +96,10 @@ private data class DutyBlock(
     val carryCandidatePersonnelId: Long? = null,
     val lookaheadNextMonthMillis: List<Long> = emptyList()
 ) {
-    val startDay: Int get() = days.first()
-    val endDay: Int get() = days.last()
-    val startMillis: Long get() = dayMillisList.first()
-    val endMillis: Long get() = dayMillisList.last()
+    val startDay: Int get() = days.firstOrNull() ?: 0
+    val endDay: Int get() = days.lastOrNull() ?: 0
+    val startMillis: Long get() = dayMillisList.firstOrNull() ?: 0L
+    val endMillis: Long get() = dayMillisList.lastOrNull() ?: 0L
     val length: Int get() = days.size
 }
 

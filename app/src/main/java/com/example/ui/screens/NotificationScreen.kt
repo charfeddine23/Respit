@@ -65,7 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,20 +130,20 @@ fun NotificationScreen(
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val currentLang by viewModel.currentLanguage.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val activePreset = LocalThemePreset.current
     val effectiveDark = activePreset?.isDark ?: isDarkMode
     val primaryAccent = activePreset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
     val secondaryAccent = activePreset?.secondary ?: RoyalBlueAccent
     val textPrimary = activePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = activePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-    val notifications by viewModel.notifications.collectAsState()
-    val allPersonnel by viewModel.allPersonnel.collectAsState()
-    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
-    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
-    val currentAccessRole by viewModel.currentAccessRole.collectAsState()
-    val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsState()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val allPersonnel by viewModel.allPersonnel.collectAsStateWithLifecycle()
+    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsStateWithLifecycle()
+    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsStateWithLifecycle()
+    val currentAccessRole by viewModel.currentAccessRole.collectAsStateWithLifecycle()
+    val selectedUserPersonnel by viewModel.selectedUserPersonnel.collectAsStateWithLifecycle()
 
     var showClearAllConfirmDialog by remember { mutableStateOf(false) }
     var selectedNotificationForPopup by remember { mutableStateOf<AppNotification?>(null) }

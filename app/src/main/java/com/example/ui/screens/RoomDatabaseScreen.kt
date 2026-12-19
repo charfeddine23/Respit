@@ -61,11 +61,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -147,18 +146,18 @@ fun RoomDatabaseScreen(
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val currentLang by viewModel.currentLanguage.collectAsState()
-    val isDarkMode by viewModel.isDarkMode.collectAsState()
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val activePreset = LocalThemePreset.current
     val effectiveDark = activePreset?.isDark ?: isDarkMode
     val primaryAccent = activePreset?.primary ?: if (effectiveDark) CyanGlow else RoyalBlueAccent
     val secondaryAccent = activePreset?.secondary ?: VibrantCyan
 
-    val personnelList by viewModel.allPersonnel.collectAsState()
-    val leavesList by viewModel.allLeaves.collectAsState()
-    val personnelCount by viewModel.personnelCount.collectAsState()
-    val leavesCount by viewModel.leavesCount.collectAsState()
-    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
+    val personnelList by viewModel.allPersonnel.collectAsStateWithLifecycle()
+    val leavesList by viewModel.allLeaves.collectAsStateWithLifecycle()
+    val personnelCount by viewModel.personnelCount.collectAsStateWithLifecycle()
+    val leavesCount by viewModel.leavesCount.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -167,8 +166,8 @@ fun RoomDatabaseScreen(
 
     val textPrimary = activePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
     val textSecondary = activePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
-    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
+    val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsStateWithLifecycle()
+    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
     val excelExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(

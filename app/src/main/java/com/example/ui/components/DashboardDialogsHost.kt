@@ -6,7 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.example.data.LeaveRecord
@@ -448,9 +448,9 @@ fun DashboardDialogsHost(
         )
     }
 
-    val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsState()
-    val adminOwnPersonnelIdState by viewModel.adminOwnPersonnelId.collectAsState()
-    val claimedByOtherIds by viewModel.claimedByOtherPersonnelIds.collectAsState()
+    val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsStateWithLifecycle()
+    val adminOwnPersonnelIdState by viewModel.adminOwnPersonnelId.collectAsStateWithLifecycle()
+    val claimedByOtherIds by viewModel.claimedByOtherPersonnelIds.collectAsStateWithLifecycle()
     val isMandatoryUserSelection = isReadOnlyUser &&
         !isUserPersonaLockedState &&
         (

@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,8 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,22 +58,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CoralRedAccent
-import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DarkTealBorder
 import com.example.ui.theme.GlassCardBorder
 import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.RoyalBlueAccent
-import com.example.ui.theme.SeriesAmberStart
-import com.example.ui.theme.SeriesBlueStart
-import com.example.ui.theme.SeriesCyanEnd
-import com.example.ui.theme.SeriesEmeraldEnd
-import com.example.ui.theme.SeriesEmeraldStart
-import com.example.ui.theme.SeriesOrangeEnd
-import com.example.ui.theme.SeriesPurpleStart
-import com.example.ui.theme.SeriesTealStart
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
-import com.example.ui.theme.VibrantCyan
 import com.example.ui.theme.liquidGlass
 import com.example.util.AppLanguage
 import com.example.util.AppStrings

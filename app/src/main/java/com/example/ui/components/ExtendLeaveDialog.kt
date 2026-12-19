@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -143,6 +144,11 @@ fun ExtendLeaveDialog(
     var addedDays by remember { mutableIntStateOf(3) }
     var daysInputText by remember { mutableStateOf("3") }
     var reasonNote by remember { mutableStateOf("") }
+    var activeDatePicker by remember { mutableStateOf<DatePickerDialog?>(null) }
+
+    LaunchedEffect(isNoScreenshotEnabled, activeDatePicker) {
+        WindowSecurityHelper.applySecureFlag(activeDatePicker, isNoScreenshotEnabled)
+    }
 
     val newReturnMillis = remember(currentReturnMillis, addedDays) {
         addCalendarDaysNormalized(currentReturnMillis, addedDays.coerceAtLeast(1))
@@ -583,6 +589,12 @@ fun ExtendLeaveDialog(
                                                     cal.get(Calendar.DAY_OF_MONTH)
                                                 )
                                                 picker.datePicker.minDate = addCalendarDaysNormalized(currentReturnMillis, 1)
+                                                picker.setOnDismissListener {
+                                                    if (activeDatePicker === picker) {
+                                                        activeDatePicker = null
+                                                    }
+                                                }
+                                                activeDatePicker = picker
                                                 WindowSecurityHelper.applySecureFlag(picker, isNoScreenshotEnabled)
                                                 picker.show()
                                             },

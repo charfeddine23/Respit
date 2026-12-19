@@ -10,6 +10,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
+import com.example.BuildConfig
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -84,13 +85,13 @@ object UserAuthHelper {
                 }
                 onSuccess(user.email ?: cleanEmail)
             } catch (e: FirebaseAuthException) {
-                Log.w(TAG, "Email sign-in failed [${e.errorCode}]: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Email sign-in failed [${e.errorCode}]")
                 onError(e.errorCode, e.localizedMessage)
             } catch (e: FirebaseNetworkException) {
-                Log.w(TAG, "Email sign-in network error: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Email sign-in network error")
                 onError("ERROR_NETWORK_REQUEST_FAILED", e.localizedMessage)
             } catch (e: Exception) {
-                Log.e(TAG, "Email sign-in failed", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "Email sign-in failed: ${e::class.java.simpleName}")
                 onError(null, e.localizedMessage)
             }
         }
@@ -111,13 +112,13 @@ object UserAuthHelper {
                     .await()
                 onSuccess(result.user?.email ?: currentSignedInEmail() ?: cleanEmail)
             } catch (e: FirebaseAuthException) {
-                Log.w(TAG, "Email registration failed [${e.errorCode}]: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Email registration failed [${e.errorCode}]")
                 onError(e.errorCode, e.localizedMessage)
             } catch (e: FirebaseNetworkException) {
-                Log.w(TAG, "Email registration network error: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Email registration network error")
                 onError("ERROR_NETWORK_REQUEST_FAILED", e.localizedMessage)
             } catch (e: Exception) {
-                Log.e(TAG, "Email registration failed", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "Email registration failed: ${e::class.java.simpleName}")
                 onError(null, e.localizedMessage)
             }
         }
@@ -135,13 +136,13 @@ object UserAuthHelper {
                 Firebase.auth.sendPasswordResetEmail(cleanEmail).await()
                 onSuccess()
             } catch (e: FirebaseAuthException) {
-                Log.w(TAG, "Password reset failed [${e.errorCode}]: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Password reset failed [${e.errorCode}]")
                 onError(e.errorCode, e.localizedMessage)
             } catch (e: FirebaseNetworkException) {
-                Log.w(TAG, "Password reset network error: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Password reset network error")
                 onError("ERROR_NETWORK_REQUEST_FAILED", e.localizedMessage)
             } catch (e: Exception) {
-                Log.e(TAG, "Password reset failed", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "Password reset failed: ${e::class.java.simpleName}")
                 onError(null, e.localizedMessage)
             }
         }
@@ -273,16 +274,16 @@ object UserAuthHelper {
                     onAuthError(null)
                 }
             } catch (e: GetCredentialCancellationException) {
-                Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Google Sign-In flow cancelled or dismissed")
                 onAuthCancelled()
             } catch (e: FirebaseNetworkException) {
-                Log.w(TAG, "Google Sign-In network error: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "Google Sign-In network error")
                 onAuthError("ERROR_NETWORK_REQUEST_FAILED")
             } catch (e: NoCredentialException) {
-                Log.w(TAG, "No Google credential available: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.w(TAG, "No Google credential available")
                 onAuthError(e.localizedMessage)
             } catch (e: Exception) {
-                Log.e(TAG, "Google Sign-In failed", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "Google Sign-In failed: ${e::class.java.simpleName}")
                 onAuthError(e.localizedMessage)
             }
         }
@@ -302,7 +303,7 @@ object UserAuthHelper {
                 try {
                     credentialManager.clearCredentialState(ClearCredentialStateRequest())
                 } catch (e: Exception) {
-                    Log.w(TAG, "Failed to clear credential state: ${e.message}")
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear credential state: ${e::class.java.simpleName}")
                 } finally {
                     cachedGooglePhotoUrl = null
                     runCatching { Firebase.auth.signOut() }

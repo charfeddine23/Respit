@@ -68,7 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -157,16 +157,16 @@ fun AnalyticsDashboardScreen(
     BackHandler { onBack() }
 
     val haptic = LocalHapticFeedback.current
-    val currentLang by viewModel.currentLanguage.collectAsState()
-    val isDarkModeState by viewModel.isDarkMode.collectAsState()
+    val currentLang by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val isDarkModeState by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val activePreset = LocalThemePreset.current
     val isDarkMode = activePreset?.isDark ?: isDarkModeState
     val primaryAccent = activePreset?.primary ?: if (isDarkMode) CyanGlow else VibrantCyan
     val secondaryAccent = activePreset?.secondary ?: RoyalBlueAccent
-    val animationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsState()
-    val dutyThreshold by viewModel.dutyThresholdDays.collectAsState()
-    val report by viewModel.analyticsReport.collectAsState()
-    val cloudSyncState by viewModel.cloudSyncState.collectAsState()
+    val animationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsStateWithLifecycle()
+    val dutyThreshold by viewModel.dutyThresholdDays.collectAsStateWithLifecycle()
+    val report by viewModel.analyticsReport.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
 
     var activeSectionTab by rememberSaveable { mutableStateOf(AnalyticsSectionTab.OVERVIEW) }
     var chartMetric by rememberSaveable { mutableStateOf(MonthlyChartMetric.COUNT) }

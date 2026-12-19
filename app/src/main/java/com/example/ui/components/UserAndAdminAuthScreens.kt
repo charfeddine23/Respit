@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -84,7 +83,6 @@ import com.example.ui.UserActivationUiState
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DynamicAuroraBackground
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent

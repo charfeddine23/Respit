@@ -65,6 +65,7 @@ internal class SavedCredentialVault(private val context: Context) {
 
     private fun encryptPayload(plainText: String): String {
         val (key, isKeystoreBacked) = getOrCreateSecretKey()
+            ?: throw IllegalStateException("Secure keystore unavailable")
         val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
         if (isKeystoreBacked) {
             cipher.init(Cipher.ENCRYPT_MODE, key)
@@ -84,14 +85,19 @@ internal class SavedCredentialVault(private val context: Context) {
         if (parts.size != 2) return null
         val iv = Base64.decode(parts[0], Base64.NO_WRAP)
         val cipherBytes = Base64.decode(parts[1], Base64.NO_WRAP)
-        val (key, _) = getOrCreateSecretKey()
+        val (key, _) = getOrCreateSecretKey() ?: return null
         val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         val plainBytes = cipher.doFinal(cipherBytes)
         return String(plainBytes, Charsets.UTF_8)
     }
 
-    private fun getOrCreateSecretKey(): Pair<SecretKey, Boolean> {
+    private fun isRobolectricTestRuntime(): Boolean {
+        return Build.FINGERPRINT.equals("robolectric", ignoreCase = true) ||
+            Build.HARDWARE.equals("robolectric", ignoreCase = true)
+    }
+
+    private fun getOrCreateSecretKey(): Pair<SecretKey, Boolean>? {
         val keystoreKey = runCatching {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
@@ -115,7 +121,11 @@ internal class SavedCredentialVault(private val context: Context) {
             }
         }.getOrNull()
         if (keystoreKey != null) return keystoreKey to true
-        return getOrCreateFallbackKey() to false
+        return if (isRobolectricTestRuntime()) {
+            getOrCreateFallbackKey() to false
+        } else {
+            null
+        }
     }
 
     private fun getOrCreateFallbackKey(): SecretKey {

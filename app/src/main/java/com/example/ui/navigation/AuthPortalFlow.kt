@@ -3,7 +3,7 @@ package com.example.ui.navigation
 import android.util.Patterns
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,15 +58,15 @@ fun AuthPortalFlow(
     var authInfoMessage by remember { mutableStateOf<String?>(null) }
     var rememberUserSession by rememberSaveable { mutableStateOf(true) }
 
-    val isUserLoginSavedState by viewModel.isUserLoginSaved.collectAsState()
-    val isAdminLoginSavedState by viewModel.isAdminLoginSaved.collectAsState()
-    val selectedUserPersonnelIdState by viewModel.selectedUserPersonnelId.collectAsState()
-    val signedInUserEmailState by viewModel.signedInUserEmail.collectAsState()
-    val userActivationState by viewModel.userActivationState.collectAsState()
-    val userRevokedNotice by viewModel.userRevokedNotice.collectAsState()
-    val adminActivationState by viewModel.adminActivationState.collectAsState()
-    val adminRevokedNoticeKey by viewModel.adminRevokedNoticeKey.collectAsState()
-    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsState()
+    val isUserLoginSavedState by viewModel.isUserLoginSaved.collectAsStateWithLifecycle()
+    val isAdminLoginSavedState by viewModel.isAdminLoginSaved.collectAsStateWithLifecycle()
+    val selectedUserPersonnelIdState by viewModel.selectedUserPersonnelId.collectAsStateWithLifecycle()
+    val signedInUserEmailState by viewModel.signedInUserEmail.collectAsStateWithLifecycle()
+    val userActivationState by viewModel.userActivationState.collectAsStateWithLifecycle()
+    val userRevokedNotice by viewModel.userRevokedNotice.collectAsStateWithLifecycle()
+    val adminActivationState by viewModel.adminActivationState.collectAsStateWithLifecycle()
+    val adminRevokedNoticeKey by viewModel.adminRevokedNoticeKey.collectAsStateWithLifecycle()
+    val isNoScreenshotEnabled by viewModel.isNoScreenshotEnabled.collectAsStateWithLifecycle()
 
     fun clearAuthFeedback() {
         authErrorMessage = null
@@ -364,9 +364,9 @@ fun AuthPortalFlow(
             )
         }
         AuthPortalStep.USER_SELECT_PERSONNEL -> {
-            val cloudSelectionPersonnel by viewModel.cloudSelectionPersonnel.collectAsState()
-            val isCloudSelectionLoading by viewModel.isCloudSelectionLoading.collectAsState()
-            val cloudSelectionError by viewModel.cloudSelectionError.collectAsState()
+            val cloudSelectionPersonnel by viewModel.cloudSelectionPersonnel.collectAsStateWithLifecycle()
+            val isCloudSelectionLoading by viewModel.isCloudSelectionLoading.collectAsStateWithLifecycle()
+            val cloudSelectionError by viewModel.cloudSelectionError.collectAsStateWithLifecycle()
             UserPersonaSelectionScreen(
                 currentLang = currentLang,
                 isDarkMode = isDarkMode,

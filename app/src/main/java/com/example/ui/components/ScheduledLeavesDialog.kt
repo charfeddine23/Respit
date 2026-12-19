@@ -58,7 +58,6 @@ import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.PurpleAccent
-import com.example.ui.theme.RedDanger
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.SyncDialogLiquidGlassWindow

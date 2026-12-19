@@ -45,6 +45,15 @@ object LeaveNotificationHelper {
     private const val COLOR_EMERALD = 0xFF10B981.toInt()
     private const val COLOR_TEAL = 0xFF059669.toInt()
 
+    private fun stableNotificationId(personnelId: Long, slot: Int): Int {
+        var z = personnelId * 0x9E3779B97F4A7C15UL.toLong() + slot.toLong() * 0xBF58476D1CE4E5B9UL.toLong()
+        z = (z xor (z ushr 30)) * 0xBF58476D1CE4E5B9UL.toLong()
+        z = (z xor (z ushr 27)) * 0x94D049BB133111EBUL.toLong()
+        z = z xor (z ushr 31)
+        val positive = (z and 0x7FFFFFFFL).toInt()
+        return if (positive < 100_000) positive + 100_000 else positive
+    }
+
     fun createNotificationChannel(context: Context, langCode: String = "ar") {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notificationManager =
@@ -207,7 +216,7 @@ object LeaveNotificationHelper {
         val leaveTypeStr = formatLeaveType(personnel.leaveType, appLang)
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
 
-        val pendingIntent = buildContentPendingIntent(context, personnel.id.toInt() + 1000, personnel.id)
+        val pendingIntent = buildContentPendingIntent(context, stableNotificationId(personnel.id, 1000), personnel.id)
         val openActionLabel = AppStrings.get("notif_action_open", appLang)
 
         val subText = when (appLang) {
@@ -261,7 +270,7 @@ object LeaveNotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 5000, notification)
+            NotificationManagerCompat.from(context).notify(stableNotificationId(personnel.id, 5000), notification)
         } catch (_: SecurityException) {}
     }
 
@@ -482,7 +491,7 @@ object LeaveNotificationHelper {
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
         val pendingIntent = buildContentPendingIntent(
             context = context,
-            requestCode = personnel.id.toInt() + 6000,
+            requestCode = stableNotificationId(personnel.id, 6000),
             personnelId = personnel.id,
             occurrenceKey = occurrenceKey
         )
@@ -543,7 +552,7 @@ object LeaveNotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 40000, notification)
+            NotificationManagerCompat.from(context).notify(stableNotificationId(personnel.id, 40000), notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Missing POST_NOTIFICATIONS permission for overdue alert", e)
         }
@@ -561,7 +570,7 @@ object LeaveNotificationHelper {
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
         val pendingIntent = buildContentPendingIntent(
             context = context,
-            requestCode = personnel.id.toInt() + 2000,
+            requestCode = stableNotificationId(personnel.id, 2000),
             personnelId = personnel.id,
             occurrenceKey = occurrenceKey
         )
@@ -639,7 +648,7 @@ object LeaveNotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 10000, notification)
+            NotificationManagerCompat.from(context).notify(stableNotificationId(personnel.id, 10000), notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Missing POST_NOTIFICATIONS permission for approaching start alert", e)
         }
@@ -655,7 +664,7 @@ object LeaveNotificationHelper {
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
         val pendingIntent = buildContentPendingIntent(
             context = context,
-            requestCode = personnel.id.toInt() + 3000,
+            requestCode = stableNotificationId(personnel.id, 3000),
             personnelId = personnel.id,
             occurrenceKey = occurrenceKey
         )
@@ -712,7 +721,7 @@ object LeaveNotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 20000, notification)
+            NotificationManagerCompat.from(context).notify(stableNotificationId(personnel.id, 20000), notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Missing POST_NOTIFICATIONS permission for return today alert", e)
         }
@@ -729,7 +738,7 @@ object LeaveNotificationHelper {
         val wilayaStr = formatWilaya(personnel.wilaya, appLang, includeCode = false)
         val pendingIntent = buildContentPendingIntent(
             context = context,
-            requestCode = personnel.id.toInt() + 4000,
+            requestCode = stableNotificationId(personnel.id, 4000),
             personnelId = personnel.id,
             occurrenceKey = occurrenceKey
         )
@@ -786,7 +795,7 @@ object LeaveNotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(personnel.id.toInt() + 30000, notification)
+            NotificationManagerCompat.from(context).notify(stableNotificationId(personnel.id, 30000), notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Missing POST_NOTIFICATIONS permission for approaching return alert", e)
         }
@@ -806,7 +815,7 @@ object LeaveNotificationHelper {
         val notifOffset = if (isToday) 50000 else 60000
         val pendingIntent = buildContentPendingIntent(
             context = context,
-            requestCode = personnel.id.toInt() + notifOffset,
+            requestCode = stableNotificationId(personnel.id, notifOffset),
             personnelId = personnel.id,
             openPermanence = true,
             occurrenceKey = occurrenceKey
@@ -865,7 +874,7 @@ object LeaveNotificationHelper {
             .build()
 
         try {
-            NotificationManagerCompat.from(context).notify(personnel.id.toInt() + notifOffset, notification)
+            NotificationManagerCompat.from(context).notify(stableNotificationId(personnel.id, notifOffset), notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Missing POST_NOTIFICATIONS permission for permanence alert", e)
         }
@@ -874,10 +883,10 @@ object LeaveNotificationHelper {
     fun cancelNotificationsForPersonnelId(context: Context, personnelId: Long) {
         if (personnelId <= 0L) return
         val nm = NotificationManagerCompat.from(context)
-        val base = personnelId.toInt()
         listOf(5000, 10000, 20000, 30000, 40000, 50000, 60000).forEach { offset ->
-            runCatching { nm.cancel(base + offset) }
-                .onFailure { Log.w(TAG, "Failed to cancel notification id=${base + offset}", it) }
+            val notifId = stableNotificationId(personnelId, offset)
+            runCatching { nm.cancel(notifId) }
+                .onFailure { Log.w(TAG, "Failed to cancel notification id=$notifId", it) }
         }
     }
 
