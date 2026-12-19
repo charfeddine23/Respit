@@ -774,44 +774,6 @@ fun AuthGoogleButton(
 }
 
 @Composable
-fun AuthGuestModeButton(
-    text: String,
-    isDark: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val cyan = if (isDark) CyanGlow else VibrantCyan
-    val bgColor = if (isDark) Color(0x285B5CE6) else Color(0x125B5CE6)
-
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.2.dp, cyan.copy(alpha = 0.72f)),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = bgColor,
-            contentColor = cyan
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(52.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Person,
-            contentDescription = null,
-            tint = cyan,
-            modifier = Modifier.size(19.dp)
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = text,
-            color = cyan,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-@Composable
 fun GoogleColorLogoMark(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val strokeWidth = size.minDimension * 0.22f

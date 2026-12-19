@@ -416,7 +416,8 @@ fun DashboardDialogsHost(
             onCancelDownload = { viewModel.cancelAppUpdateDownload() },
             onInstallApk = { viewModel.installDownloadedApk() },
             onRetryCheck = { viewModel.checkForAppUpdate(manual = true) },
-            onDismiss = { viewModel.dismissUpdateDialog() }
+            onDismiss = { viewModel.dismissUpdateDialog() },
+            isNoScreenshotEnabled = isNoScreenshotEnabled
         )
     }
 

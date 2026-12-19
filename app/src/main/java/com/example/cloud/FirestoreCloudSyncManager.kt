@@ -58,6 +58,14 @@ class FirestoreCloudSyncManager(
     private val syncMutex = Mutex()
     private val remoteApplyDepth = AtomicInteger(0)
 
+    private inline fun <T> runCatchingSuspend(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     private val _syncState = MutableStateFlow(
         CloudSyncStatusSnapshot(
             phase = CloudSyncPhase.LOCAL_ONLY_GUEST,
@@ -665,7 +673,7 @@ class FirestoreCloudSyncManager(
                 val pSnap = userDoc.collection("personnel").get().await()
                 val lSnap = userDoc.collection("leaves").get().await()
                 val permSnap = userDoc.collection("permanence").get().await()
-                val settingsSnap = runCatching {
+                val settingsSnap = runCatchingSuspend {
                     userDoc.collection("preferences").document("app_settings").get().await()
                 }.getOrNull()
 
@@ -1274,7 +1282,7 @@ class FirestoreCloudSyncManager(
                 .collection("personnel")
                 .get()
                 .await()
-            val claimedSnap = runCatching {
+            val claimedSnap = runCatchingSuspend {
                 db.collection("users")
                     .document(safeHostUid)
                     .collection("claimed_personnel")
@@ -1961,7 +1969,7 @@ class FirestoreCloudSyncManager(
                 activeAllowedMemberUids = approvedUids
                 val syncedConfig = if (existingConfig.activeMembersCount != approvedUids.size) {
                     existingConfig.copy(activeMembersCount = approvedUids.size).also { updated ->
-                        runCatching {
+                        runCatchingSuspend {
                             workspaceRef.update(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false)).await()
                             db.collection("activation_keys").document(updated.keyCode)
                                 .update(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false)).await()
@@ -1972,7 +1980,7 @@ class FirestoreCloudSyncManager(
                 }
                 // Ensure the public lookup doc exists too
                 val registryRef = db.collection("activation_keys").document(syncedConfig.keyCode)
-                val regSnap = runCatching { registryRef.get().await() }.getOrNull()
+                val regSnap = runCatchingSuspend { registryRef.get().await() }.getOrNull()
                 if (regSnap == null || !regSnap.exists()) {
                     registryRef.set(FirestoreSyncMapper.activationKeyToMap(syncedConfig, includeCreatedAt = true)).await()
                 }
@@ -1985,7 +1993,7 @@ class FirestoreCloudSyncManager(
             var chosenKey: String? = null
             for (attempt in 0 until 6) {
                 val candidate = WorkspaceActivationCodec.generateRandomKey()
-                val check = runCatching { db.collection("activation_keys").document(candidate).get().await() }.getOrNull()
+                val check = runCatchingSuspend { db.collection("activation_keys").document(candidate).get().await() }.getOrNull()
                 if (check == null || !check.exists() || check.getString("adminUid") == adminUid) {
                     chosenKey = candidate
                     break
@@ -2078,7 +2086,7 @@ class FirestoreCloudSyncManager(
         if (config.activeMembersCount != approvedUids.size) {
             val updated = config.copy(activeMembersCount = approvedUids.size)
             _workspaceConfig.value = updated
-            runCatching {
+            runCatchingSuspend {
                 val updateMap = FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false)
                 db.collection("users").document(adminUid).collection("workspace").document("activation")
                     .update(updateMap).await()
@@ -2125,8 +2133,18 @@ class FirestoreCloudSyncManager(
                 .associateBy { it.personnelId }
 
             val now = System.currentTimeMillis()
-            val batch = db.batch()
+            var batch = db.batch()
             var ops = 0
+
+            suspend fun flushBatchIfNeeded(force: Boolean = false) {
+                if (ops > 0 && (force || ops >= 400)) {
+                    batch.commit().await()
+                    if (!force) {
+                        batch = db.batch()
+                    }
+                    ops = 0
+                }
+            }
 
             // Backfill missing or mismatched claims
             for ((pid, ownerUid) in activeOwners) {
@@ -2141,6 +2159,7 @@ class FirestoreCloudSyncManager(
                         )
                     )
                     ops++
+                    flushBatchIfNeeded()
                 } else if (existingEntry.claimedByUid != ownerUid) {
                     batch.update(
                         docRef,
@@ -2150,6 +2169,7 @@ class FirestoreCloudSyncManager(
                         )
                     )
                     ops++
+                    flushBatchIfNeeded()
                 }
             }
 
@@ -2158,12 +2178,11 @@ class FirestoreCloudSyncManager(
                 if (pid !in activeOwners) {
                     batch.delete(claimedCol.document(docId))
                     ops++
+                    flushBatchIfNeeded()
                 }
             }
 
-            if (ops > 0) {
-                batch.commit().await()
-            }
+            flushBatchIfNeeded(force = true)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -2183,7 +2202,7 @@ class FirestoreCloudSyncManager(
             docRefs += userDoc.collection("leaves").get().await().documents.map { it.reference }
             docRefs += userDoc.collection("permanence").get().await().documents.map { it.reference }
             val settingsRef = userDoc.collection("preferences").document("app_settings")
-            if (runCatching { settingsRef.get().await().exists() }.getOrDefault(false)) {
+            if (runCatchingSuspend { settingsRef.get().await().exists() }.getOrDefault(false)) {
                 docRefs += settingsRef
             }
             if (docRefs.isEmpty()) return
@@ -2234,7 +2253,7 @@ class FirestoreCloudSyncManager(
             db.collection("users").document(adminUid).collection("workspace").document("activation")
                 .update(payload).await()
             val regRef = db.collection("activation_keys").document(updated.keyCode)
-            val regExists = runCatching { regRef.get().await().exists() }.getOrDefault(false)
+            val regExists = runCatchingSuspend { regRef.get().await().exists() }.getOrDefault(false)
             if (regExists) {
                 regRef.update(payload).await()
             } else {
@@ -2263,7 +2282,7 @@ class FirestoreCloudSyncManager(
         for (attempt in 0 until 6) {
             val candidate = WorkspaceActivationCodec.generateRandomKey()
             if (candidate == current.keyCode) continue
-            val existing = runCatching { db.collection("activation_keys").document(candidate).get().await() }.getOrNull()
+            val existing = runCatchingSuspend { db.collection("activation_keys").document(candidate).get().await() }.getOrNull()
             if (existing == null || !existing.exists()) {
                 candidateKey = candidate
                 break
@@ -2288,8 +2307,12 @@ class FirestoreCloudSyncManager(
                 .update(FirestoreSyncMapper.activationKeyToMap(updated, includeCreatedAt = false))
                 .await()
             if (current.keyCode != newKey) {
-                runCatching {
+                try {
                     db.collection("activation_keys").document(current.keyCode).delete().await()
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (deleteErr: Exception) {
+                    handleFirestoreError(deleteErr, OperationType.DELETE, "activation_keys/${current.keyCode}")
                 }
             }
             if (revokeExistingSessions) {
@@ -2375,7 +2398,7 @@ class FirestoreCloudSyncManager(
             ?: return Result.failure(IllegalStateException("Admin not signed in"))
         val docRef = db.collection("users").document(adminUid).collection("members").document(memberUid)
         return try {
-            val existingMember = runCatching {
+            val existingMember = runCatchingSuspend {
                 FirestoreSyncMapper.workspaceMemberFromSnapshot(docRef.get().await())
             }.getOrNull()
             val oldBoundId = existingMember?.boundPersonnelId ?: 0L
@@ -2387,7 +2410,7 @@ class FirestoreCloudSyncManager(
                 )
             ).await()
             if (oldBoundId > 0L) {
-                runCatching {
+                runCatchingSuspend {
                     db.collection("users").document(adminUid)
                         .collection("claimed_personnel").document(oldBoundId.toString())
                         .delete().await()
@@ -2415,13 +2438,13 @@ class FirestoreCloudSyncManager(
             ?: return Result.failure(IllegalStateException("Admin not signed in"))
         return try {
             val memberRef = db.collection("users").document(adminUid).collection("members").document(memberUid)
-            val existingMember = runCatching {
+            val existingMember = runCatchingSuspend {
                 FirestoreSyncMapper.workspaceMemberFromSnapshot(memberRef.get().await())
             }.getOrNull()
             val oldBoundId = existingMember?.boundPersonnelId ?: 0L
             memberRef.delete().await()
             if (oldBoundId > 0L) {
-                runCatching {
+                runCatchingSuspend {
                     db.collection("users").document(adminUid)
                         .collection("claimed_personnel").document(oldBoundId.toString())
                         .delete().await()
@@ -2558,7 +2581,7 @@ class FirestoreCloudSyncManager(
                     .collect { doc ->
                         val cfg = FirestoreSyncMapper.workspaceActivationFromSnapshot(doc) ?: return@collect
                         _workspaceConfig.value = cfg
-                        val memberDoc = runCatching {
+                        val memberDoc = runCatchingSuspend {
                             db.collection("users").document(hostUid).collection("members").document(memberUid)
                                 .get().await()
                         }.getOrNull()
@@ -2581,7 +2604,7 @@ class FirestoreCloudSyncManager(
                 .collection("members").document(memberUid).get().await()
             val member = FirestoreSyncMapper.workspaceMemberFromSnapshot(memberSnap)
             val workspaceSnap = if (member != null) {
-                runCatching {
+                runCatchingSuspend {
                     db.collection("users").document(binding.adminUid)
                         .collection("workspace").document("activation").get().await()
                 }.getOrNull()
@@ -2903,7 +2926,7 @@ class FirestoreCloudSyncManager(
             if (approvedRecord != null) {
                 when (approvedRecord.status) {
                     AdminAccountStatus.ACTIVE -> {
-                        val codeEntry = runCatching {
+                        val codeEntry = runCatchingSuspend {
                             db.collection("admin_activation_codes").document(approvedRecord.activationCode).get().await()
                                 .let { FirestoreSyncMapper.adminActivationCodeFromSnapshot(it) }
                         }.getOrNull()
@@ -2919,7 +2942,7 @@ class FirestoreCloudSyncManager(
                                 "admin_gate_error_paused"
                             )
                         }
-                        runCatching {
+                        runCatchingSuspend {
                             db.collection("approved_admins").document(authUser.uid).update(
                                 mapOf(
                                     "lastActiveAtMillis" to System.currentTimeMillis(),
@@ -3117,7 +3140,7 @@ class FirestoreCloudSyncManager(
     private suspend fun generateUniqueAdminActivationCode(db: FirebaseFirestore): String {
         for (attempt in 0 until 8) {
             val candidate = AdminActivationCodec.generateRandomCode()
-            val snap = runCatching {
+            val snap = runCatchingSuspend {
                 db.collection("admin_activation_codes").document(candidate).get().await()
             }.getOrNull()
             if (snap == null || !snap.exists()) {
@@ -3155,7 +3178,7 @@ class FirestoreCloudSyncManager(
                 createdByEmail = superEmail.take(200)
             )
             val codeRef = db.collection("admin_activation_codes").document(code)
-            val existingCodeSnap = runCatching { codeRef.get().await() }.getOrNull()
+            val existingCodeSnap = runCatchingSuspend { codeRef.get().await() }.getOrNull()
             val batch = db.batch()
             if (existingCodeSnap != null && existingCodeSnap.exists()) {
                 batch.update(
@@ -3273,7 +3296,7 @@ class FirestoreCloudSyncManager(
             val batch = db.batch()
             if (adminUid.isNotBlank()) {
                 val approvedRef = db.collection("approved_admins").document(adminUid)
-                val approvedExists = runCatching { approvedRef.get().await().exists() }.getOrDefault(false)
+                val approvedExists = runCatchingSuspend { approvedRef.get().await().exists() }.getOrDefault(false)
                 if (approvedExists) {
                     batch.update(
                         approvedRef,
@@ -3284,7 +3307,7 @@ class FirestoreCloudSyncManager(
                     )
                 }
                 val reqRef = db.collection("admin_access_requests").document(adminUid)
-                val reqExists = runCatching { reqRef.get().await().exists() }.getOrDefault(false)
+                val reqExists = runCatchingSuspend { reqRef.get().await().exists() }.getOrDefault(false)
                 if (reqExists && (targetStatus == AdminAccountStatus.REVOKED || targetStatus == AdminAccountStatus.ACTIVE)) {
                     batch.update(
                         reqRef,
@@ -3302,7 +3325,7 @@ class FirestoreCloudSyncManager(
             }
             if (normalizedCode != null) {
                 val codeRef = db.collection("admin_activation_codes").document(normalizedCode)
-                val codeExists = runCatching { codeRef.get().await().exists() }.getOrDefault(false)
+                val codeExists = runCatchingSuspend { codeRef.get().await().exists() }.getOrDefault(false)
                 if (codeExists) {
                     batch.update(
                         codeRef,
@@ -3351,7 +3374,7 @@ class FirestoreCloudSyncManager(
             val normalizedOld = AdminActivationCodec.normalizeActivationCode(oldCode)
             if (normalizedOld != null && normalizedOld != newCode) {
                 val oldRef = db.collection("admin_activation_codes").document(normalizedOld)
-                if (runCatching { oldRef.get().await().exists() }.getOrDefault(false)) {
+                if (runCatchingSuspend { oldRef.get().await().exists() }.getOrDefault(false)) {
                     batch.update(
                         oldRef,
                         mapOf(
@@ -3367,7 +3390,7 @@ class FirestoreCloudSyncManager(
             )
             if (adminUid.isNotBlank()) {
                 val approvedRef = db.collection("approved_admins").document(adminUid)
-                if (runCatching { approvedRef.get().await().exists() }.getOrDefault(false)) {
+                if (runCatchingSuspend { approvedRef.get().await().exists() }.getOrDefault(false)) {
                     batch.update(
                         approvedRef,
                         mapOf(
@@ -3378,7 +3401,7 @@ class FirestoreCloudSyncManager(
                     )
                 }
                 val reqRef = db.collection("admin_access_requests").document(adminUid)
-                if (runCatching { reqRef.get().await().exists() }.getOrDefault(false)) {
+                if (runCatchingSuspend { reqRef.get().await().exists() }.getOrDefault(false)) {
                     batch.update(
                         reqRef,
                         mapOf(

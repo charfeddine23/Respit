@@ -109,6 +109,7 @@ import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.AppUpdateManager
 import com.example.util.AppUpdateState
+import com.example.util.SyncDialogSecureWindow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -122,7 +123,8 @@ fun InAppUpdateDialog(
     onCancelDownload: () -> Unit,
     onInstallApk: () -> Unit,
     onRetryCheck: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isNoScreenshotEnabled: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val enterState = remember { MutableTransitionState(!animationsEnabled).apply { targetState = true } }
@@ -148,6 +150,7 @@ fun InAppUpdateDialog(
             dismissOnClickOutside = updateState !is AppUpdateState.Downloading
         )
     ) {
+        SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
         SyncDialogLiquidGlassWindow()
 
         BoxWithConstraints(

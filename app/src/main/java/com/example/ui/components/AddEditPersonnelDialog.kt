@@ -138,6 +138,7 @@ import com.example.ui.theme.liquidGlassPanel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.SyncDialogSecureWindow
+import com.example.util.WindowSecurityHelper
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -2049,6 +2050,7 @@ private fun OptionalLeaveEditorDialog(
                                             animationsEnabled = animationsEnabled,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                WindowSecurityHelper.applySecureFlag(startDatePickerDialog, isNoScreenshotEnabled)
                                                 startDatePickerDialog.show()
                                             },
                                             modifier = Modifier.weight(1f)
@@ -2063,6 +2065,7 @@ private fun OptionalLeaveEditorDialog(
                                             animationsEnabled = animationsEnabled,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                WindowSecurityHelper.applySecureFlag(returnDatePickerDialog, isNoScreenshotEnabled)
                                                 returnDatePickerDialog.show()
                                             },
                                             modifier = Modifier.weight(1f)

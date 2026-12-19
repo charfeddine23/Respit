@@ -103,6 +103,7 @@ import com.example.ui.theme.liquidGlassPanel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.SyncDialogSecureWindow
+import com.example.util.WindowSecurityHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -1063,7 +1064,10 @@ fun AddNewLeaveDialog(
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
                                                 Surface(
-                                                    onClick = { startDatePickerDialog.show() },
+                                                    onClick = {
+                                                        WindowSecurityHelper.applySecureFlag(startDatePickerDialog, isNoScreenshotEnabled)
+                                                        startDatePickerDialog.show()
+                                                    },
                                                     shape = RoundedCornerShape(14.dp),
                                                     color = Color.Transparent,
                                                     modifier = Modifier
@@ -1111,7 +1115,10 @@ fun AddNewLeaveDialog(
                                                 }
 
                                                 Surface(
-                                                    onClick = { returnDatePickerDialog.show() },
+                                                    onClick = {
+                                                        WindowSecurityHelper.applySecureFlag(returnDatePickerDialog, isNoScreenshotEnabled)
+                                                        returnDatePickerDialog.show()
+                                                    },
                                                     shape = RoundedCornerShape(14.dp),
                                                     color = Color.Transparent,
                                                     modifier = Modifier

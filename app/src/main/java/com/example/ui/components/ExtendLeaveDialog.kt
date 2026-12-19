@@ -86,6 +86,7 @@ import com.example.ui.theme.liquidGlassPanel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import com.example.util.SyncDialogSecureWindow
+import com.example.util.WindowSecurityHelper
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -582,6 +583,7 @@ fun ExtendLeaveDialog(
                                                     cal.get(Calendar.DAY_OF_MONTH)
                                                 )
                                                 picker.datePicker.minDate = addCalendarDaysNormalized(currentReturnMillis, 1)
+                                                WindowSecurityHelper.applySecureFlag(picker, isNoScreenshotEnabled)
                                                 picker.show()
                                             },
                                             shape = RoundedCornerShape(14.dp),

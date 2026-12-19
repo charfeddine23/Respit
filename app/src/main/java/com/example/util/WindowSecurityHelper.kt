@@ -25,6 +25,10 @@ object WindowSecurityHelper {
     fun applySecureFlag(activity: Activity?, enabled: Boolean) {
         applySecureFlag(activity?.window, enabled)
     }
+
+    fun applySecureFlag(dialog: android.app.Dialog?, enabled: Boolean) {
+        applySecureFlag(dialog?.window, enabled)
+    }
 }
 
 @Composable
