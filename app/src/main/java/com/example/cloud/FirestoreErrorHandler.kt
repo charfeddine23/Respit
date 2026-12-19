@@ -51,5 +51,10 @@ fun handleFirestoreError(
     }
     val json = payload.toString()
     Log.e("FirestoreError", "Firestore Error: $json", error)
+    SilentErrorReporter.reportFirestoreError(
+        error = error,
+        operation = operationType.wireName,
+        path = path
+    )
     return json
 }

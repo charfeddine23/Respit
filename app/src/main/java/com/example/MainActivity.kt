@@ -149,6 +149,7 @@ import com.example.ui.components.PersonnelLuxuryGlassCard
 import com.example.ui.components.PersonnelTimelineReadinessCard
 import com.example.ui.components.PersonnelViewModeHeaderButton
 import com.example.cloud.AdminAccountStatus
+import com.example.cloud.SilentErrorReporter
 import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.components.heroAtmosphericGlow
 import com.example.ui.components.rememberPersonnelHeroBrush
@@ -237,6 +238,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SilentErrorReporter.init(applicationContext)
 
         applyRobolectricTestRoleIfAny(intent)
         handleNotificationIntent(intent)
@@ -496,6 +498,7 @@ fun LeaveTrackerMainApp(
     val adminAccessRequests by viewModel.adminAccessRequests.collectAsState()
     val adminActivationCodes by viewModel.adminActivationCodes.collectAsState()
     val approvedAdmins by viewModel.approvedAdmins.collectAsState()
+    val errorReports by viewModel.errorReports.collectAsState()
     val isSuperAdminConsoleLoading by viewModel.isSuperAdminConsoleLoading.collectAsState()
     val isSuperAdminActionLoading by viewModel.isSuperAdminActionLoading.collectAsState()
     val superAdminActionMessage by viewModel.superAdminActionMessage.collectAsState()
@@ -627,6 +630,9 @@ fun LeaveTrackerMainApp(
     var lastSwipeDeletedPerson by remember { mutableStateOf<Personnel?>(null) }
     var swipeUndoTicket by remember { mutableIntStateOf(0) }
     var selectedNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
+    LaunchedEffect(selectedNavPage) {
+        SilentErrorReporter.updateActiveContext(screen = selectedNavPage.name)
+    }
     var previousNavPage by remember { mutableStateOf(AppNavPage.DASHBOARD) }
     var openWorkspaceSignal by rememberSaveable { mutableIntStateOf(0) }
     var openSuperAdminSignal by rememberSaveable { mutableIntStateOf(0) }
@@ -1340,6 +1346,16 @@ fun LeaveTrackerMainApp(
                                                                 },
                                                                 onRotateSubAdminCode = { uid, oldCode, email, title, onRotated ->
                                                                     viewModel.rotateSubAdminCode(uid, oldCode, email, title, onRotated)
+                                                                },
+                                                                errorReports = errorReports,
+                                                                onSetErrorGroupStatus = { docIds, status ->
+                                                                    viewModel.setErrorReportGroupStatus(docIds, status)
+                                                                },
+                                                                onDeleteErrorGroup = { docIds ->
+                                                                    viewModel.deleteErrorReportGroup(docIds)
+                                                                },
+                                                                onClearResolvedErrors = {
+                                                                    viewModel.clearResolvedErrorReports()
                                                                 },
                                                                 openAccountHubDirect = pendingOpenAccountHub,
                                                                 onConsumeOpenAccountHub = { pendingOpenAccountHub = false },

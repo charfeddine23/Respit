@@ -136,6 +136,46 @@ data class ClaimedPersonnelEntry(
 class PersonnelAlreadyClaimedException(val personnelId: Long) :
     IllegalStateException("Personnel #$personnelId is already bound to another account")
 
+enum class ErrorReportSeverity(val code: String) {
+    FATAL("FATAL"),
+    ERROR("ERROR"),
+    WARNING("WARNING");
+
+    companion object {
+        fun fromCode(raw: String?): ErrorReportSeverity =
+            entries.firstOrNull { it.code.equals(raw?.trim(), ignoreCase = true) } ?: ERROR
+    }
+}
+
+enum class ErrorReportStatus(val code: String) {
+    OPEN("OPEN"),
+    RESOLVED("RESOLVED");
+
+    companion object {
+        fun fromCode(raw: String?): ErrorReportStatus =
+            entries.firstOrNull { it.code.equals(raw?.trim(), ignoreCase = true) } ?: OPEN
+    }
+}
+
+data class ErrorReportEntry(
+    val docId: String = "",
+    val fingerprint: String = "",
+    val severity: ErrorReportSeverity = ErrorReportSeverity.ERROR,
+    val errorType: String = "",
+    val message: String = "",
+    val stackTrace: String = "",
+    val screen: String = "",
+    val operation: String = "",
+    val appVersion: String = "",
+    val deviceModel: String = "",
+    val androidVersion: String = "",
+    val userRole: String = "UNSELECTED",
+    val reporterUid: String = "",
+    val occurrenceCount: Int = 1,
+    val status: ErrorReportStatus = ErrorReportStatus.OPEN,
+    val timestampMillis: Long = 0L
+)
+
 sealed class ActivationJoinResult {
     data class Approved(
         val config: WorkspaceActivationConfig,
@@ -946,6 +986,63 @@ object FirestoreSyncMapper {
             personnelId = pid,
             claimedByUid = uid,
             updatedAtMillis = (doc.getLong("updatedAtMillis") ?: 0L).coerceAtLeast(0L)
+        )
+    }
+
+    fun errorReportToMap(
+        entry: ErrorReportEntry,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val safeRole = when (entry.userRole.uppercase(java.util.Locale.ROOT)) {
+            "ADMINISTRATOR", "USER", "UNSELECTED" -> entry.userRole.uppercase(java.util.Locale.ROOT)
+            else -> "UNSELECTED"
+        }
+        val map = linkedMapOf<String, Any>(
+            "fingerprint" to entry.fingerprint.lowercase(java.util.Locale.ROOT).take(32),
+            "severity" to entry.severity.code,
+            "errorType" to entry.errorType.ifBlank { "Exception" }.take(120),
+            "message" to entry.message.take(500),
+            "stackTrace" to entry.stackTrace.take(3500),
+            "screen" to entry.screen.take(100),
+            "operation" to entry.operation.take(80),
+            "appVersion" to entry.appVersion.take(40),
+            "deviceModel" to entry.deviceModel.take(120),
+            "androidVersion" to entry.androidVersion.take(40),
+            "userRole" to safeRole,
+            "reporterUid" to entry.reporterUid.take(128),
+            "occurrenceCount" to entry.occurrenceCount.coerceIn(1, 10000),
+            "status" to entry.status.code,
+            "timestampMillis" to entry.timestampMillis.coerceAtLeast(0L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun errorReportFromSnapshot(doc: DocumentSnapshot): ErrorReportEntry? {
+        if (!doc.exists()) return null
+        val fp = doc.getString("fingerprint")?.trim()?.lowercase(java.util.Locale.ROOT) ?: return null
+        val errorType = doc.getString("errorType")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val reporterUid = doc.getString("reporterUid")?.trim() ?: ""
+        return ErrorReportEntry(
+            docId = doc.id,
+            fingerprint = fp,
+            severity = ErrorReportSeverity.fromCode(doc.getString("severity")),
+            errorType = errorType,
+            message = doc.getString("message") ?: "",
+            stackTrace = doc.getString("stackTrace") ?: "",
+            screen = doc.getString("screen") ?: "",
+            operation = doc.getString("operation") ?: "",
+            appVersion = doc.getString("appVersion") ?: "",
+            deviceModel = doc.getString("deviceModel") ?: "",
+            androidVersion = doc.getString("androidVersion") ?: "",
+            userRole = doc.getString("userRole") ?: "UNSELECTED",
+            reporterUid = reporterUid,
+            occurrenceCount = (doc.getLong("occurrenceCount") ?: 1L).toInt().coerceIn(1, 10000),
+            status = ErrorReportStatus.fromCode(doc.getString("status")),
+            timestampMillis = (doc.getLong("timestampMillis") ?: 0L).coerceAtLeast(0L)
         )
     }
 }

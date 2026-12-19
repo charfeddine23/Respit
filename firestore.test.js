@@ -1321,6 +1321,109 @@ test("claimed_personnel enforces unique account binding, allows member listing, 
   );
 });
 
+test("error_reports is strictly write-only for verified users and readable/manageable exclusively by Super Admin", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const unverifiedDb = testEnv.authenticatedContext("unverified-err", {
+    email: "unverified@example.com",
+    email_verified: false,
+  }).firestore();
+  const userDb = testEnv.authenticatedContext("user-err-1", {
+    email: "user1@example.com",
+    email_verified: true,
+  }).firestore();
+  const superAdminDb = testEnv.authenticatedContext("super-admin-err", {
+    email: "charfeddine23aa@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  const reportId = "err_1732000000000_abcd1234";
+  const validPayload = {
+    fingerprint: "0123456789abcdef0123456789abcdef",
+    severity: "ERROR",
+    errorType: "IllegalStateException",
+    message: "Redacted error summary",
+    stackTrace: "java.lang.IllegalStateException: Redacted error summary\n\tat com.example.Test(Test.kt:12)",
+    screen: "CloudSync",
+    operation: "UPDATE",
+    appVersion: "1.45.0",
+    deviceModel: "Google Pixel 8",
+    androidVersion: "Android 14",
+    userRole: "USER",
+    reporterUid: "user-err-1",
+    occurrenceCount: 2,
+    status: "OPEN",
+    timestampMillis: 1732000000000,
+    createdAt: nowServerTs(),
+    updatedAt: nowServerTs(),
+  };
+
+  // Unauthenticated and unverified users cannot create or read
+  await assertFails(unauthDb.collection("error_reports").doc(reportId).set(validPayload));
+  await assertFails(unauthDb.collection("error_reports").get());
+  await assertFails(unverifiedDb.collection("error_reports").doc(reportId).set({
+    ...validPayload,
+    reporterUid: "unverified-err",
+  }));
+
+  // Regular verified user cannot spoof UID, force RESOLVED, inject extra PII fields, or exceed bounds
+  await assertFails(userDb.collection("error_reports").doc("err_spoof_1234").set({
+    ...validPayload,
+    reporterUid: "someone-else",
+  }));
+  await assertFails(userDb.collection("error_reports").doc("err_resolved_1234").set({
+    ...validPayload,
+    status: "RESOLVED",
+  }));
+  await assertFails(userDb.collection("error_reports").doc("err_pii_1234").set({
+    ...validPayload,
+    email: "user1@example.com",
+  }));
+  await assertFails(userDb.collection("error_reports").doc("err_big_1234").set({
+    ...validPayload,
+    stackTrace: "x".repeat(3501),
+  }));
+  await assertFails(userDb.collection("error_reports").doc("err_badfp_1234").set({
+    ...validPayload,
+    fingerprint: "NOT_HEX",
+  }));
+
+  // Valid silent submission succeeds
+  await assertSucceeds(userDb.collection("error_reports").doc(reportId).set(validPayload));
+
+  // Regular user CANNOT get, list, update, or delete (even their own report)
+  await assertFails(userDb.collection("error_reports").doc(reportId).get());
+  await assertFails(userDb.collection("error_reports").get());
+  await assertFails(userDb.collection("error_reports").doc(reportId).update({
+    status: "RESOLVED",
+    updatedAt: nowServerTs(),
+  }));
+  await assertFails(userDb.collection("error_reports").doc(reportId).delete());
+
+  // Super Admin CAN list, get, mark RESOLVED, and delete
+  const listSnap = await assertSucceeds(superAdminDb.collection("error_reports").get());
+  assert.equal(listSnap.size, 1);
+  assert.equal(listSnap.docs[0].data().status, "OPEN");
+
+  await assertSucceeds(superAdminDb.collection("error_reports").doc(reportId).get());
+
+  // Even Super Admin cannot mutate immutable audit fields
+  await assertFails(superAdminDb.collection("error_reports").doc(reportId).update({
+    reporterUid: "tampered",
+    updatedAt: nowServerTs(),
+  }));
+  await assertFails(superAdminDb.collection("error_reports").doc(reportId).update({
+    fingerprint: "fedcba9876543210fedcba9876543210",
+    updatedAt: nowServerTs(),
+  }));
+
+  // Super Admin resolves then deletes
+  await assertSucceeds(superAdminDb.collection("error_reports").doc(reportId).update({
+    status: "RESOLVED",
+    updatedAt: nowServerTs(),
+  }));
+  await assertSucceeds(superAdminDb.collection("error_reports").doc(reportId).delete());
+});
+
 
 
 

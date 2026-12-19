@@ -18,9 +18,12 @@ import com.example.cloud.AdminActivationError
 import com.example.cloud.AdminCodeRedeemResult
 import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncStatusSnapshot
+import com.example.cloud.ErrorReportEntry
+import com.example.cloud.ErrorReportStatus
 import com.example.cloud.FirestoreCloudSyncManager
 import com.example.cloud.FirestoreSyncMapper
 import com.example.cloud.PersonnelAlreadyClaimedException
+import com.example.cloud.SilentErrorReporter
 import com.example.cloud.SyncedAppSettings
 import com.example.cloud.UserAccessLogEntry
 import com.example.cloud.WorkspaceActivationCodec
@@ -269,6 +272,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     val isSuperAdminConsoleLoading: StateFlow<Boolean>
         get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.isSuperAdminConsoleLoading else _isSuperAdminConsoleLoadingFallback
 
+    private val _errorReportsFallback = MutableStateFlow<List<ErrorReportEntry>>(emptyList())
+    val errorReports: StateFlow<List<ErrorReportEntry>>
+        get() = if (::cloudSyncManager.isInitialized) cloudSyncManager.errorReports else _errorReportsFallback
+
     private fun notifyLocalSettingsModified(immediate: Boolean = false) {
         settingsManager.settingsUpdatedAtMillis = System.currentTimeMillis()
         if (currentAccessRole.value == AppAccessRole.USER ||
@@ -300,6 +307,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     ) {
         if (!::cloudSyncManager.isInitialized) return
         val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        SilentErrorReporter.updateActiveContext(userRole = role.name)
+        if (currentUser != null && currentUser.isEmailVerified) {
+            SilentErrorReporter.flushPendingReportsAsync()
+        }
         val clearJob = pendingClearCacheJob
         val startBlock: () -> Unit = {
             when (role) {
@@ -1908,6 +1919,76 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 .onSuccess { entry ->
                     _superAdminActionMessage.value = AppStrings.get("super_admin_code_rotated_toast", currentLanguage.value)
                     onRotated?.invoke(entry)
+                }
+                .onFailure { err ->
+                    _superAdminActionMessage.value = err.localizedMessage
+                }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun setErrorReportStatus(docId: String, status: ErrorReportStatus) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            cloudSyncManager.setErrorReportStatus(docId, status)
+                .onSuccess {
+                    _superAdminActionMessage.value = AppStrings.get(
+                        if (status == ErrorReportStatus.RESOLVED) "super_admin_error_marked_resolved" else "super_admin_error_reopened",
+                        currentLanguage.value
+                    )
+                }
+                .onFailure { err ->
+                    _superAdminActionMessage.value = err.localizedMessage
+                }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun setErrorReportGroupStatus(docIds: List<String>, status: ErrorReportStatus) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized || docIds.isEmpty()) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            var anyFailure: Throwable? = null
+            for (id in docIds.distinct()) {
+                cloudSyncManager.setErrorReportStatus(id, status).onFailure { anyFailure = it }
+            }
+            if (anyFailure == null) {
+                _superAdminActionMessage.value = AppStrings.get(
+                    if (status == ErrorReportStatus.RESOLVED) "super_admin_error_marked_resolved" else "super_admin_error_reopened",
+                    currentLanguage.value
+                )
+            } else {
+                _superAdminActionMessage.value = anyFailure?.localizedMessage
+            }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun deleteErrorReportGroup(docIds: List<String>) {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized || docIds.isEmpty()) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            var anyFailure: Throwable? = null
+            for (id in docIds.distinct()) {
+                cloudSyncManager.deleteErrorReport(id).onFailure { anyFailure = it }
+            }
+            if (anyFailure == null) {
+                _superAdminActionMessage.value = AppStrings.get("super_admin_error_deleted", currentLanguage.value)
+            } else {
+                _superAdminActionMessage.value = anyFailure?.localizedMessage
+            }
+            _isSuperAdminActionLoading.value = false
+        }
+    }
+
+    fun clearResolvedErrorReports() {
+        if (!_isSuperAdmin.value || !::cloudSyncManager.isInitialized) return
+        viewModelScope.launch {
+            _isSuperAdminActionLoading.value = true
+            cloudSyncManager.clearResolvedErrorReports()
+                .onSuccess {
+                    _superAdminActionMessage.value = AppStrings.get("super_admin_errors_cleared", currentLanguage.value)
                 }
                 .onFailure { err ->
                     _superAdminActionMessage.value = err.localizedMessage

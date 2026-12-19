@@ -407,6 +407,49 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ErrorReport": {
+      "title": "ErrorReport",
+      "description": "Anonymized technical crash and error report submitted silently for Super Admin diagnostics.",
+      "type": "object",
+      "properties": {
+        "fingerprint": { "type": "string", "description": "32-char lowercase hex SHA-256 fingerprint for grouping duplicates" },
+        "severity": { "type": "string", "description": "FATAL, ERROR, or WARNING" },
+        "errorType": { "type": "string", "description": "Exception class or category name" },
+        "message": { "type": "string", "description": "PII-redacted error message summary" },
+        "stackTrace": { "type": "string", "description": "Truncated PII-redacted stack trace" },
+        "screen": { "type": "string", "description": "Origin screen or subsystem" },
+        "operation": { "type": "string", "description": "Operation name if applicable" },
+        "appVersion": { "type": "string", "description": "App versionName" },
+        "deviceModel": { "type": "string", "description": "Compact device manufacturer and model" },
+        "androidVersion": { "type": "string", "description": "Android OS version" },
+        "userRole": { "type": "string", "description": "ADMINISTRATOR, USER, or UNSELECTED" },
+        "reporterUid": { "type": "string", "description": "Verified Firebase Auth UID enforced by rules" },
+        "occurrenceCount": { "type": "integer", "description": "Aggregated count on device before flush (1..10000)" },
+        "status": { "type": "string", "description": "OPEN or RESOLVED" },
+        "timestampMillis": { "type": "integer", "description": "Epoch millis when error occurred" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fingerprint",
+        "severity",
+        "errorType",
+        "message",
+        "stackTrace",
+        "screen",
+        "operation",
+        "appVersion",
+        "deviceModel",
+        "androidVersion",
+        "userRole",
+        "reporterUid",
+        "occurrenceCount",
+        "status",
+        "timestampMillis",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -461,6 +504,10 @@
     "/users/{userId}/claimed_personnel/{personnelId}": {
       "schema": { "$ref": "#/entities/ClaimedPersonnel" },
       "description": "Lock records marking which personnel IDs are already claimed by workspace member accounts."
+    },
+    "/error_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ErrorReport" },
+      "description": "Write-only silent error & crash reports readable and manageable exclusively by Super Admin."
     }
   }
 }

@@ -88,6 +88,8 @@ import com.example.cloud.AdminActivationCodeEntry
 import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.CloudSyncStatusSnapshot
+import com.example.cloud.ErrorReportEntry
+import com.example.cloud.ErrorReportStatus
 import com.example.cloud.UserAccessLogEntry
 import com.example.cloud.WorkspaceActivationConfig
 import com.example.cloud.WorkspaceMember
@@ -179,7 +181,11 @@ fun AccessRoleHubContent(
     lastDriveBackupTime: Long = 0L,
     isUserPersonaLocked: Boolean = false,
     onTriggerCloudSync: () -> Unit = {},
-    onChangeUserPersona: (() -> Unit)? = null
+    onChangeUserPersona: (() -> Unit)? = null,
+    errorReports: List<ErrorReportEntry> = emptyList(),
+    onSetErrorGroupStatus: (List<String>, ErrorReportStatus) -> Unit = { _, _ -> },
+    onDeleteErrorGroup: (List<String>) -> Unit = {},
+    onClearResolvedErrors: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     val activeThemePreset = LocalThemePreset.current
@@ -210,6 +216,12 @@ fun AccessRoleHubContent(
     }
     val pendingAdminRequestsCount = remember(adminAccessRequests) {
         adminAccessRequests.count { it.status == AdminAccountStatus.PENDING }
+    }
+    val openErrorReportsCount = remember(errorReports) {
+        errorReports.filter { it.status == ErrorReportStatus.OPEN }
+            .map { it.fingerprint.ifBlank { it.docId } }
+            .toSet()
+            .size
     }
 
     val bottomViewportClearance = if (isFullScreenPage) {
@@ -305,8 +317,8 @@ fun AccessRoleHubContent(
                         AccessRoleHubTabChip(
                             label = AppStrings.get("access_role_tab_super_admin", currentLang),
                             icon = Icons.Default.AdminPanelSettings,
-                            badgeCount = pendingAdminRequestsCount,
-                            badgeColor = AmberWarning,
+                            badgeCount = pendingAdminRequestsCount + openErrorReportsCount,
+                            badgeColor = if (openErrorReportsCount > 0) RedDanger else AmberWarning,
                             selected = effectiveTab == AccessRoleHubTab.SUPER_ADMIN,
                             accent = PurpleAccent,
                             effectiveDark = effectiveDark,
@@ -453,6 +465,10 @@ fun AccessRoleHubContent(
                         onIssueManualCode = onIssueManualAdminCode,
                         onSetSubAdminStatus = onSetSubAdminStatus,
                         onRotateCode = onRotateSubAdminCode,
+                        errorReports = errorReports,
+                        onSetErrorGroupStatus = onSetErrorGroupStatus,
+                        onDeleteErrorGroup = onDeleteErrorGroup,
+                        onClearResolvedErrors = onClearResolvedErrors,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp, vertical = 10.dp)

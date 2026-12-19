@@ -129,6 +129,8 @@ import com.example.cloud.AdminActivationCodeEntry
 import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.CloudSyncStatusSnapshot
+import com.example.cloud.ErrorReportEntry
+import com.example.cloud.ErrorReportStatus
 import com.example.cloud.UserAccessLogEntry
 import com.example.cloud.WorkspaceActivationConfig
 import com.example.cloud.WorkspaceMember
@@ -266,6 +268,10 @@ fun SideNavigationDrawerContent(
     onIssueManualAdminCode: (String, String, (AdminActivationCodeEntry) -> Unit) -> Unit = { _, _, _ -> },
     onSetSubAdminStatus: (String, String, AdminAccountStatus) -> Unit = { _, _, _ -> },
     onRotateSubAdminCode: (String, String, String, String, (AdminActivationCodeEntry) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    errorReports: List<ErrorReportEntry> = emptyList(),
+    onSetErrorGroupStatus: (List<String>, ErrorReportStatus) -> Unit = { _, _ -> },
+    onDeleteErrorGroup: (List<String>) -> Unit = {},
+    onClearResolvedErrors: () -> Unit = {},
     openAccountHubDirect: Boolean = false,
     onConsumeOpenAccountHub: () -> Unit = {},
     resetHomeSignal: Int = 0,
@@ -1929,7 +1935,11 @@ fun SideNavigationDrawerContent(
                     lastDriveBackupTime = lastDriveBackupTime,
                     isUserPersonaLocked = isUserPersonaLocked,
                     onTriggerCloudSync = onTriggerCloudSync,
-                    onChangeUserPersona = onChangeUserPersona
+                    onChangeUserPersona = onChangeUserPersona,
+                    errorReports = errorReports,
+                    onSetErrorGroupStatus = onSetErrorGroupStatus,
+                    onDeleteErrorGroup = onDeleteErrorGroup,
+                    onClearResolvedErrors = onClearResolvedErrors
                 )
             }
 

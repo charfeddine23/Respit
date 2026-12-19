@@ -93,6 +93,9 @@ class FirestoreCloudSyncManager(
     private val _isSuperAdminConsoleLoading = MutableStateFlow(false)
     val isSuperAdminConsoleLoading: StateFlow<Boolean> = _isSuperAdminConsoleLoading.asStateFlow()
 
+    private val _errorReports = MutableStateFlow<List<ErrorReportEntry>>(emptyList())
+    val errorReports: StateFlow<List<ErrorReportEntry>> = _errorReports.asStateFlow()
+
     private val _claimedPersonnelOwners = MutableStateFlow<Map<Long, String>>(emptyMap())
     val claimedPersonnelOwners: StateFlow<Map<Long, String>> = _claimedPersonnelOwners.asStateFlow()
 
@@ -519,6 +522,7 @@ class FirestoreCloudSyncManager(
         _adminAccessRequests.value = emptyList()
         _adminActivationCodes.value = emptyList()
         _approvedAdmins.value = emptyList()
+        _errorReports.value = emptyList()
         _isSuperAdminConsoleLoading.value = false
         if (clearState) {
             _workspaceConfig.value = null
@@ -2865,6 +2869,19 @@ class FirestoreCloudSyncManager(
                             .sortedByDescending { it.approvedAtMillis }
                     }
             }
+            launch {
+                db.collection("error_reports")
+                    .snapshots()
+                    .catch { err ->
+                        if (err is CancellationException) throw err
+                        handleFirestoreError(Exception(err), OperationType.LIST, "error_reports")
+                    }
+                    .collect { snap ->
+                        _errorReports.value = snap.documents
+                            .mapNotNull { FirestoreSyncMapper.errorReportFromSnapshot(it) }
+                            .sortedByDescending { it.timestampMillis }
+                    }
+            }
         }
     }
 
@@ -3379,6 +3396,65 @@ class FirestoreCloudSyncManager(
             throw ce
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "admin_activation_codes")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setErrorReportStatus(docId: String, status: ErrorReportStatus): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        if (docId.isBlank()) return Result.failure(IllegalArgumentException("Invalid report ID"))
+        return try {
+            db.collection("error_reports")
+                .document(docId)
+                .update(
+                    mapOf(
+                        "status" to status.code,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "error_reports/$docId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteErrorReport(docId: String): Result<Unit> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        if (docId.isBlank()) return Result.failure(IllegalArgumentException("Invalid report ID"))
+        return try {
+            db.collection("error_reports").document(docId).delete().await()
+            Result.success(Unit)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "error_reports/$docId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearResolvedErrorReports(): Result<Int> {
+        val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
+        return try {
+            val resolvedIds = _errorReports.value
+                .filter { it.status == ErrorReportStatus.RESOLVED && it.docId.isNotBlank() }
+                .map { it.docId }
+            if (resolvedIds.isEmpty()) return Result.success(0)
+            resolvedIds.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { id ->
+                    batch.delete(db.collection("error_reports").document(id))
+                }
+                batch.commit().await()
+            }
+            Result.success(resolvedIds.size)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "error_reports")
             Result.failure(e)
         }
     }

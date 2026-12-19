@@ -65,6 +65,10 @@ service cloud.firestore {
       return logId.matches('^[A-Za-z0-9_-]{8,80}$');
     }
 
+    function isValidErrorReportId(reportId) {
+      return reportId.matches('^[A-Za-z0-9_-]{8,80}$');
+    }
+
     function isValidActivationKeyCode(code) {
       return code is string && code.matches('^[A-Z0-9]{4}-[A-Z0-9]{4}$');
     }
@@ -472,6 +476,36 @@ service cloud.firestore {
         && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
     }
 
+    function isValidErrorReport(data) {
+      return data.keys().hasAll([
+          'fingerprint', 'severity', 'errorType', 'message', 'stackTrace',
+          'screen', 'operation', 'appVersion', 'deviceModel', 'androidVersion',
+          'userRole', 'reporterUid', 'occurrenceCount', 'status',
+          'timestampMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fingerprint', 'severity', 'errorType', 'message', 'stackTrace',
+          'screen', 'operation', 'appVersion', 'deviceModel', 'androidVersion',
+          'userRole', 'reporterUid', 'occurrenceCount', 'status',
+          'timestampMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.fingerprint is string && data.fingerprint.matches('^[a-f0-9]{32}$')
+        && data.severity is string && (data.severity in ['FATAL', 'ERROR', 'WARNING'])
+        && data.errorType is string && data.errorType.size() >= 1 && data.errorType.size() <= 120
+        && data.message is string && data.message.size() <= 500
+        && data.stackTrace is string && data.stackTrace.size() <= 3500
+        && data.screen is string && data.screen.size() <= 100
+        && data.operation is string && data.operation.size() <= 80
+        && data.appVersion is string && data.appVersion.size() <= 40
+        && data.deviceModel is string && data.deviceModel.size() <= 120
+        && data.androidVersion is string && data.androidVersion.size() <= 40
+        && data.userRole is string && (data.userRole in ['ADMINISTRATOR', 'USER', 'UNSELECTED'])
+        && data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128
+        && data.occurrenceCount is int && data.occurrenceCount >= 1 && data.occurrenceCount <= 10000
+        && data.status is string && (data.status in ['OPEN', 'RESOLVED'])
+        && data.timestampMillis is int && data.timestampMillis >= 0;
+    }
+
     // Super Admin managed sub-admin access requests
     match /admin_access_requests/{applicantUid} {
       allow get: if isOwner(applicantUid) || isSuperAdmin();
@@ -597,6 +631,24 @@ service cloud.firestore {
         && isValidActivationKey(incoming())
         && hasValidUpdateTimestamps(incoming(), existing());
       allow delete: if isAuthorizedAdmin(request.auth.uid) && existing().adminUid == request.auth.uid;
+    }
+
+    // Write-only silent diagnostic error reports: verified users can submit OPEN reports; only Super Admin can read/manage
+    match /error_reports/{reportId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if hasVerifiedEmail()
+        && isValidErrorReportId(reportId)
+        && isValidErrorReport(incoming())
+        && hasValidCreateTimestamps(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'OPEN';
+      allow update: if isSuperAdmin()
+        && isValidErrorReport(incoming())
+        && hasValidUpdateTimestamps(incoming(), existing())
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().fingerprint == existing().fingerprint
+        && incoming().timestampMillis == existing().timestampMillis;
+      allow delete: if isSuperAdmin();
     }
 
     match /users/{userId} {

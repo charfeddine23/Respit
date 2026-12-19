@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,6 +89,8 @@ import com.example.cloud.AdminAccountStatus
 import com.example.cloud.AdminActivationCodeEntry
 import com.example.cloud.AdminActivationCodec
 import com.example.cloud.ApprovedAdminRecord
+import com.example.cloud.ErrorReportEntry
+import com.example.cloud.ErrorReportStatus
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
@@ -121,6 +125,10 @@ fun SuperAdminConsoleDialog(
     onIssueManualCode: (targetEmail: String, workspaceTitle: String, onCodeIssued: (AdminActivationCodeEntry) -> Unit) -> Unit,
     onSetSubAdminStatus: (adminUid: String, activationCode: String, status: AdminAccountStatus) -> Unit,
     onRotateCode: (adminUid: String, oldCode: String, targetEmail: String, workspaceTitle: String, onRotated: (AdminActivationCodeEntry) -> Unit) -> Unit,
+    errorReports: List<ErrorReportEntry> = emptyList(),
+    onSetErrorGroupStatus: (List<String>, ErrorReportStatus) -> Unit = { _, _ -> },
+    onDeleteErrorGroup: (List<String>) -> Unit = {},
+    onClearResolvedErrors: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val preset = LocalThemePreset.current
@@ -166,6 +174,10 @@ fun SuperAdminConsoleDialog(
                     onIssueManualCode = onIssueManualCode,
                     onSetSubAdminStatus = onSetSubAdminStatus,
                     onRotateCode = onRotateCode,
+                    errorReports = errorReports,
+                    onSetErrorGroupStatus = onSetErrorGroupStatus,
+                    onDeleteErrorGroup = onDeleteErrorGroup,
+                    onClearResolvedErrors = onClearResolvedErrors,
                     onDismiss = onDismiss,
                     modifier = Modifier
                         .fillMaxSize()
@@ -193,6 +205,10 @@ fun SuperAdminConsolePanel(
     onIssueManualCode: (targetEmail: String, workspaceTitle: String, onCodeIssued: (AdminActivationCodeEntry) -> Unit) -> Unit,
     onSetSubAdminStatus: (adminUid: String, activationCode: String, status: AdminAccountStatus) -> Unit,
     onRotateCode: (adminUid: String, oldCode: String, targetEmail: String, workspaceTitle: String, onRotated: (AdminActivationCodeEntry) -> Unit) -> Unit,
+    errorReports: List<ErrorReportEntry> = emptyList(),
+    onSetErrorGroupStatus: (List<String>, ErrorReportStatus) -> Unit = { _, _ -> },
+    onDeleteErrorGroup: (List<String>) -> Unit = {},
+    onClearResolvedErrors: () -> Unit = {},
     onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -212,6 +228,12 @@ fun SuperAdminConsolePanel(
     var showcaseCodeEntry by remember { mutableStateOf<AdminActivationCodeEntry?>(null) }
 
     val pendingCount = remember(requests) { requests.count { it.status == AdminAccountStatus.PENDING } }
+    val openErrorsCount = remember(errorReports) {
+        errorReports.filter { it.status == ErrorReportStatus.OPEN }
+            .map { it.fingerprint.ifBlank { it.docId } }
+            .toSet()
+            .size
+    }
     val unclaimedCodes = remember(activationCodes, approvedAdmins) {
         val claimedCodes = approvedAdmins.map { it.activationCode }.toSet()
         activationCodes.filter { it.code !in claimedCodes }
@@ -365,8 +387,8 @@ fun SuperAdminConsolePanel(
             }
         }
 
-                    // Quick Issue Button + Expandable Form
-                    Surface(
+                    // Quick Issue Button + Expandable Form (hidden on Errors tab for extra reading space)
+                    if (selectedTab != 2) Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = (if (effectiveDark) Color.White else RoyalBlueAccent).copy(alpha = if (effectiveDark) 0.06f else 0.06f),
                         border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.28f)),
@@ -477,10 +499,13 @@ fun SuperAdminConsolePanel(
                         }
                     }
 
-                    // 2 Tabs: Requests | Admins & Codes
+                    // 3 Tabs: Requests | Admins & Codes | Errors
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         ConsoleTabChip(
                             label = AppStrings.get("super_admin_requests_tab", currentLang),
@@ -492,9 +517,7 @@ fun SuperAdminConsolePanel(
                             textPrimary = textPrimary,
                             textSecondary = textSecondary,
                             onClick = { selectedTab = 0 },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("super_admin_tab_requests")
+                            modifier = Modifier.testTag("super_admin_tab_requests")
                         )
                         ConsoleTabChip(
                             label = AppStrings.get("super_admin_admins_tab", currentLang),
@@ -506,9 +529,19 @@ fun SuperAdminConsolePanel(
                             textPrimary = textPrimary,
                             textSecondary = textSecondary,
                             onClick = { selectedTab = 1 },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("super_admin_tab_admins")
+                            modifier = Modifier.testTag("super_admin_tab_admins")
+                        )
+                        ConsoleTabChip(
+                            label = AppStrings.get("super_admin_errors_tab", currentLang),
+                            badgeCount = openErrorsCount,
+                            badgeColor = RedDanger,
+                            selected = selectedTab == 2,
+                            effectiveDark = effectiveDark,
+                            accent = RedDanger,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onClick = { selectedTab = 2 },
+                            modifier = Modifier.testTag("super_admin_tab_errors")
                         )
                     }
 
@@ -521,6 +554,22 @@ fun SuperAdminConsolePanel(
                         ) {
                             CircularProgressIndicator(color = primaryAccent)
                         }
+                    } else if (selectedTab == 2) {
+                        SuperAdminErrorReportsTabContent(
+                            errorReports = errorReports,
+                            isActionLoading = isActionLoading,
+                            currentLang = currentLang,
+                            effectiveDark = effectiveDark,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            bottomClearance = bottomClearance,
+                            onSetGroupStatus = onSetErrorGroupStatus,
+                            onDeleteGroup = onDeleteErrorGroup,
+                            onClearResolved = onClearResolvedErrors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
                     } else if (selectedTab == 0) {
                         if (requests.isEmpty()) {
                             EmptyConsolePlaceholder(
