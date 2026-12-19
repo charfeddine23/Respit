@@ -165,9 +165,9 @@ fun AddNewLeaveDialog(
     var startDateMillis by remember(initialFutureMode) {
         mutableLongStateOf(if (initialFutureMode) tomorrowStart else todayStart)
     }
-    // Default 8 days inclusive: day 0 to day +7
+    // Default 8 days: day 0 to day +8
     var returnDateMillis by remember(initialFutureMode) {
-        mutableLongStateOf(getOffsetMillis(if (initialFutureMode) tomorrowStart else todayStart, 7))
+        mutableLongStateOf(getOffsetMillis(if (initialFutureMode) tomorrowStart else todayStart, 8))
     }
     var daysInputText by remember {
         mutableStateOf(Personnel.inclusiveLeaveDays(startDateMillis, returnDateMillis).toString())
@@ -176,7 +176,7 @@ fun AddNewLeaveDialog(
     fun applyDaysCount(daysCount: Int) {
         val clamped = daysCount.coerceIn(1, 365)
         daysInputText = clamped.toString()
-        returnDateMillis = getOffsetMillis(startDateMillis, clamped - 1)
+        returnDateMillis = getOffsetMillis(startDateMillis, clamped)
     }
 
     val currentInclusiveDays = remember(startDateMillis, returnDateMillis) {
@@ -186,7 +186,7 @@ fun AddNewLeaveDialog(
     fun applyStartDatePreservingDuration(newStartMillis: Long) {
         val preservedDays = (daysInputText.toIntOrNull() ?: currentInclusiveDays.toInt()).coerceIn(1, 365)
         startDateMillis = newStartMillis
-        returnDateMillis = getOffsetMillis(newStartMillis, preservedDays - 1)
+        returnDateMillis = getOffsetMillis(newStartMillis, preservedDays)
         daysInputText = Personnel.inclusiveLeaveDays(startDateMillis, returnDateMillis).toString()
     }
 
@@ -227,7 +227,7 @@ fun AddNewLeaveDialog(
                 startDateMillis = newStart
                 if (returnDateMillis < newStart) {
                     val preservedDays = (daysInputText.toIntOrNull() ?: currentInclusiveDays.toInt()).coerceAtLeast(1)
-                    returnDateMillis = getOffsetMillis(newStart, preservedDays - 1)
+                    returnDateMillis = getOffsetMillis(newStart, preservedDays)
                 }
                 daysInputText = Personnel.inclusiveLeaveDays(startDateMillis, returnDateMillis).toString()
             },
@@ -1200,7 +1200,7 @@ fun AddNewLeaveDialog(
                                                         daysInputText = digitsOnly
                                                         val parsed = digitsOnly.toIntOrNull()
                                                         if (parsed != null && parsed >= 1) {
-                                                            returnDateMillis = getOffsetMillis(startDateMillis, parsed.coerceAtMost(365) - 1)
+                                                            returnDateMillis = getOffsetMillis(startDateMillis, parsed.coerceAtMost(365))
                                                         }
                                                     },
                                                     label = {
@@ -1398,7 +1398,11 @@ fun AddNewLeaveDialog(
                                             val target = selectedPersonnel ?: return@Surface
                                             val effectiveDays = daysInputText.toIntOrNull()?.coerceIn(1, 365)
                                                 ?: currentInclusiveDays.toInt().coerceAtLeast(1)
-                                            val finalReturn = getOffsetMillis(startDateMillis, effectiveDays - 1)
+                                            val finalReturn = if (Personnel.toStartOfDay(returnDateMillis) == Personnel.toStartOfDay(startDateMillis) && effectiveDays == 1) {
+                                                Personnel.toStartOfDay(startDateMillis)
+                                            } else {
+                                                getOffsetMillis(startDateMillis, effectiveDays)
+                                            }
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onConfirm(
                                                 target.id,

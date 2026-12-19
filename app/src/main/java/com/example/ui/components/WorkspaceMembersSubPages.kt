@@ -331,6 +331,7 @@ internal fun WorkspacePendingRequestsPage(
 internal fun WorkspaceBindPersonnelPage(
     member: WorkspaceMember,
     allPersonnel: List<Personnel>,
+    excludedPersonnelIds: Set<Long> = emptySet(),
     currentLang: AppLanguage,
     isDark: Boolean,
     accentCyan: Color,
@@ -340,10 +341,10 @@ internal fun WorkspaceBindPersonnelPage(
     onSelectPersonnel: (Long) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val activePersonnel = remember(allPersonnel, searchQuery) {
+    val activePersonnel = remember(allPersonnel, excludedPersonnelIds, searchQuery) {
         val q = searchQuery.trim()
         allPersonnel
-            .filter { !it.isDeleted }
+            .filter { !it.isDeleted && it.id !in excludedPersonnelIds }
             .sortedBy { it.fullName }
             .filter { person ->
                 q.isEmpty() ||

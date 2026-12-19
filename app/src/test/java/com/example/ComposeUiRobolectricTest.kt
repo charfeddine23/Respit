@@ -226,18 +226,18 @@ class ComposeUiRobolectricTest {
 
     val calendarSpanDays = (savedReturn - savedStart + java.util.concurrent.TimeUnit.HOURS.toMillis(12)) /
       java.util.concurrent.TimeUnit.DAYS.toMillis(1)
-    assertEquals(7L, calendarSpanDays)
+    assertEquals(8L, calendarSpanDays)
     assertEquals(8L, Personnel.inclusiveLeaveDays(savedStart, savedReturn))
   }
 
   @Test
-  fun `inclusive leave days counts both start and end date e_g 2026-01-01 to 2026-01-08 equals 8 days`() {
+  fun `inclusive leave days counts half-open range e_g 2026-01-01 to 2026-01-09 equals 8 days`() {
     val startCal = Calendar.getInstance().apply {
       set(2026, Calendar.JANUARY, 1, 0, 0, 0)
       set(Calendar.MILLISECOND, 0)
     }
     val endCal = Calendar.getInstance().apply {
-      set(2026, Calendar.JANUARY, 8, 0, 0, 0)
+      set(2026, Calendar.JANUARY, 9, 0, 0, 0)
       set(Calendar.MILLISECOND, 0)
     }
     val sameDayCal = Calendar.getInstance().apply {
@@ -630,10 +630,10 @@ class ComposeUiRobolectricTest {
     }
     assertEquals(false, updated?.isReturnedToDuty)
     assertEquals(newType, updated?.leaveType)
-    assertEquals(8L, updated?.totalLeaveDays)
+    assertEquals(7L, updated?.totalLeaveDays)
     assertEquals(1, leaves.size)
     assertEquals(newType, leaves.first().leaveType)
-    assertEquals(8L, leaves.first().durationDays)
+    assertEquals(7L, leaves.first().durationDays)
   }
 
   @Test
@@ -701,7 +701,7 @@ class ComposeUiRobolectricTest {
 
     // Recorded directly in history (السجل)
     assertEquals(2, leaves.size)
-    assertTrue(leaves.any { it.leaveType == shortType && it.durationDays == 3L })
+    assertTrue(leaves.any { it.leaveType == shortType && it.durationDays == 2L })
 
     // Does NOT display as the last/active leave in the main UI (الواجهة)
     assertEquals(annualType, personAfter?.leaveType)
@@ -1260,7 +1260,7 @@ class ComposeUiRobolectricTest {
     assertTrue(extendedPerson.notes.contains("تمديد إداري"))
 
     val extendedLeaves = runBlocking { db.leaveRecordDao().getLeavesForPersonnel(personId).first() }
-    assertTrue(extendedLeaves.any { it.returnDateMillis == newReturnMillis && it.durationDays == 13L })
+    assertTrue(extendedLeaves.any { it.returnDateMillis == newReturnMillis && it.durationDays == 12L })
 
     // Verify atomic undo restores both Personnel and LeaveRecord
     viewModel.undo()
@@ -1273,7 +1273,7 @@ class ComposeUiRobolectricTest {
     val revertedPerson = runBlocking { db.personnelDao().getPersonnelById(personId) }!!
     assertEquals(origReturnMillis, revertedPerson.returnDateMillis)
     val revertedLeaves = runBlocking { db.leaveRecordDao().getLeavesForPersonnel(personId).first() }
-    assertTrue(revertedLeaves.any { it.returnDateMillis == origReturnMillis && it.durationDays == 8L })
+    assertTrue(revertedLeaves.any { it.returnDateMillis == origReturnMillis && it.durationDays == 7L })
   }
 
   @Test

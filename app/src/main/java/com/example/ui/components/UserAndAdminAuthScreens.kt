@@ -754,6 +754,7 @@ fun UserPersonaSelectionScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onRetry: () -> Unit,
     onConfirmSelection: (Long) -> Unit,
+    onSignOut: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -767,6 +768,12 @@ fun UserPersonaSelectionScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedPersonnelId by rememberSaveable(initialSelectedId) {
         mutableStateOf(initialSelectedId.takeIf { id -> id > 0L && personnelList.any { it.id == id } })
+    }
+    LaunchedEffect(personnelList) {
+        val current = selectedPersonnelId
+        if (current != null && personnelList.none { it.id == current }) {
+            selectedPersonnelId = null
+        }
     }
 
     val filteredPersonnel = remember(personnelList, searchQuery, currentLang) {
@@ -847,7 +854,7 @@ fun UserPersonaSelectionScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = AppStrings.get("user_select_persona_subtitle", currentLang),
+                                        text = AppStrings.get("user_select_persona_required_subtitle", currentLang),
                                         color = textSecondary,
                                         fontSize = 13.sp
                                     )
@@ -903,6 +910,18 @@ fun UserPersonaSelectionScreen(
                                     .heightIn(min = 180.dp, max = 320.dp)
                             )
 
+                            if (!errorMessage.isNullOrBlank() && personnelList.isNotEmpty()) {
+                                Text(
+                                    text = errorMessage,
+                                    color = RedDanger,
+                                    fontSize = 12.5.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("user_persona_error_text")
+                                )
+                            }
+
                             val confirmedId = selectedPersonnelId
                             AuthPrimaryGradientButton(
                                 text = AppStrings.get("user_select_persona_confirm", currentLang),
@@ -916,6 +935,33 @@ fun UserPersonaSelectionScreen(
                                     .fillMaxWidth()
                                     .testTag("user_persona_confirm_btn")
                             )
+
+                            if (onSignOut != null) {
+                                OutlinedButton(
+                                    onClick = onSignOut,
+                                    enabled = !isLoading,
+                                    border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.55f)),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("user_persona_sign_out_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                                        contentDescription = null,
+                                        tint = RedDanger,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = AppStrings.get("auth_sign_out", currentLang),
+                                        color = RedDanger,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -937,9 +983,11 @@ fun UserPersonaPickerDialog(
     errorMessage: String?,
     currentSelectedId: Long,
     isAdminMode: Boolean = false,
+    isMandatory: Boolean = false,
     onRefresh: () -> Unit,
     onConfirmSelection: (Long) -> Unit,
     onClearSelection: (() -> Unit)? = null,
+    onSignOut: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val preset = LocalThemePreset.current
@@ -950,7 +998,13 @@ fun UserPersonaPickerDialog(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedPersonnelId by rememberSaveable(currentSelectedId) {
-        mutableStateOf(currentSelectedId.takeIf { it > 0L })
+        mutableStateOf(currentSelectedId.takeIf { id -> id > 0L && personnelList.any { it.id == id } })
+    }
+    LaunchedEffect(personnelList) {
+        val current = selectedPersonnelId
+        if (current != null && personnelList.none { it.id == current }) {
+            selectedPersonnelId = null
+        }
     }
 
     val filteredPersonnel = remember(personnelList, searchQuery, currentLang) {
@@ -968,9 +1022,16 @@ fun UserPersonaPickerDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        onDismissRequest = {
+            if (!isMandatory) onDismiss()
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isMandatory,
+            dismissOnClickOutside = !isMandatory
+        )
     ) {
+        BackHandler(enabled = isMandatory) { }
         SyncDialogSecureWindow(enabled = isNoScreenshotEnabled)
         SyncDialogLiquidGlassWindow()
         CompositionLocalProvider(
@@ -1012,7 +1073,11 @@ fun UserPersonaPickerDialog(
                             )
                             Text(
                                 text = AppStrings.get(
-                                    if (isAdminMode) "admin_link_persona_subtitle" else "user_select_persona_subtitle",
+                                    when {
+                                        isAdminMode -> "admin_link_persona_subtitle"
+                                        isMandatory -> "user_select_persona_required_subtitle"
+                                        else -> "user_select_persona_subtitle"
+                                    },
                                     currentLang
                                 ),
                                 color = textSecondary,
@@ -1032,17 +1097,19 @@ fun UserPersonaPickerDialog(
                                     tint = accentCyan
                                 )
                             }
-                            IconButton(
-                                onClick = onDismiss,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("user_persona_dialog_close_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = AppStrings.get("cancel", currentLang),
-                                    tint = textSecondary
-                                )
+                            if (!isMandatory) {
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("user_persona_dialog_close_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = AppStrings.get("cancel", currentLang),
+                                        tint = textSecondary
+                                    )
+                                }
                             }
                         }
                     }
@@ -1074,6 +1141,18 @@ fun UserPersonaPickerDialog(
                             .heightIn(min = 120.dp, max = 240.dp)
                     )
 
+                    if (!errorMessage.isNullOrBlank() && personnelList.isNotEmpty()) {
+                        Text(
+                            text = errorMessage,
+                            color = RedDanger,
+                            fontSize = 12.5.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("user_persona_dialog_error_text")
+                        )
+                    }
+
                     val chosenId = selectedPersonnelId
                     AuthPrimaryGradientButton(
                         text = AppStrings.get("user_select_persona_confirm", currentLang),
@@ -1088,7 +1167,32 @@ fun UserPersonaPickerDialog(
                             .testTag("user_persona_dialog_confirm_btn")
                     )
 
-                    if (currentSelectedId > 0L && onClearSelection != null) {
+                    if (isMandatory && onSignOut != null) {
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            enabled = !isLoading,
+                            border = BorderStroke(1.dp, RedDanger.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("user_persona_dialog_sign_out_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null,
+                                tint = RedDanger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = AppStrings.get("auth_sign_out", currentLang),
+                                color = RedDanger,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    } else if (currentSelectedId > 0L && onClearSelection != null) {
                         OutlinedButton(
                             onClick = onClearSelection,
                             enabled = !isLoading,

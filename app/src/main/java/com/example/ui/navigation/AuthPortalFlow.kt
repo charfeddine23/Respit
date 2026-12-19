@@ -393,6 +393,19 @@ fun AuthPortalFlow(
                 onRetry = { viewModel.refreshCloudPersonnelForSelection() },
                 onConfirmSelection = { chosenPersonnelId ->
                     viewModel.completeUserPersonaSelection(chosenPersonnelId)
+                },
+                onSignOut = {
+                    clearAuthFeedback()
+                    viewModel.cancelPendingUserPersonaSelection()
+                    onFirebaseUserEmailChanged(null)
+                    if (UserAuthHelper.isSignedIn()) {
+                        UserAuthHelper.signOut(
+                            credentialManager = credentialManager,
+                            scope = authScope,
+                            onSignOutComplete = { onFirebaseUserEmailChanged(null) }
+                        )
+                    }
+                    authStep = AuthPortalStep.USER_LOGIN
                 }
             )
         }

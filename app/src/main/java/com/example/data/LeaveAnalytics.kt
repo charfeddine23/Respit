@@ -121,18 +121,18 @@ object LeaveAnalyticsCalculator {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-        val yearEnd = Calendar.getInstance().apply {
-            set(Calendar.YEAR, selectedYear)
-            set(Calendar.MONTH, Calendar.DECEMBER)
-            set(Calendar.DAY_OF_MONTH, 31)
+        val nextYearStart = Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedYear + 1)
+            set(Calendar.MONTH, Calendar.JANUARY)
+            set(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         val clippedStart = maxOf(Personnel.toStartOfDay(leave.startDateMillis), yearStart)
-        val clippedEnd = minOf(Personnel.toStartOfDay(leave.returnDateMillis), yearEnd)
-        return if (clippedEnd >= clippedStart) {
+        val clippedEnd = minOf(Personnel.toStartOfDay(leave.returnDateMillis), nextYearStart)
+        return if (clippedEnd > clippedStart) {
             Personnel.inclusiveLeaveDays(clippedStart, clippedEnd).coerceAtLeast(1L)
         } else {
             leave.durationDays.coerceAtLeast(1L)

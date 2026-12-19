@@ -388,6 +388,25 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ClaimedPersonnel": {
+      "title": "ClaimedPersonnel",
+      "description": "Zero-PII lock document indicating a personnel record is currently bound to a workspace member UID.",
+      "type": "object",
+      "properties": {
+        "personnelId": { "type": "integer", "description": "Associated Personnel roomId (> 0)" },
+        "claimedByUid": { "type": "string", "description": "UID of the workspace member bound to this personnel" },
+        "updatedAtMillis": { "type": "integer", "description": "Client update timestamp millis" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "personnelId",
+        "claimedByUid",
+        "updatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -438,6 +457,10 @@
     "/users/{userId}/user_access_logs/{logId}": {
       "schema": { "$ref": "#/entities/UserAccessLog" },
       "description": "Append-only user session access audit logs visible to the workspace administrator."
+    },
+    "/users/{userId}/claimed_personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/ClaimedPersonnel" },
+      "description": "Lock records marking which personnel IDs are already claimed by workspace member accounts."
     }
   }
 }

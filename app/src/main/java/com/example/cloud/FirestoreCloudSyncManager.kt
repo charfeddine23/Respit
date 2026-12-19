@@ -93,6 +93,15 @@ class FirestoreCloudSyncManager(
     private val _isSuperAdminConsoleLoading = MutableStateFlow(false)
     val isSuperAdminConsoleLoading: StateFlow<Boolean> = _isSuperAdminConsoleLoading.asStateFlow()
 
+    private val _claimedPersonnelOwners = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val claimedPersonnelOwners: StateFlow<Map<Long, String>> = _claimedPersonnelOwners.asStateFlow()
+
+    private val _claimedByOtherPersonnelIds = MutableStateFlow<Set<Long>>(emptySet())
+    val claimedByOtherPersonnelIds: StateFlow<Set<Long>> = _claimedByOtherPersonnelIds.asStateFlow()
+
+    private val _lastFetchedRemotePersonnelCount = MutableStateFlow(0)
+    val lastFetchedRemotePersonnelCount: StateFlow<Int> = _lastFetchedRemotePersonnelCount.asStateFlow()
+
     private val settingsDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
     private val dataDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
     private val flushDirtyTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
@@ -406,6 +415,7 @@ class FirestoreCloudSyncManager(
             // 2. Attach real-time Firestore snapshot listeners on data collections + workspace observers
             if (isReadOnly) {
                 launch { observeUserMembershipAndWorkspace(db, resolvedHostUid, verifiedAuthUid) }
+                launch { observeClaimedPersonnel(db, resolvedHostUid, verifiedAuthUid) }
                 launch { observeRemotePersonnel(db, resolvedHostUid) }
                 launch { observeRemoteLeaves(db, resolvedHostUid) }
                 launch { observeRemotePermanence(db, resolvedHostUid) }
@@ -514,6 +524,9 @@ class FirestoreCloudSyncManager(
             _workspaceConfig.value = null
             _workspaceMembers.value = emptyList()
             _isWorkspaceMembersLoading.value = false
+            _claimedPersonnelOwners.value = emptyMap()
+            _claimedByOtherPersonnelIds.value = emptySet()
+            _lastFetchedRemotePersonnelCount.value = 0
             _syncState.value = CloudSyncStatusSnapshot(
                 phase = CloudSyncPhase.LOCAL_ONLY_GUEST,
                 lastSyncTimeMillis = syncPrefs.getLong(KEY_LAST_SYNC_TIME, 0L),
@@ -1248,7 +1261,7 @@ class FirestoreCloudSyncManager(
         hostUid: String? = activeHostUid
     ): Result<List<Personnel>> {
         val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
-        runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        val currentAuthUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
             ?: return Result.failure(IllegalStateException("User not signed in"))
         val safeHostUid = hostUid?.trim()?.takeIf { it.isNotBlank() } ?: return Result.success(emptyList())
         return try {
@@ -1257,9 +1270,28 @@ class FirestoreCloudSyncManager(
                 .collection("personnel")
                 .get()
                 .await()
+            val claimedSnap = runCatching {
+                db.collection("users")
+                    .document(safeHostUid)
+                    .collection("claimed_personnel")
+                    .get()
+                    .await()
+            }.getOrNull()
+            val ownersMap = claimedSnap?.documents
+                ?.mapNotNull { FirestoreSyncMapper.claimedPersonnelFromSnapshot(it) }
+                ?.associate { it.personnelId to it.claimedByUid }
+                ?: emptyMap()
+            _claimedPersonnelOwners.value = ownersMap
+            val claimedByOthers = ownersMap
+                .filterValues { ownerUid -> ownerUid.isNotBlank() && ownerUid != currentAuthUid }
+                .keys
+            _claimedByOtherPersonnelIds.value = claimedByOthers
+
             val remoteList = snap.documents.mapNotNull { doc ->
                 FirestoreSyncMapper.personnelFromSnapshot(doc)?.first?.let { stripPinForCloud(it) }
             }
+            val activeRemote = remoteList.filter { !it.isDeleted }
+            _lastFetchedRemotePersonnelCount.value = activeRemote.size
             syncMutex.withLock {
                 if (!hasDirtyLocalEdits || activeIsReadOnly) {
                     applyRemotePersonnelOnly(
@@ -1269,7 +1301,9 @@ class FirestoreCloudSyncManager(
                 }
             }
             Result.success(
-                remoteList.filter { !it.isDeleted }.sortedBy { it.fullName.lowercase(Locale.ROOT) }
+                activeRemote
+                    .filter { it.id !in claimedByOthers }
+                    .sortedBy { it.fullName.lowercase(Locale.ROOT) }
             )
         } catch (ce: CancellationException) {
             throw ce
@@ -1277,6 +1311,28 @@ class FirestoreCloudSyncManager(
             handleFirestoreError(e, OperationType.LIST, "users/$safeHostUid/personnel")
             Result.failure(e)
         }
+    }
+
+    private suspend fun observeClaimedPersonnel(
+        db: FirebaseFirestore,
+        hostUid: String,
+        currentMemberUid: String
+    ) {
+        db.collection("users").document(hostUid).collection("claimed_personnel")
+            .snapshots()
+            .catch { err ->
+                if (err is CancellationException) throw err
+                handleFirestoreError(Exception(err), OperationType.LIST, "users/$hostUid/claimed_personnel")
+            }
+            .collect { snap ->
+                val owners = snap.documents
+                    .mapNotNull { FirestoreSyncMapper.claimedPersonnelFromSnapshot(it) }
+                    .associate { it.personnelId to it.claimedByUid }
+                _claimedPersonnelOwners.value = owners
+                _claimedByOtherPersonnelIds.value = owners
+                    .filterValues { ownerUid -> ownerUid.isNotBlank() && ownerUid != currentMemberUid }
+                    .keys
+            }
     }
 
     private suspend fun pushPersonnelDoc(db: FirebaseFirestore, uid: String, personnel: Personnel) {
@@ -1916,6 +1972,7 @@ class FirestoreCloudSyncManager(
                 if (regSnap == null || !regSnap.exists()) {
                     registryRef.set(FirestoreSyncMapper.activationKeyToMap(syncedConfig, includeCreatedAt = true)).await()
                 }
+                syncClaimedPersonnelWithMembers(db, adminUid, syncedConfig, members)
                 _workspaceConfig.value = syncedConfig
                 return syncedConfig
             }
@@ -2028,6 +2085,85 @@ class FirestoreCloudSyncManager(
 
         if (uidsChanged) {
             syncAllowedMemberUidsAcrossAdminDocs(db, adminUid, approvedUids)
+        }
+        syncClaimedPersonnelWithMembers(db, adminUid, config, members)
+    }
+
+    private suspend fun syncClaimedPersonnelWithMembers(
+        db: FirebaseFirestore,
+        adminUid: String,
+        config: WorkspaceActivationConfig,
+        members: List<WorkspaceMember>
+    ) {
+        try {
+            val activeOwners = linkedMapOf<Long, String>()
+            members
+                .filter {
+                    it.status != WorkspaceMemberStatus.REVOKED &&
+                        it.joinedKeyEpoch >= config.minValidEpoch &&
+                        it.boundPersonnelId > 0L
+                }
+                .forEach { member ->
+                    activeOwners.putIfAbsent(member.boundPersonnelId, member.memberUid)
+                }
+            _claimedPersonnelOwners.value = activeOwners
+            _claimedByOtherPersonnelIds.value = emptySet()
+
+            val claimedCol = db.collection("users").document(adminUid).collection("claimed_personnel")
+            val existingSnap = claimedCol.get().await()
+            val existingByPid = existingSnap.documents
+                .mapNotNull { doc ->
+                    FirestoreSyncMapper.claimedPersonnelFromSnapshot(doc)?.let { it.personnelId to doc.id }
+                }
+                .toMap()
+            val existingEntries = existingSnap.documents
+                .mapNotNull { FirestoreSyncMapper.claimedPersonnelFromSnapshot(it) }
+                .associateBy { it.personnelId }
+
+            val now = System.currentTimeMillis()
+            val batch = db.batch()
+            var ops = 0
+
+            // Backfill missing or mismatched claims
+            for ((pid, ownerUid) in activeOwners) {
+                val existingEntry = existingEntries[pid]
+                val docRef = claimedCol.document(pid.toString())
+                if (existingEntry == null) {
+                    batch.set(
+                        docRef,
+                        FirestoreSyncMapper.claimedPersonnelToMap(
+                            ClaimedPersonnelEntry(pid, ownerUid, now),
+                            includeCreatedAt = true
+                        )
+                    )
+                    ops++
+                } else if (existingEntry.claimedByUid != ownerUid) {
+                    batch.update(
+                        docRef,
+                        FirestoreSyncMapper.claimedPersonnelToMap(
+                            ClaimedPersonnelEntry(pid, ownerUid, now),
+                            includeCreatedAt = false
+                        )
+                    )
+                    ops++
+                }
+            }
+
+            // Delete stale claims whose personnel are no longer bound to any active member
+            for ((pid, docId) in existingByPid) {
+                if (pid !in activeOwners) {
+                    batch.delete(claimedCol.document(docId))
+                    ops++
+                }
+            }
+
+            if (ops > 0) {
+                batch.commit().await()
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "users/$adminUid/claimed_personnel")
         }
     }
 
@@ -2161,12 +2297,20 @@ class FirestoreCloudSyncManager(
                             doc.reference,
                             mapOf(
                                 "status" to WorkspaceMemberStatus.REVOKED.code,
+                                "boundPersonnelId" to 0L,
                                 "updatedAt" to FieldValue.serverTimestamp()
                             )
                         )
                     }
                     batch.commit().await()
                 }
+                val claimedSnap = db.collection("users").document(adminUid).collection("claimed_personnel").get().await()
+                for (chunk in claimedSnap.documents.chunked(400)) {
+                    val batch = db.batch()
+                    chunk.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                }
+                _claimedPersonnelOwners.value = emptyMap()
                 activeAllowedMemberUids = emptyList()
                 syncAllowedMemberUidsAcrossAdminDocs(db, adminUid, emptyList())
             }
@@ -2227,12 +2371,24 @@ class FirestoreCloudSyncManager(
             ?: return Result.failure(IllegalStateException("Admin not signed in"))
         val docRef = db.collection("users").document(adminUid).collection("members").document(memberUid)
         return try {
+            val existingMember = runCatching {
+                FirestoreSyncMapper.workspaceMemberFromSnapshot(docRef.get().await())
+            }.getOrNull()
+            val oldBoundId = existingMember?.boundPersonnelId ?: 0L
             docRef.update(
                 mapOf(
                     "status" to WorkspaceMemberStatus.REVOKED.code,
+                    "boundPersonnelId" to 0L,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            if (oldBoundId > 0L) {
+                runCatching {
+                    db.collection("users").document(adminUid)
+                        .collection("claimed_personnel").document(oldBoundId.toString())
+                        .delete().await()
+                }
+            }
             val refreshedMembers = db.collection("users").document(adminUid).collection("members")
                 .get().await().documents.mapNotNull { FirestoreSyncMapper.workspaceMemberFromSnapshot(it) }
             _workspaceMembers.value = refreshedMembers.sortedByDescending { it.joinedAtMillis }
@@ -2254,7 +2410,19 @@ class FirestoreCloudSyncManager(
         val adminUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
             ?: return Result.failure(IllegalStateException("Admin not signed in"))
         return try {
-            db.collection("users").document(adminUid).collection("members").document(memberUid).delete().await()
+            val memberRef = db.collection("users").document(adminUid).collection("members").document(memberUid)
+            val existingMember = runCatching {
+                FirestoreSyncMapper.workspaceMemberFromSnapshot(memberRef.get().await())
+            }.getOrNull()
+            val oldBoundId = existingMember?.boundPersonnelId ?: 0L
+            memberRef.delete().await()
+            if (oldBoundId > 0L) {
+                runCatching {
+                    db.collection("users").document(adminUid)
+                        .collection("claimed_personnel").document(oldBoundId.toString())
+                        .delete().await()
+                }
+            }
             val refreshedMembers = db.collection("users").document(adminUid).collection("members")
                 .get().await().documents.mapNotNull { FirestoreSyncMapper.workspaceMemberFromSnapshot(it) }
             _workspaceMembers.value = refreshedMembers.sortedByDescending { it.joinedAtMillis }
@@ -2275,15 +2443,53 @@ class FirestoreCloudSyncManager(
         val db = firestore ?: return Result.failure(IllegalStateException("Firestore unavailable"))
         val adminUid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
             ?: return Result.failure(IllegalStateException("Admin not signed in"))
+        val safePersonnelId = personnelId.coerceAtLeast(0L)
         return try {
-            db.collection("users").document(adminUid).collection("members").document(memberUid)
-                .update(
+            val userDoc = db.collection("users").document(adminUid)
+            val memberRef = userDoc.collection("members").document(memberUid)
+            val now = System.currentTimeMillis()
+            db.runTransaction { tx ->
+                val memberSnap = tx.get(memberRef)
+                val oldBoundId = (memberSnap.getLong("boundPersonnelId") ?: 0L).coerceAtLeast(0L)
+                val newClaimRef = if (safePersonnelId > 0L) {
+                    userDoc.collection("claimed_personnel").document(safePersonnelId.toString())
+                } else null
+                val newClaimSnap = newClaimRef?.let { tx.get(it) }
+                if (newClaimSnap != null && newClaimSnap.exists()) {
+                    val existingOwner = newClaimSnap.getString("claimedByUid").orEmpty()
+                    if (existingOwner.isNotBlank() && existingOwner != memberUid) {
+                        throw PersonnelAlreadyClaimedException(safePersonnelId)
+                    }
+                }
+                if (oldBoundId > 0L && oldBoundId != safePersonnelId) {
+                    val oldClaimRef = userDoc.collection("claimed_personnel").document(oldBoundId.toString())
+                    val oldClaimSnap = tx.get(oldClaimRef)
+                    if (oldClaimSnap.exists()) {
+                        val oldOwner = oldClaimSnap.getString("claimedByUid").orEmpty()
+                        if (oldOwner.isBlank() || oldOwner == memberUid) {
+                            tx.delete(oldClaimRef)
+                        }
+                    }
+                }
+                if (newClaimRef != null && newClaimSnap != null) {
+                    val payload = FirestoreSyncMapper.claimedPersonnelToMap(
+                        ClaimedPersonnelEntry(safePersonnelId, memberUid, now),
+                        includeCreatedAt = !newClaimSnap.exists()
+                    )
+                    if (newClaimSnap.exists()) {
+                        tx.update(newClaimRef, payload)
+                    } else {
+                        tx.set(newClaimRef, payload)
+                    }
+                }
+                tx.update(
+                    memberRef,
                     mapOf(
-                        "boundPersonnelId" to personnelId.coerceAtLeast(0L),
+                        "boundPersonnelId" to safePersonnelId,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                .await()
+            }.await()
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce
@@ -2517,19 +2723,53 @@ class FirestoreCloudSyncManager(
         }
         pendingLocalPersonaBindMillis = System.currentTimeMillis() + 15_000L
         return try {
-            db.collection("users").document(adminUid)
-                .collection("members").document(memberUid)
-                .update(
+            val userDoc = db.collection("users").document(adminUid)
+            val memberRef = userDoc.collection("members").document(memberUid)
+            val claimRef = userDoc.collection("claimed_personnel").document(personnelId.toString())
+            val now = System.currentTimeMillis()
+            db.runTransaction { tx ->
+                val claimSnap = tx.get(claimRef)
+                if (claimSnap.exists()) {
+                    val ownerUid = claimSnap.getString("claimedByUid").orEmpty()
+                    if (ownerUid.isNotBlank() && ownerUid != memberUid) {
+                        throw PersonnelAlreadyClaimedException(personnelId)
+                    }
+                }
+                val memberSnap = tx.get(memberRef)
+                if (memberSnap.exists()) {
+                    val currentBound = (memberSnap.getLong("boundPersonnelId") ?: 0L).coerceAtLeast(0L)
+                    if (currentBound > 0L && currentBound != personnelId) {
+                        throw IllegalStateException("Persona already bound")
+                    }
+                }
+                tx.update(
+                    memberRef,
                     mapOf(
                         "boundPersonnelId" to personnelId,
-                        "lastActiveAtMillis" to System.currentTimeMillis(),
+                        "lastActiveAtMillis" to now,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                .await()
+                val claimPayload = FirestoreSyncMapper.claimedPersonnelToMap(
+                    ClaimedPersonnelEntry(personnelId, memberUid, now),
+                    includeCreatedAt = !claimSnap.exists()
+                )
+                if (claimSnap.exists()) {
+                    tx.update(claimRef, claimPayload)
+                } else {
+                    tx.set(claimRef, claimPayload)
+                }
+            }.await()
+            val updatedOwners = _claimedPersonnelOwners.value.toMutableMap()
+            updatedOwners[personnelId] = memberUid
+            _claimedPersonnelOwners.value = updatedOwners
             Result.success(Unit)
         } catch (ce: CancellationException) {
             throw ce
+        } catch (e: PersonnelAlreadyClaimedException) {
+            pendingLocalPersonaBindMillis = 0L
+            handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/claimed_personnel/$personnelId")
+            Result.failure(e)
         } catch (e: Exception) {
             pendingLocalPersonaBindMillis = 0L
             handleFirestoreError(e, OperationType.UPDATE, "users/$adminUid/members/$memberUid")

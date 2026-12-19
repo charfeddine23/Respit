@@ -458,6 +458,20 @@ service cloud.firestore {
         && data.timestampMillis is int && data.timestampMillis >= 0;
     }
 
+    function isValidClaimedPersonnel(data, personnelId) {
+      return isValidPersonnelId(personnelId)
+        && data.keys().hasAll([
+          'personnelId', 'claimedByUid', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'personnelId', 'claimedByUid', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.personnelId is int && data.personnelId > 0
+        && string(data.personnelId) == personnelId
+        && data.claimedByUid is string && data.claimedByUid.size() >= 1 && data.claimedByUid.size() <= 128
+        && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
+    }
+
     // Super Admin managed sub-admin access requests
     match /admin_access_requests/{applicantUid} {
       allow get: if isOwner(applicantUid) || isSuperAdmin();
@@ -749,6 +763,32 @@ service cloud.firestore {
           && hasValidCreateTimestamps(incoming());
         allow update: if false;
         allow delete: if isAuthorizedAdmin(userId);
+      }
+
+      match /claimed_personnel/{personnelId} {
+        allow get, list: if canReadSharedDoc(userId);
+        allow create: if isValidClaimedPersonnel(incoming(), personnelId)
+          && hasValidCreateTimestamps(incoming())
+          && (
+            isAuthorizedAdmin(userId)
+            || (
+              isActiveApprovedMember(userId)
+              && incoming().claimedByUid == request.auth.uid
+            )
+          );
+        allow update: if isValidClaimedPersonnel(incoming(), personnelId)
+          && hasValidUpdateTimestamps(incoming(), existing())
+          && incoming().personnelId == existing().personnelId
+          && (
+            isAuthorizedAdmin(userId)
+            || (
+              isActiveApprovedMember(userId)
+              && existing().claimedByUid == request.auth.uid
+              && incoming().claimedByUid == request.auth.uid
+            )
+          );
+        allow delete: if isAuthorizedAdmin(userId)
+          || (isActiveApprovedMember(userId) && existing().claimedByUid == request.auth.uid);
       }
     }
   }

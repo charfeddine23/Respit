@@ -821,6 +821,10 @@ object AppStrings {
         "user_select_persona_change_sub" to "اضغط لتغيير اسم المستخدم المستلم للإشعارات",
         "user_select_persona_none" to "لم يتم اختيار مستخدم",
         "user_notifications_scoped_hint" to "الإشعارات مخصّصة لـ:",
+        "user_select_persona_required_subtitle" to "اختيار الفرد إجباري للمتابعة — تظهر فقط الأسماء غير المربوطة بحسابات أخرى",
+        "user_select_persona_already_claimed" to "هذا الفرد مربوط مسبقاً بحساب آخر، اختر اسماً متاحاً",
+        "user_select_persona_bind_error" to "تعذر ربط هذا الفرد بالحساب، تحقق من الاتصال وأعد المحاولة",
+        "user_select_persona_all_claimed" to "جميع الأفراد المسجلين مربوطون مسبقاً بحسابات أخرى. راجع المسؤول لفك الارتباط أو إضافة ملفك",
 
         // Personnel Detail Page
         "click_to_view_details" to "اضغط لعرض التفاصيل",
@@ -1961,6 +1965,10 @@ object AppStrings {
         "user_select_persona_change_sub" to "Appuyer pour changer l'utilisateur suivi",
         "user_select_persona_none" to "Aucun utilisateur sélectionné",
         "user_notifications_scoped_hint" to "Notifications filtrées pour :",
+        "user_select_persona_required_subtitle" to "La sélection d'un membre est obligatoire pour continuer — seuls les profils disponibles s'affichent",
+        "user_select_persona_already_claimed" to "Ce membre est déjà lié à un autre compte, veuillez en choisir un autre",
+        "user_select_persona_bind_error" to "Impossible de lier ce membre au compte, vérifiez la connexion et réessayez",
+        "user_select_persona_all_claimed" to "Tous les membres sont déjà liés à d'autres comptes. Contactez votre administrateur",
 
         // Personnel Detail Page
         "click_to_view_details" to "Appuyer pour voir les détails",
@@ -3102,6 +3110,10 @@ object AppStrings {
         "user_select_persona_change_sub" to "Tap to change the active user profile",
         "user_select_persona_none" to "No user selected",
         "user_notifications_scoped_hint" to "Showing notifications only for:",
+        "user_select_persona_required_subtitle" to "Selecting your profile is required to continue — already bound personnel are excluded",
+        "user_select_persona_already_claimed" to "This personnel is already bound to another account. Please pick an available profile",
+        "user_select_persona_bind_error" to "Could not bind this personnel to your account. Check your connection and retry",
+        "user_select_persona_all_claimed" to "All personnel in this workspace are already bound to other accounts. Contact your admin",
 
         // Personnel Detail Page
         "click_to_view_details" to "Tap to view details",
@@ -4241,6 +4253,10 @@ object AppStrings {
         "user_select_persona_change_sub" to "Senned akken ad tbeddleḍ isem n useqdac",
         "user_select_persona_none" to "Ulac aseqdac yettwafernen",
         "user_notifications_scoped_hint" to "Ilɣa ttwafernen i :",
+        "user_select_persona_required_subtitle" to "Afran n umdan d uḥettam akken ad tkemmleḍ — ismawen ur nettwarzen ara kan i d-yettbanen",
+        "user_select_persona_already_claimed" to "Amdan-a yeqqen yakan ɣer umiḍan-nniḍen, fren isem yellan deg wumuɣ",
+        "user_select_persona_bind_error" to "Ur yezmir ara ad yeqqen umdan-a ɣer umiḍan, senqed tuqqna",
+        "user_select_persona_all_claimed" to "Akk imdanen qqnen yakan ɣer yimiḍanen-nniḍen. Nnermes anedbal-ik",
 
         // Personnel Detail Page
         "click_to_view_details" to "Senned i tmuɣli n telqayt",

@@ -1200,5 +1200,127 @@ test("security PoC: unverified member cannot read workspace even if pre-marked A
   );
 });
 
+test("claimed_personnel enforces unique account binding, allows member listing, and blocks hijacking or unauthorized access", async () => {
+  const adminDb = testEnv
+    .authenticatedContext("admin-claim", { email: "charfeddine23aa@gmail.com", email_verified: true })
+    .firestore(DATABASE_ID);
+  const member1Db = testEnv
+    .authenticatedContext("member-c1", { email: "memberc1@example.com", email_verified: true })
+    .firestore(DATABASE_ID);
+  const member2Db = testEnv
+    .authenticatedContext("member-c2", { email: "memberc2@example.com", email_verified: true })
+    .firestore(DATABASE_ID);
+  const outsiderDb = testEnv
+    .authenticatedContext("outsider-c3", { email: "outsider@example.com", email_verified: true })
+    .firestore(DATABASE_ID);
+
+  await assertSucceeds(
+    adminDb.collection("activation_keys").doc("CLM1-KEY2").set(
+      makeActivationKeyPayload({
+        keyCode: "CLM1-KEY2",
+        adminUid: "admin-claim",
+        adminEmail: "charfeddine23aa@gmail.com",
+      })
+    )
+  );
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-claim").collection("workspace").doc("activation").set(
+      makeActivationKeyPayload({
+        keyCode: "CLM1-KEY2",
+        adminUid: "admin-claim",
+        adminEmail: "charfeddine23aa@gmail.com",
+      })
+    )
+  );
+  await assertSucceeds(
+    member1Db.collection("users").doc("admin-claim").collection("members").doc("member-c1").set(
+      makeWorkspaceMemberPayload({
+        memberUid: "member-c1",
+        email: "memberc1@example.com",
+        joinedKeyCode: "CLM1-KEY2",
+      })
+    )
+  );
+  await assertSucceeds(
+    member2Db.collection("users").doc("admin-claim").collection("members").doc("member-c2").set(
+      makeWorkspaceMemberPayload({
+        memberUid: "member-c2",
+        email: "memberc2@example.com",
+        joinedKeyCode: "CLM1-KEY2",
+      })
+    )
+  );
+
+  // Approved members can list claimed_personnel while outsiders are denied
+  await assertSucceeds(member1Db.collection("users").doc("admin-claim").collection("claimed_personnel").get());
+  await assertSucceeds(member2Db.collection("users").doc("admin-claim").collection("claimed_personnel").get());
+  await assertFails(outsiderDb.collection("users").doc("admin-claim").collection("claimed_personnel").get());
+
+  // Member 1 cannot spoof another user's UID or mismatched doc ID
+  await assertFails(
+    member1Db.collection("users").doc("admin-claim").collection("claimed_personnel").doc("10").set({
+      personnelId: 10,
+      claimedByUid: "member-c2",
+      updatedAtMillis: 1732000000000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    member1Db.collection("users").doc("admin-claim").collection("claimed_personnel").doc("10").set({
+      personnelId: 11,
+      claimedByUid: "member-c1",
+      updatedAtMillis: 1732000000000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Member 1 claims personnel 10 legitimately
+  await assertSucceeds(
+    member1Db.collection("users").doc("admin-claim").collection("claimed_personnel").doc("10").set({
+      personnelId: 10,
+      claimedByUid: "member-c1",
+      updatedAtMillis: 1732000000000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+
+  // Member 2 CANNOT overwrite or delete Member 1's claim on personnel 10
+  await assertFails(
+    member2Db.collection("users").doc("admin-claim").collection("claimed_personnel").doc("10").set({
+      personnelId: 10,
+      claimedByUid: "member-c2",
+      updatedAtMillis: 1732000010000,
+      createdAt: nowServerTs(),
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    member2Db.collection("users").doc("admin-claim").collection("claimed_personnel").doc("10").update({
+      claimedByUid: "member-c2",
+      updatedAtMillis: 1732000010000,
+      updatedAt: nowServerTs(),
+    })
+  );
+  await assertFails(
+    member2Db.collection("users").doc("admin-claim").collection("claimed_personnel").doc("10").delete()
+  );
+
+  // Member 2 CAN list claimed_personnel and see personnel 10 is already claimed
+  const claimedSnap = await assertSucceeds(
+    member2Db.collection("users").doc("admin-claim").collection("claimed_personnel").get()
+  );
+  assert.equal(claimedSnap.size, 1);
+  assert.equal(claimedSnap.docs[0].data().personnelId, 10);
+
+  // Admin can remove the claim when unbinding or revoking Member 1
+  await assertSucceeds(
+    adminDb.collection("users").doc("admin-claim").collection("claimed_personnel").doc("10").delete()
+  );
+});
+
+
 
 

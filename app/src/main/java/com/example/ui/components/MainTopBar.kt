@@ -2,9 +2,11 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -434,14 +436,14 @@ fun MainTopBar(
 
                                 AnimatedVisibility(
                                     visible = hasAvailableUpdate,
-                                    enter = fadeIn(tween(260)) + scaleIn(
-                                        initialScale = 0.72f,
+                                    enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) + scaleIn(
+                                        initialScale = 0.86f,
                                         animationSpec = spring(
-                                            dampingRatio = 0.65f,
-                                            stiffness = Spring.StiffnessMediumLow
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMedium
                                         )
                                     ),
-                                    exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.75f)
+                                    exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 0.86f)
                                 ) {
                                     HeaderUpdateDownloadButton(
                                         updateState = appUpdateState,
@@ -571,8 +573,13 @@ private fun HeaderUpdateDownloadButton(
         when {
             isDownloading -> {
                 if (updateState.totalBytes > 0L) {
+                    val smoothProgress by animateFloatAsState(
+                        targetValue = updateState.progress.coerceIn(0f, 1f),
+                        animationSpec = tween(durationMillis = 90, easing = LinearEasing),
+                        label = "topBarDownloadProgress"
+                    )
                     CircularProgressIndicator(
-                        progress = { updateState.progress.coerceIn(0f, 1f) },
+                        progress = { smoothProgress },
                         color = contentTint,
                         trackColor = contentTint.copy(alpha = 0.28f),
                         strokeWidth = 2.4.dp,

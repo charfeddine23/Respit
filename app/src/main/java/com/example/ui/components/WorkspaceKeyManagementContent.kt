@@ -462,9 +462,20 @@ fun WorkspaceKeyManagementContent(
                     WorkspaceKeySubPage.BIND_PERSONNEL -> {
                         val member = bindTargetMember
                         if (member != null) {
+                            val claimedByOtherMemberIds = remember(members, member.memberUid) {
+                                members
+                                    .filter {
+                                        it.memberUid != member.memberUid &&
+                                            it.status != WorkspaceMemberStatus.REVOKED &&
+                                            it.boundPersonnelId > 0L
+                                    }
+                                    .map { it.boundPersonnelId }
+                                    .toSet()
+                            }
                             WorkspaceBindPersonnelPage(
                                 member = member,
                                 allPersonnel = allPersonnel,
+                                excludedPersonnelIds = claimedByOtherMemberIds,
                                 currentLang = currentLang,
                                 isDark = effectiveDark,
                                 accentCyan = accentCyan,

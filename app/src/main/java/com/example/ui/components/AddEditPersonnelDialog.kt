@@ -225,26 +225,26 @@ fun AddEditPersonnelDialog(
     var regNumber by remember { mutableStateOf(personnelToEdit?.registrationNumber ?: "") }
 
     // Optional leave details (not forced during initial personnel creation)
-    var hasLeaveDetails by remember { mutableStateOf(hasInitialLeave) }
-    var startDateMillis by remember {
+    var hasLeaveDetails by remember(personnelToEdit?.id) { mutableStateOf(hasInitialLeave) }
+    var startDateMillis by remember(personnelToEdit?.id) {
         mutableLongStateOf(
             if (hasInitialLeave) personnelToEdit.startDateMillis else Personnel.toStartOfDay(now)
         )
     }
-    var returnDateMillis by remember {
+    var returnDateMillis by remember(personnelToEdit?.id) {
         mutableLongStateOf(
-            if (hasInitialLeave) personnelToEdit.returnDateMillis else getOffsetMillis(Personnel.toStartOfDay(now), 9)
+            if (hasInitialLeave) personnelToEdit.returnDateMillis else getOffsetMillis(Personnel.toStartOfDay(now), 10)
         )
     }
-    var leaveType by remember {
+    var leaveType by remember(personnelToEdit?.id) {
         mutableStateOf(
             personnelToEdit?.leaveType?.takeIf { it.isNotBlank() } ?: algerianLeaveTypes.first()
         )
     }
-    var isReturnedToDuty by remember {
+    var isReturnedToDuty by remember(personnelToEdit?.id) {
         mutableStateOf(personnelToEdit?.isReturnedToDuty ?: true)
     }
-    var notes by remember { mutableStateOf(personnelToEdit?.notes ?: "") }
+    var notes by remember(personnelToEdit?.id) { mutableStateOf(personnelToEdit?.notes ?: "") }
 
     var rankDropdownExpanded by remember { mutableStateOf(false) }
     var showWilayaPickerDialog by remember { mutableStateOf(false) }
@@ -1331,18 +1331,19 @@ fun AddEditPersonnelDialog(
             initialReturnMillis = returnDateMillis,
             hasExistingLeave = hasLeaveDetails,
             onConfirmLeave = { chosenType, chosenStart, chosenReturn ->
+                val wasWithoutLeave = !hasLeaveDetails
                 leaveType = chosenType
                 startDateMillis = chosenStart
                 returnDateMillis = chosenReturn
                 hasLeaveDetails = true
-                if (!isEdit) {
+                if (!isEdit || wasWithoutLeave) {
                     isReturnedToDuty = false
                 }
                 showOptionalLeaveDialog = false
             },
             onRemoveLeave = {
                 hasLeaveDetails = false
-                if (!isEdit) {
+                if (!isEdit || !hasInitialLeave) {
                     isReturnedToDuty = true
                 }
                 showOptionalLeaveDialog = false
@@ -1798,7 +1799,7 @@ private fun OptionalLeaveEditorDialog(
     }
     var draftReturnMillis by remember {
         mutableLongStateOf(
-            if (initialReturnMillis > 0L) initialReturnMillis else getOffsetMillis(draftStartMillis, 9)
+            if (initialReturnMillis > 0L) initialReturnMillis else getOffsetMillis(draftStartMillis, 10)
         )
     }
 
@@ -1814,7 +1815,7 @@ private fun OptionalLeaveEditorDialog(
                 c.set(Calendar.MILLISECOND, 0)
                 draftStartMillis = c.timeInMillis
                 if (draftReturnMillis < draftStartMillis) {
-                    draftReturnMillis = getOffsetMillis(draftStartMillis, 9)
+                    draftReturnMillis = getOffsetMillis(draftStartMillis, 10)
                 }
             },
             startCal.get(Calendar.YEAR),
@@ -2107,7 +2108,7 @@ private fun OptionalLeaveEditorDialog(
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             draftReturnMillis = getOffsetMillis(
                                                                 draftStartMillis,
-                                                                (days - 1).coerceAtLeast(0)
+                                                                days.coerceAtLeast(1)
                                                             )
                                                         }
                                                     )

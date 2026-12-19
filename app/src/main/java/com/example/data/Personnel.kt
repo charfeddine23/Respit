@@ -120,7 +120,7 @@ data class Personnel(
             val start = toStartOfDay(startMillis)
             val end = toStartOfDay(endMillis)
             val span = signedDaysBetween(start, end).coerceAtLeast(0L)
-            return span + 1L
+            return if (span == 0L) 1L else span
         }
 
         fun findLeavesForPersonnel(person: Personnel, allLeaves: List<LeaveRecord>): List<LeaveRecord> {

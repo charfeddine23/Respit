@@ -88,7 +88,8 @@ fun DashboardDialogsHost(
     initialCalendarPersonnel: Personnel? = null,
     dutyThresholdDays: Int = 45,
     todayMillis: Long = System.currentTimeMillis(),
-    onDismissDirectoryCalendarDialog: () -> Unit = {}
+    onDismissDirectoryCalendarDialog: () -> Unit = {},
+    onSignOutUser: (() -> Unit)? = null
 ) {
     if (!isReadOnlyUser && showAddEditDialog) {
         AddEditPersonnelDialog(
@@ -448,10 +449,21 @@ fun DashboardDialogsHost(
 
     val isUserPersonaLockedState by viewModel.isUserPersonaLocked.collectAsState()
     val adminOwnPersonnelIdState by viewModel.adminOwnPersonnelId.collectAsState()
-    if (showUserPersonaPickerDialog && (!isReadOnlyUser || !isUserPersonaLockedState)) {
-        val dialogCandidates = remember(isReadOnlyUser, cloudSelectionPersonnel, allPersonnelList) {
-            if (isReadOnlyUser && cloudSelectionPersonnel.isNotEmpty()) cloudSelectionPersonnel
-            else allPersonnelList.filter { !it.isDeleted }.sortedBy { it.fullName }
+    val claimedByOtherIds by viewModel.claimedByOtherPersonnelIds.collectAsState()
+    val isMandatoryUserSelection = isReadOnlyUser &&
+        !isUserPersonaLockedState &&
+        (
+            selectedUserPersonnelIdState <= 0L ||
+                (allPersonnelList.isNotEmpty() && allPersonnelList.none { !it.isDeleted && it.id == selectedUserPersonnelIdState })
+            )
+    if ((showUserPersonaPickerDialog || isMandatoryUserSelection) && (!isReadOnlyUser || !isUserPersonaLockedState)) {
+        val dialogCandidates = remember(isReadOnlyUser, cloudSelectionPersonnel, allPersonnelList, claimedByOtherIds) {
+            if (isReadOnlyUser) {
+                val base = if (cloudSelectionPersonnel.isNotEmpty()) cloudSelectionPersonnel else allPersonnelList
+                base.filter { !it.isDeleted && it.id !in claimedByOtherIds }.sortedBy { it.fullName }
+            } else {
+                allPersonnelList.filter { !it.isDeleted }.sortedBy { it.fullName }
+            }
         }
         UserPersonaPickerDialog(
             currentLang = currentLang,
@@ -460,9 +472,16 @@ fun DashboardDialogsHost(
             isNoScreenshotEnabled = effectiveNoScreenshot,
             personnelList = dialogCandidates,
             isLoading = isReadOnlyUser && isCloudSelectionLoading,
-            errorMessage = if (isReadOnlyUser) cloudSelectionError else null,
+            errorMessage = if (isReadOnlyUser) {
+                cloudSelectionError ?: if (dialogCandidates.isEmpty() && allPersonnelList.any { !it.isDeleted }) {
+                    AppStrings.get("user_select_persona_all_claimed", currentLang)
+                } else {
+                    null
+                }
+            } else null,
             currentSelectedId = if (isReadOnlyUser) selectedUserPersonnelIdState else adminOwnPersonnelIdState,
             isAdminMode = !isReadOnlyUser,
+            isMandatory = isMandatoryUserSelection,
             onRefresh = {
                 if (isReadOnlyUser) {
                     viewModel.refreshCloudPersonnelForSelection()
@@ -470,7 +489,11 @@ fun DashboardDialogsHost(
             },
             onConfirmSelection = { chosenId ->
                 if (isReadOnlyUser) {
-                    viewModel.updateSelectedUserPersonnel(chosenId)
+                    viewModel.updateSelectedUserPersonnel(chosenId) { success ->
+                        if (success) {
+                            onDismissUserPersonaPickerDialog()
+                        }
+                    }
                 } else {
                     viewModel.updateAdminOwnPersonnel(chosenId)
                     Toast.makeText(
@@ -478,8 +501,8 @@ fun DashboardDialogsHost(
                         AppStrings.get("admin_linked_persona_toast", currentLang),
                         Toast.LENGTH_SHORT
                     ).show()
+                    onDismissUserPersonaPickerDialog()
                 }
-                onDismissUserPersonaPickerDialog()
             },
             onClearSelection = if (!isReadOnlyUser) {
                 {
@@ -494,7 +517,23 @@ fun DashboardDialogsHost(
             } else {
                 null
             },
-            onDismiss = onDismissUserPersonaPickerDialog
+            onSignOut = if (isMandatoryUserSelection) {
+                {
+                    onDismissUserPersonaPickerDialog()
+                    if (onSignOutUser != null) {
+                        onSignOutUser()
+                    } else {
+                        viewModel.leaveCurrentWorkspaceAsUser()
+                    }
+                }
+            } else {
+                null
+            },
+            onDismiss = {
+                if (!isMandatoryUserSelection) {
+                    onDismissUserPersonaPickerDialog()
+                }
+            }
         )
     }
 

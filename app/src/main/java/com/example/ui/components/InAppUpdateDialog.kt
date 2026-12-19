@@ -4,7 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
@@ -162,11 +162,11 @@ fun InAppUpdateDialog(
             AnimatedVisibility(
                 visibleState = enterState,
                 enter = if (animationsEnabled) {
-                    fadeIn(tween(180, easing = FastOutSlowInEasing)) + scaleIn(
-                        initialScale = 0.94f,
+                    fadeIn(tween(150, easing = FastOutSlowInEasing)) + scaleIn(
+                        initialScale = 0.965f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
+                            stiffness = Spring.StiffnessMedium
                         )
                     )
                 } else EnterTransition.None,
@@ -231,6 +231,18 @@ fun InAppUpdateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
+                                    .then(
+                                        if (animationsEnabled) {
+                                            Modifier.animateContentSize(
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .padding(top = 12.dp, bottom = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -260,23 +272,12 @@ fun InAppUpdateDialog(
                                     contentAlignment = Alignment.Center,
                                     transitionSpec = {
                                         if (animationsEnabled) {
-                                            (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                            (fadeIn(tween(150, easing = FastOutSlowInEasing)) +
                                                 scaleIn(
-                                                    initialScale = 0.97f,
-                                                    animationSpec = tween(180, easing = FastOutSlowInEasing)
+                                                    initialScale = 0.985f,
+                                                    animationSpec = tween(150, easing = FastOutSlowInEasing)
                                                 ))
-                                                .togetherWith(fadeOut(tween(120, easing = FastOutSlowInEasing)))
-                                                .using(
-                                                    SizeTransform(
-                                                        clip = false,
-                                                        sizeAnimationSpec = { _, _ ->
-                                                            spring(
-                                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                                stiffness = Spring.StiffnessMediumLow
-                                                            )
-                                                        }
-                                                    )
-                                                )
+                                                .togetherWith(fadeOut(tween(100, easing = FastOutSlowInEasing)))
                                         } else {
                                             EnterTransition.None togetherWith ExitTransition.None
                                         }
@@ -301,15 +302,10 @@ fun InAppUpdateDialog(
                                                 VersionPillBadge(
                                                     text = "${AppStrings.get("update_current_version_tag", currentLang)}: v${BuildConfig.VERSION_NAME}",
                                                     tint = accentCyan,
-                                                    isDarkMode = effectiveDark
+                                                    isDarkMode = effectiveDark,
+                                                    highlighted = false
                                                 )
-                                                Spacer(modifier = Modifier.height(16.dp))
-                                                CircularProgressIndicator(
-                                                    color = accentCyan,
-                                                    strokeWidth = 3.dp,
-                                                    modifier = Modifier.size(30.dp)
-                                                )
-                                                Spacer(modifier = Modifier.height(12.dp))
+                                                Spacer(modifier = Modifier.height(14.dp))
                                                 Text(
                                                     text = AppStrings.get("update_checking_desc", currentLang),
                                                     style = MaterialTheme.typography.bodySmall,
@@ -349,18 +345,21 @@ fun InAppUpdateDialog(
                                                     VersionPillBadge(
                                                         text = "${AppStrings.get("update_current_version_tag", currentLang)}: v${BuildConfig.VERSION_NAME}",
                                                         tint = textSecondary,
-                                                        isDarkMode = effectiveDark
+                                                        isDarkMode = effectiveDark,
+                                                        highlighted = false
                                                     )
                                                     VersionPillBadge(
                                                         text = "${AppStrings.get("update_new_version_tag", currentLang)}: v${state.versionName}",
                                                         tint = accentCyan,
-                                                        isDarkMode = effectiveDark
+                                                        isDarkMode = effectiveDark,
+                                                        highlighted = true
                                                     )
                                                     if (state.fileSizeBytes > 0L) {
                                                         VersionPillBadge(
                                                             text = AppUpdateManager.formatBytes(state.fileSizeBytes),
                                                             tint = EmeraldSuccess,
-                                                            isDarkMode = effectiveDark
+                                                            isDarkMode = effectiveDark,
+                                                            highlighted = true
                                                         )
                                                     }
                                                 }
@@ -462,7 +461,7 @@ fun InAppUpdateDialog(
                                                 val animatedProgress by animateFloatAsState(
                                                     targetValue = liveDownloading.progress.coerceIn(0f, 1f),
                                                     animationSpec = if (animationsEnabled) {
-                                                        tween(durationMillis = 140, easing = LinearEasing)
+                                                        tween(durationMillis = 90, easing = LinearEasing)
                                                     } else tween(0),
                                                     label = "downloadProgressSmooth"
                                                 )
@@ -680,6 +679,8 @@ private fun UpdateHeroEmblem(
         else -> accentCyan
     }
 
+    val isActivelyBusy = updateState is AppUpdateState.Checking ||
+        updateState is AppUpdateState.Downloading
     val isIndeterminateBusy = updateState is AppUpdateState.Checking ||
         (updateState is AppUpdateState.Downloading && updateState.totalBytes <= 0L)
     val isOrbitalActive = animationsEnabled && isIndeterminateBusy
@@ -691,7 +692,7 @@ private fun UpdateHeroEmblem(
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
                 animation = tween(
-                    durationMillis = 1400,
+                    durationMillis = 1100,
                     easing = LinearEasing
                 ),
                 repeatMode = RepeatMode.Restart
@@ -708,20 +709,29 @@ private fun UpdateHeroEmblem(
     val downloadProgress by animateFloatAsState(
         targetValue = rawDownloadProgress,
         animationSpec = if (animationsEnabled && updateState is AppUpdateState.Downloading) {
-            tween(durationMillis = 140, easing = LinearEasing)
+            tween(durationMillis = 90, easing = LinearEasing)
         } else {
             tween(durationMillis = 0)
         },
         label = "emblemDownloadProgress"
     )
     val isDeterminateDownloading = updateState is AppUpdateState.Downloading && updateState.totalBytes > 0L
-    val haloAlpha = if (isDarkMode) 0.20f else 0.14f
+    val animatedHaloAlpha by animateFloatAsState(
+        targetValue = if (isActivelyBusy) (if (isDarkMode) 0.16f else 0.11f) else 0f,
+        animationSpec = if (animationsEnabled) tween(durationMillis = 200, easing = FastOutSlowInEasing) else tween(0),
+        label = "emblemHaloAlpha"
+    )
+    val animatedRingAlpha by animateFloatAsState(
+        targetValue = if (isActivelyBusy) (if (isDarkMode) 0.18f else 0.14f) else 0f,
+        animationSpec = if (animationsEnabled) tween(durationMillis = 200, easing = FastOutSlowInEasing) else tween(0),
+        label = "emblemRingAlpha"
+    )
 
     Box(
         modifier = Modifier.size(96.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Static cached radial halo + base ring + determinate download arc (zero per-frame allocations)
+        // Cached halo + progress ring; draws glow only while actively checking or downloading
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
@@ -729,7 +739,7 @@ private fun UpdateHeroEmblem(
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val haloBrush = Brush.radialGradient(
                         colors = listOf(
-                            coreAccent.copy(alpha = haloAlpha),
+                            coreAccent,
                             Color.Transparent
                         ),
                         center = center,
@@ -743,20 +753,24 @@ private fun UpdateHeroEmblem(
                     )
                     val arcTopLeft = Offset(ringInset, ringInset)
                     val ringStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    val baseRingColor = coreAccent.copy(alpha = if (isDarkMode) 0.18f else 0.14f)
                     val progressBrush = Brush.sweepGradient(listOf(coreAccent, secondaryAccent, coreAccent))
 
                     onDrawBehind {
-                        drawCircle(brush = haloBrush)
-                        drawArc(
-                            color = baseRingColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = arcTopLeft,
-                            size = arcSize,
-                            style = ringStroke
-                        )
+                        if (animatedHaloAlpha > 0.005f) {
+                            drawCircle(brush = haloBrush, alpha = animatedHaloAlpha)
+                        }
+                        if (animatedRingAlpha > 0.005f) {
+                            drawArc(
+                                color = coreAccent,
+                                alpha = animatedRingAlpha,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = ringStroke
+                            )
+                        }
                         if (isDeterminateDownloading) {
                             drawArc(
                                 brush = progressBrush,
@@ -801,7 +815,7 @@ private fun UpdateHeroEmblem(
                             drawArc(
                                 brush = sweepBrush,
                                 startAngle = 0f,
-                                sweepAngle = 140f,
+                                sweepAngle = 150f,
                                 useCenter = false,
                                 topLeft = arcTopLeft,
                                 size = arcSize,
@@ -821,7 +835,7 @@ private fun UpdateHeroEmblem(
                     isDark = isDarkMode,
                     accent = coreAccent,
                     secondaryAccent = secondaryAccent,
-                    isSelected = true,
+                    isSelected = isActivelyBusy,
                     softTintWhenSelected = true
                 ),
             contentAlignment = Alignment.Center
@@ -847,7 +861,8 @@ private fun UpdateHeroEmblem(
 private fun VersionPillBadge(
     text: String,
     tint: Color,
-    isDarkMode: Boolean
+    isDarkMode: Boolean,
+    highlighted: Boolean = false
 ) {
     Box(
         modifier = Modifier.liquidGlassPanel(
@@ -856,7 +871,7 @@ private fun VersionPillBadge(
             isDark = isDarkMode,
             accent = tint,
             secondaryAccent = tint,
-            isSelected = true,
+            isSelected = highlighted,
             softTintWhenSelected = true
         )
     ) {

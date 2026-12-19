@@ -647,7 +647,8 @@ fun LeaveTrackerMainApp(
             if (selectedNavPage == AppNavPage.DATABASE) {
                 selectedNavPage = AppNavPage.DASHBOARD
             }
-            if (!isUserPersonaLockedState && allPersonnelList.isNotEmpty() && !viewModel.ensureValidSelectedUserPersonnel(allPersonnelList)) {
+            if (!isUserPersonaLockedState && (selectedUserPersonnelIdState <= 0L || !viewModel.ensureValidSelectedUserPersonnel(allPersonnelList))) {
+                viewModel.refreshCloudPersonnelForSelection()
                 showUserPersonaPickerDialog = true
             }
         }
@@ -2451,6 +2452,7 @@ fun LeaveTrackerMainApp(
         initialCalendarPersonnel = if (isReadOnlyUser) selectedUserPersonnel else (adminOwnPersonnel ?: allPersonnelList.firstOrNull()),
         dutyThresholdDays = dutyThreshold,
         todayMillis = todayMillis,
-        onDismissDirectoryCalendarDialog = { showDirectoryCalendarDialog = false }
+        onDismissDirectoryCalendarDialog = { showDirectoryCalendarDialog = false },
+        onSignOutUser = handleSwitchRole
     )
 }

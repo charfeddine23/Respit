@@ -127,6 +127,15 @@ data class UserWorkspaceBinding(
     val updatedAtMillis: Long = 0L
 )
 
+data class ClaimedPersonnelEntry(
+    val personnelId: Long = 0L,
+    val claimedByUid: String = "",
+    val updatedAtMillis: Long = 0L
+)
+
+class PersonnelAlreadyClaimedException(val personnelId: Long) :
+    IllegalStateException("Personnel #$personnelId is already bound to another account")
+
 sealed class ActivationJoinResult {
     data class Approved(
         val config: WorkspaceActivationConfig,
@@ -909,6 +918,34 @@ object FirestoreSyncMapper {
             status = AdminAccountStatus.fromCode(doc.getString("status")),
             approvedAtMillis = (doc.getLong("approvedAtMillis") ?: 0L).coerceAtLeast(0L),
             lastActiveAtMillis = (doc.getLong("lastActiveAtMillis") ?: 0L).coerceAtLeast(0L)
+        )
+    }
+
+    fun claimedPersonnelToMap(
+        entry: ClaimedPersonnelEntry,
+        includeCreatedAt: Boolean
+    ): Map<String, Any> {
+        val map = linkedMapOf<String, Any>(
+            "personnelId" to entry.personnelId.coerceAtLeast(1L),
+            "claimedByUid" to entry.claimedByUid.trim().take(128),
+            "updatedAtMillis" to entry.updatedAtMillis.coerceAtLeast(0L),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (includeCreatedAt) {
+            map["createdAt"] = FieldValue.serverTimestamp()
+        }
+        return map
+    }
+
+    fun claimedPersonnelFromSnapshot(doc: DocumentSnapshot): ClaimedPersonnelEntry? {
+        if (!doc.exists()) return null
+        val pid = doc.getLong("personnelId") ?: doc.id.toLongOrNull() ?: return null
+        val uid = doc.getString("claimedByUid")?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (pid <= 0L) return null
+        return ClaimedPersonnelEntry(
+            personnelId = pid,
+            claimedByUid = uid,
+            updatedAtMillis = (doc.getLong("updatedAtMillis") ?: 0L).coerceAtLeast(0L)
         )
     }
 }

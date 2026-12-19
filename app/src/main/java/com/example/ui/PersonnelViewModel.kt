@@ -20,6 +20,7 @@ import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncStatusSnapshot
 import com.example.cloud.FirestoreCloudSyncManager
 import com.example.cloud.FirestoreSyncMapper
+import com.example.cloud.PersonnelAlreadyClaimedException
 import com.example.cloud.SyncedAppSettings
 import com.example.cloud.UserAccessLogEntry
 import com.example.cloud.WorkspaceActivationCodec
@@ -511,6 +512,17 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     private val _cloudSelectionError = MutableStateFlow<String?>(null)
     val cloudSelectionError: StateFlow<String?> = _cloudSelectionError.asStateFlow()
 
+    private val _claimedByOtherPersonnelIds = MutableStateFlow<Set<Long>>(emptySet())
+    val claimedByOtherPersonnelIds: StateFlow<Set<Long>> = _claimedByOtherPersonnelIds.asStateFlow()
+
+    internal fun setClaimedByOtherPersonnelIdsForTest(ids: Set<Long>) {
+        if (!isRobolectricRuntime()) return
+        _claimedByOtherPersonnelIds.value = ids
+        if (ids.isNotEmpty()) {
+            _cloudSelectionPersonnel.value = _cloudSelectionPersonnel.value.filter { it.id !in ids }
+        }
+    }
+
     val userNotificationHour = MutableStateFlow(settingsManager.userNotificationHour)
     val userNotificationMinute = MutableStateFlow(settingsManager.userNotificationMinute)
     val liquidGlassOptics = MutableStateFlow(settingsManager.liquidGlassOpticsConfig)
@@ -661,6 +673,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _signedInUserEmail.value = null
         _cloudSelectionPersonnel.value = emptyList()
         _cloudSelectionError.value = null
+        _claimedByOtherPersonnelIds.value = emptySet()
         settingsManager.isUserLoginSaved = false
         if (settingsManager.savedAccessRole == AppAccessRole.USER.name) {
             settingsManager.savedAccessRole = ""
@@ -1032,6 +1045,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _isUserPersonaLocked.value = false
         _selectedUserPersonnelId.value = 0L
         _cloudSelectionPersonnel.value = emptyList()
+        _claimedByOtherPersonnelIds.value = emptySet()
     }
 
     private suspend fun handleWorkspaceMembershipInvalidated(revoked: Boolean) {
@@ -1048,6 +1062,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 _isUserPersonaLocked.value = false
                 _selectedUserPersonnelId.value = 0L
                 _cloudSelectionPersonnel.value = emptyList()
+                _claimedByOtherPersonnelIds.value = emptySet()
                 _isUserLoginSaved.value = false
                 _userRevokedNotice.value = true
                 _userActivationState.value = UserActivationUiState(
@@ -1093,6 +1108,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     keepPersonnelId = personnelId,
                     allKnownPersonnelIds = allPersonnel.value.map { it.id }
                 )
+            } else if (personnelId <= 0L && !locked && _selectedUserPersonnelId.value > 0L) {
+                settingsManager.userSettings.selectedUserPersonnelId = 0L
+                _selectedUserPersonnelId.value = 0L
+                refreshCloudPersonnelForSelection()
             }
         }
     }
@@ -1263,6 +1282,11 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         if (currentAccessRole.value != AppAccessRole.USER) return true
         val selectedId = _selectedUserPersonnelId.value
         if (selectedId <= 0L) return false
+        if (!_isUserPersonaLocked.value && selectedId in _claimedByOtherPersonnelIds.value) {
+            settingsManager.userSettings.selectedUserPersonnelId = 0L
+            _selectedUserPersonnelId.value = 0L
+            return false
+        }
         if (activePersonnel.isEmpty()) return true
         val stillExists = activePersonnel.any { !it.isDeleted && it.id == selectedId }
         if (!stillExists) {
@@ -1287,56 +1311,73 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                     hostUid = hostAdminUid
                 )
                 val cloudResult = cloudSyncManager.fetchCloudPersonnelForSelection(hostAdminUid)
+                val claimedIds = cloudSyncManager.claimedByOtherPersonnelIds.value + _claimedByOtherPersonnelIds.value
+                _claimedByOtherPersonnelIds.value = claimedIds
                 cloudResult.onSuccess { list ->
-                    if (list.isNotEmpty()) {
-                        _cloudSelectionPersonnel.value = list
+                    val available = list.filter { !it.isDeleted && it.id !in claimedIds }
+                    _cloudSelectionPersonnel.value = available
+                    _cloudSelectionError.value = if (available.isEmpty()) {
+                        val hasAnyPersonnelInWorkspace =
+                            cloudSyncManager.lastFetchedRemotePersonnelCount.value > 0 ||
+                                repository.getAllPersonnelIncludingDeletedOnce().any { !it.isDeleted }
+                        AppStrings.get(
+                            if (hasAnyPersonnelInWorkspace) "user_select_persona_all_claimed" else "user_select_persona_empty",
+                            currentLanguage.value
+                        )
                     } else {
-                        _cloudSelectionPersonnel.value = repository.getAllPersonnelIncludingDeletedOnce()
-                            .filter { !it.isDeleted }
-                            .sortedBy { it.fullName }
+                        null
                     }
-                    _cloudSelectionError.value = null
                 }.onFailure { err ->
-                    val localFallback = repository.getAllPersonnelIncludingDeletedOnce().filter { !it.isDeleted }
+                    val allLocalActive = repository.getAllPersonnelIncludingDeletedOnce().filter { !it.isDeleted }
+                    val localFallback = allLocalActive.filter { it.id !in claimedIds }
                     if (localFallback.isNotEmpty()) {
                         _cloudSelectionPersonnel.value = localFallback.sortedBy { it.fullName }
                         _cloudSelectionError.value = null
                     } else {
                         _cloudSelectionPersonnel.value = emptyList()
-                        _cloudSelectionError.value = err.localizedMessage
-                            ?: AppStrings.get("user_select_persona_error", currentLanguage.value)
+                        _cloudSelectionError.value = if (allLocalActive.isNotEmpty()) {
+                            AppStrings.get("user_select_persona_all_claimed", currentLanguage.value)
+                        } else {
+                            err.localizedMessage
+                                ?: AppStrings.get("user_select_persona_error", currentLanguage.value)
+                        }
                     }
                 }
             } else {
-                val localFallback = repository.getAllPersonnelIncludingDeletedOnce()
-                    .filter { !it.isDeleted }
+                val claimedIds = _claimedByOtherPersonnelIds.value
+                val allLocalActive = repository.getAllPersonnelIncludingDeletedOnce().filter { !it.isDeleted }
+                val localFallback = allLocalActive
+                    .filter { it.id !in claimedIds }
                     .sortedBy { it.fullName }
                 _cloudSelectionPersonnel.value = localFallback
                 if (localFallback.isEmpty()) {
-                    _cloudSelectionError.value = AppStrings.get("user_select_persona_empty", currentLanguage.value)
+                    _cloudSelectionError.value = AppStrings.get(
+                        if (allLocalActive.isNotEmpty()) "user_select_persona_all_claimed" else "user_select_persona_empty",
+                        currentLanguage.value
+                    )
                 }
             }
             _isCloudSelectionLoading.value = false
         }
     }
 
-    fun completeUserPersonaSelection(personnelId: Long) {
-        if (personnelId <= 0L) return
-        val email = pendingUserEmail ?: _signedInUserEmail.value ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull()
-        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-        val hostAdminUid = settingsManager.userWorkspaceAdminUid.trim()
+    private fun finalizeUserPersonaSelection(
+        personnelId: Long,
+        email: String?,
+        triggerCloudRefresh: Boolean
+    ) {
         pendingLocalPersonaBindUntilMillis = System.currentTimeMillis() + 15_000L
         settingsManager.isUserPersonaLocked = true
         _isUserPersonaLocked.value = true
+        _cloudSelectionError.value = null
         selectUserRole(
             email = email,
             passwordForSave = pendingUserPassword,
             saveLogin = pendingUserSaveLogin,
             selectedPersonnelId = personnelId
         )
-        if (currentUser != null && hostAdminUid.isNotBlank() && ::cloudSyncManager.isInitialized) {
+        if (triggerCloudRefresh && ::cloudSyncManager.isInitialized) {
             viewModelScope.launch(Dispatchers.IO) {
-                cloudSyncManager.bindUserPersonaOnce(hostAdminUid, currentUser.uid, personnelId)
                 cloudSyncManager.triggerSyncNow("persona_bound_refresh")
             }
         }
@@ -1350,20 +1391,55 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         recordUserAccessEvent(eventType = "PERSONA_SELECTED", personnelId = personnelId)
     }
 
-    fun updateSelectedUserPersonnel(personnelId: Long) {
+    fun completeUserPersonaSelection(personnelId: Long) {
         if (personnelId <= 0L) return
-        if (_isUserPersonaLocked.value) return
+        if (personnelId in _claimedByOtherPersonnelIds.value) {
+            _cloudSelectionError.value = AppStrings.get("user_select_persona_already_claimed", currentLanguage.value)
+            return
+        }
+        val email = pendingUserEmail ?: _signedInUserEmail.value ?: runCatching { Firebase.auth.currentUser?.email }.getOrNull()
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val hostAdminUid = settingsManager.userWorkspaceAdminUid.trim()
+        if (currentUser != null && hostAdminUid.isNotBlank() && ::cloudSyncManager.isInitialized) {
+            viewModelScope.launch {
+                _isCloudSelectionLoading.value = true
+                _cloudSelectionError.value = null
+                val bindResult = withContext(Dispatchers.IO) {
+                    cloudSyncManager.bindUserPersonaOnce(hostAdminUid, currentUser.uid, personnelId)
+                }
+                bindResult.onSuccess {
+                    finalizeUserPersonaSelection(
+                        personnelId = personnelId,
+                        email = email,
+                        triggerCloudRefresh = true
+                    )
+                }.onFailure { err ->
+                    val errKey = if (err is PersonnelAlreadyClaimedException) {
+                        "user_select_persona_already_claimed"
+                    } else {
+                        "user_select_persona_bind_error"
+                    }
+                    _cloudSelectionError.value = AppStrings.get(errKey, currentLanguage.value)
+                    refreshCloudPersonnelForSelection()
+                }
+                _isCloudSelectionLoading.value = false
+            }
+        } else {
+            finalizeUserPersonaSelection(
+                personnelId = personnelId,
+                email = email,
+                triggerCloudRefresh = false
+            )
+        }
+    }
+
+    private fun finalizeUserPersonaUpdate(personnelId: Long) {
+        pendingLocalPersonaBindUntilMillis = System.currentTimeMillis() + 15_000L
         settingsManager.userSettings.selectedUserPersonnelId = personnelId
         _selectedUserPersonnelId.value = personnelId
         settingsManager.isUserPersonaLocked = true
         _isUserPersonaLocked.value = true
-        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-        val hostAdminUid = settingsManager.userWorkspaceAdminUid.trim()
-        if (currentUser != null && hostAdminUid.isNotBlank() && ::cloudSyncManager.isInitialized) {
-            viewModelScope.launch(Dispatchers.IO) {
-                cloudSyncManager.bindUserPersonaOnce(hostAdminUid, currentUser.uid, personnelId)
-            }
-        }
+        _cloudSelectionError.value = null
         LeaveNotificationHelper.cancelNotificationsExceptPersonnel(
             context = getApplication(),
             keepPersonnelId = personnelId,
@@ -1376,6 +1452,50 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         )
         sessionAccessLoggedKey = "USER:$personnelId"
         recordUserAccessEvent(eventType = "PERSONA_SWITCHED", personnelId = personnelId)
+    }
+
+    fun updateSelectedUserPersonnel(
+        personnelId: Long,
+        onResult: ((Boolean) -> Unit)? = null
+    ) {
+        if (personnelId <= 0L || _isUserPersonaLocked.value) {
+            onResult?.invoke(false)
+            return
+        }
+        if (personnelId in _claimedByOtherPersonnelIds.value) {
+            _cloudSelectionError.value = AppStrings.get("user_select_persona_already_claimed", currentLanguage.value)
+            refreshCloudPersonnelForSelection()
+            onResult?.invoke(false)
+            return
+        }
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val hostAdminUid = settingsManager.userWorkspaceAdminUid.trim()
+        if (currentUser != null && hostAdminUid.isNotBlank() && ::cloudSyncManager.isInitialized) {
+            viewModelScope.launch {
+                _isCloudSelectionLoading.value = true
+                _cloudSelectionError.value = null
+                val bindResult = withContext(Dispatchers.IO) {
+                    cloudSyncManager.bindUserPersonaOnce(hostAdminUid, currentUser.uid, personnelId)
+                }
+                bindResult.onSuccess {
+                    finalizeUserPersonaUpdate(personnelId)
+                    onResult?.invoke(true)
+                }.onFailure { err ->
+                    val errKey = if (err is PersonnelAlreadyClaimedException) {
+                        "user_select_persona_already_claimed"
+                    } else {
+                        "user_select_persona_bind_error"
+                    }
+                    _cloudSelectionError.value = AppStrings.get(errKey, currentLanguage.value)
+                    refreshCloudPersonnelForSelection()
+                    onResult?.invoke(false)
+                }
+                _isCloudSelectionLoading.value = false
+            }
+        } else {
+            finalizeUserPersonaUpdate(personnelId)
+            onResult?.invoke(true)
+        }
     }
 
     fun updateAdminOwnPersonnel(personnelId: Long) {
@@ -1902,6 +2022,7 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
         _selectedUserPersonnelId.value = 0L
         _cloudSelectionPersonnel.value = emptyList()
         _cloudSelectionError.value = null
+        _claimedByOtherPersonnelIds.value = emptySet()
         pendingUserEmail = null
         pendingUserPassword = null
         pendingUserSaveLogin = false
@@ -2222,6 +2343,15 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
                 handleAdminAuthorizationInvalidated(status)
             }
         )
+
+        viewModelScope.launch {
+            cloudSyncManager.claimedByOtherPersonnelIds.collect { claimedIds ->
+                _claimedByOtherPersonnelIds.value = claimedIds
+                if (claimedIds.isNotEmpty() && _cloudSelectionPersonnel.value.isNotEmpty()) {
+                    _cloudSelectionPersonnel.value = _cloudSelectionPersonnel.value.filter { it.id !in claimedIds }
+                }
+            }
+        }
 
         sealCompletedPastPermanenceMonths(dayRefreshTrigger.value)
         com.example.worker.DailyAlertScheduler.scheduleDailyCheck(application)

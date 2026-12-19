@@ -932,7 +932,7 @@ class ProImprovementsRobolectricTest {
             leaveType = "عطلة سنوية",
             startDateMillis = p.startDateMillis,
             returnDateMillis = p.returnDateMillis,
-            durationDays = 9L
+            durationDays = 8L
         )
 
         val report2025 = com.example.data.LeaveAnalyticsCalculator.computeReport(
@@ -955,7 +955,7 @@ class ProImprovementsRobolectricTest {
         assertEquals(1, report2025.monthlyStats[Calendar.DECEMBER].leaveCount)
 
         assertEquals(1, report2026.totalLeavesInYear)
-        assertEquals(5L, report2026.totalDaysInYear) // Jan 1..5
+        assertEquals(4L, report2026.totalDaysInYear) // Jan 1..4 (return Jan 5)
         assertEquals(1, report2026.monthlyStats[Calendar.JANUARY].leaveCount)
         assertEquals(1, report2026.personnelAnnualStats.first().leavesCountInYear)
     }
