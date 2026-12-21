@@ -271,7 +271,9 @@ object LeaveNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(stableNotificationId(personnel.id, 5000), notification)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing POST_NOTIFICATIONS permission for test alert", e)
+        }
     }
 
     fun checkDailyAlerts(
@@ -478,7 +480,9 @@ object LeaveNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(NOTIFY_ID_SUMMARY, summaryNotification)
-        } catch (_: SecurityException) {}
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Missing POST_NOTIFICATIONS permission for summary alert", e)
+        }
     }
 
     private fun sendOverdueNotification(

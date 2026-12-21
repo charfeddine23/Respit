@@ -458,675 +458,79 @@ fun AddEditPersonnelDialog(
                                     }
                                 }
 
-                                // SECTION CARD 1: Identity & Military Profile (With Highlighted Titles & Field Labels)
-                                DialogSectionCard(
-                                    title = AppStrings.get("dialog_sec_identity", currentLang),
-                                    icon = Icons.Default.Person,
-                                    accentColor = primaryColor,
-                                    secondaryAccent = secondaryColor,
-                                    isDarkMode = effectiveDark
-                                ) {
-                                    val arabicNameField: @Composable (Boolean) -> Unit = { isFirst ->
-                                        HighlightedFieldWrapper(
-                                            label = AppStrings.get("full_name_ar_label", currentLang),
-                                            accentColor = primaryColor,
-                                            isDarkMode = effectiveDark
-                                        ) {
-                                            OutlinedTextField(
-                                                value = fullName,
-                                                onValueChange = {
-                                                    fullName = it
-                                                    errorMessage = null
-                                                },
-                                                placeholder = { Text(AppStrings.get("full_name_ar_placeholder", currentLang)) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Person,
-                                                        contentDescription = null,
-                                                        tint = primaryColor,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                },
-                                                trailingIcon = {
-                                                    if (fullName.isNotEmpty()) {
-                                                        IconButton(
-                                                            onClick = { fullName = "" },
-                                                            modifier = Modifier.size(48.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Clear,
-                                                                contentDescription = AppStrings.get("clear_icon_desc", currentLang),
-                                                                tint = textSecondary,
-                                                                modifier = Modifier.size(17.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                },
-                                                keyboardOptions = KeyboardOptions(
-                                                    capitalization = KeyboardCapitalization.Words,
-                                                    imeAction = ImeAction.Next
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onNext = {
-                                                        if (isFirst) secondNameFocusRequester.requestFocus()
-                                                        else regNumberFocusRequester.requestFocus()
-                                                    }
-                                                ),
-                                                singleLine = true,
-                                                colors = inputColors,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .then(if (!isFirst) Modifier.focusRequester(secondNameFocusRequester) else Modifier)
-                                                    .testTag("full_name_input"),
-                                                shape = RoundedCornerShape(14.dp)
-                                            )
-                                        }
-                                    }
-
-                                    val latinNameField: @Composable (Boolean) -> Unit = { isFirst ->
-                                        HighlightedFieldWrapper(
-                                            label = AppStrings.get("full_name_latin_label", currentLang),
-                                            accentColor = primaryColor,
-                                            isDarkMode = effectiveDark
-                                        ) {
-                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                                OutlinedTextField(
-                                                    value = fullNameLatin,
-                                                    onValueChange = {
-                                                        fullNameLatin = it
-                                                        errorMessage = null
-                                                    },
-                                                    placeholder = { Text(AppStrings.get("full_name_latin_placeholder", currentLang)) },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Translate,
-                                                            contentDescription = null,
-                                                            tint = primaryColor,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    },
-                                                    trailingIcon = {
-                                                        if (fullNameLatin.isNotEmpty()) {
-                                                            IconButton(
-                                                                onClick = { fullNameLatin = "" },
-                                                                modifier = Modifier.size(48.dp)
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = Icons.Default.Clear,
-                                                                    contentDescription = AppStrings.get("clear_icon_desc", currentLang),
-                                                                    tint = textSecondary,
-                                                                    modifier = Modifier.size(17.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    },
-                                                    keyboardOptions = KeyboardOptions(
-                                                        capitalization = KeyboardCapitalization.Words,
-                                                        imeAction = ImeAction.Next
-                                                    ),
-                                                    keyboardActions = KeyboardActions(
-                                                        onNext = {
-                                                            if (isFirst) secondNameFocusRequester.requestFocus()
-                                                            else regNumberFocusRequester.requestFocus()
-                                                        }
-                                                    ),
-                                                    singleLine = true,
-                                                    colors = inputColors,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .then(if (!isFirst) Modifier.focusRequester(secondNameFocusRequester) else Modifier)
-                                                        .testTag("full_name_latin_input"),
-                                                    shape = RoundedCornerShape(14.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (currentLang == AppLanguage.ARABIC) {
-                                        arabicNameField(true)
-                                        latinNameField(false)
-                                    } else {
-                                        latinNameField(true)
-                                        arabicNameField(false)
-                                    }
-
-                                    Text(
-                                        text = AppStrings.get("bilingual_name_hint", currentLang),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.5.sp,
-                                        color = textSecondary,
-                                        modifier = Modifier.padding(horizontal = 4.dp)
-                                    )
-
-                                    // Highlighted Military Rank Selector
-                                    HighlightedFieldWrapper(
-                                        label = AppStrings.get("rank_label", currentLang),
-                                        accentColor = primaryColor,
-                                        isDarkMode = effectiveDark
-                                    ) {
-                                        ExposedDropdownMenuBox(
-                                            expanded = rankDropdownExpanded,
-                                            onExpandedChange = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                rankDropdownExpanded = !rankDropdownExpanded
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            OutlinedTextField(
-                                                value = formatRank(rank, currentLang),
-                                                onValueChange = {},
-                                                readOnly = true,
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Shield,
-                                                        contentDescription = null,
-                                                        tint = primaryColor,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                },
-                                                trailingIcon = {
-                                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = rankDropdownExpanded)
-                                                },
-                                                colors = inputColors,
-                                                modifier = Modifier
-                                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
-                                                    .fillMaxWidth(),
-                                                shape = RoundedCornerShape(14.dp)
-                                            )
-                                            ExposedDropdownMenu(
-                                                expanded = rankDropdownExpanded,
-                                                onDismissRequest = { rankDropdownExpanded = false },
-                                                modifier = Modifier.heightIn(max = 300.dp)
-                                            ) {
-                                                algerianRanks.forEach { r ->
-                                                    val selected = r == rank
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                            ) {
-                                                                Text(
-                                                                    text = formatRank(r, currentLang),
-                                                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                                                    color = if (selected) primaryColor else Color.Unspecified
-                                                                )
-                                                                if (selected) {
-                                                                    Icon(
-                                                                        imageVector = Icons.Default.Check,
-                                                                        contentDescription = null,
-                                                                        tint = primaryColor,
-                                                                        modifier = Modifier.size(16.dp)
-                                                                    )
-                                                                }
-                                                            }
-                                                        },
-                                                        onClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            rank = r
-                                                            rankDropdownExpanded = false
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Highlighted Registration Number
-                                    HighlightedFieldWrapper(
-                                        label = AppStrings.get("reg_number_label", currentLang),
-                                        accentColor = primaryColor,
-                                        isDarkMode = effectiveDark
-                                    ) {
-                                        OutlinedTextField(
-                                            value = regNumber,
-                                            onValueChange = {
-                                                regNumber = it
-                                                errorMessage = null
-                                            },
-                                            placeholder = {
-                                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                                    Text("1.2026.00000")
-                                                }
-                                            },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Default.Badge,
-                                                    contentDescription = null,
-                                                    tint = primaryColor,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            },
-                                            trailingIcon = {
-                                                if (regNumber.isNotEmpty()) {
-                                                    IconButton(
-                                                        onClick = { regNumber = "" },
-                                                        modifier = Modifier.size(48.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Clear,
-                                                            contentDescription = AppStrings.get("clear_icon_desc", currentLang),
-                                                            tint = textSecondary,
-                                                            modifier = Modifier.size(17.dp)
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            keyboardOptions = KeyboardOptions(
-                                                capitalization = KeyboardCapitalization.Characters,
-                                                imeAction = ImeAction.Done
-                                            ),
-                                            keyboardActions = KeyboardActions(
-                                                onDone = { focusManager.clearFocus() }
-                                            ),
-                                            singleLine = true,
-                                            colors = inputColors,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .focusRequester(regNumberFocusRequester)
-                                                .testTag("reg_number_input"),
-                                            shape = RoundedCornerShape(14.dp)
-                                        )
-                                    }
-
-                                    // Highlighted Luxury Wilaya Selector Tile (Opens Dedicated Searchable Glass Picker)
-                                    HighlightedFieldWrapper(
-                                        label = AppStrings.get("wilaya_label", currentLang).replace(":", ""),
-                                        accentColor = primaryColor,
-                                        isDarkMode = effectiveDark
-                                    ) {
-                                        Surface(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                showWilayaPickerDialog = true
-                                            },
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = Color.Transparent,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .defaultMinSize(minHeight = 56.dp)
-                                                .liquidGlassPanel(
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    cornerRadius = 16.dp,
-                                                    isDark = effectiveDark,
-                                                    accent = primaryColor,
-                                                    secondaryAccent = secondaryColor,
-                                                    isSelected = showWilayaPickerDialog,
-                                                    softTintWhenSelected = true
-                                                )
-                                                .testTag("wilaya_selector_button")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(38.dp)
-                                                            .liquidGlassPanel(
-                                                                shape = RoundedCornerShape(12.dp),
-                                                                cornerRadius = 12.dp,
-                                                                isDark = effectiveDark,
-                                                                accent = primaryColor,
-                                                                secondaryAccent = secondaryColor,
-                                                                isSelected = true,
-                                                                softTintWhenSelected = false
-                                                            ),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Text(
-                                                            text = selectedWilayaEntry.code.ifBlank { "--" },
-                                                            color = Color.White,
-                                                            fontWeight = FontWeight.Black,
-                                                            fontFamily = FontFamily.Monospace,
-                                                            fontSize = 14.sp
-                                                        )
-                                                    }
-
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = if (currentLang == AppLanguage.ARABIC) {
-                                                                selectedWilayaEntry.arabicName
-                                                            } else {
-                                                                selectedWilayaEntry.latinName
-                                                            },
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            fontSize = 14.sp,
-                                                            color = textPrimary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                            text = if (currentLang == AppLanguage.ARABIC) {
-                                                                selectedWilayaEntry.latinName
-                                                            } else {
-                                                                selectedWilayaEntry.arabicName
-                                                            },
-                                                            fontSize = 11.sp,
-                                                            color = textSecondary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .liquidGlassPanel(
-                                                            shape = CircleShape,
-                                                            cornerRadius = 17.dp,
-                                                            isDark = effectiveDark,
-                                                            accent = primaryColor,
-                                                            secondaryAccent = secondaryColor,
-                                                            isSelected = true,
-                                                            softTintWhenSelected = true
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Search,
-                                                        contentDescription = AppStrings.get("wilaya_picker_title", currentLang),
-                                                        tint = primaryColor,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                // SECTION CARD 1: Identity & Military Profile
+                                AddEditIdentitySectionCard(
+                                    fullName = fullName,
+                                    onFullNameChange = {
+                                        fullName = it
+                                        errorMessage = null
+                                    },
+                                    fullNameLatin = fullNameLatin,
+                                    onFullNameLatinChange = {
+                                        fullNameLatin = it
+                                        errorMessage = null
+                                    },
+                                    rank = rank,
+                                    onRankChange = { rank = it },
+                                    rankDropdownExpanded = rankDropdownExpanded,
+                                    onRankDropdownExpandedChange = { rankDropdownExpanded = it },
+                                    regNumber = regNumber,
+                                    onRegNumberChange = {
+                                        regNumber = it
+                                        errorMessage = null
+                                    },
+                                    selectedWilayaEntry = selectedWilayaEntry,
+                                    showWilayaPickerDialog = showWilayaPickerDialog,
+                                    onOpenWilayaPicker = { showWilayaPickerDialog = true },
+                                    secondNameFocusRequester = secondNameFocusRequester,
+                                    regNumberFocusRequester = regNumberFocusRequester,
+                                    focusManager = focusManager,
+                                    haptic = haptic,
+                                    primaryColor = primaryColor,
+                                    secondaryColor = secondaryColor,
+                                    textPrimary = textPrimary,
+                                    textSecondary = textSecondary,
+                                    effectiveDark = effectiveDark,
+                                    inputColors = inputColors,
+                                    currentLang = currentLang
+                                )
 
                                 // OPTIONAL LEAVE ENTRY BUTTON CARD ("إضافة إجازة / عطلة")
-                                Surface(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showOptionalLeaveDialog = true
+                                AddEditOptionalLeaveCard(
+                                    hasLeaveDetails = hasLeaveDetails,
+                                    leaveType = leaveType,
+                                    totalDays = totalDays,
+                                    startDateMillis = startDateMillis,
+                                    returnDateMillis = returnDateMillis,
+                                    sdf = sdf,
+                                    onOpenLeaveDialog = { showOptionalLeaveDialog = true },
+                                    onClearLeave = {
+                                        hasLeaveDetails = false
+                                        if (!isEdit) isReturnedToDuty = true
                                     },
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = Color.Transparent,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 60.dp)
-                                        .liquidGlassPanel(
-                                            shape = RoundedCornerShape(20.dp),
-                                            cornerRadius = 20.dp,
-                                            isDark = effectiveDark,
-                                            accent = secondaryColor,
-                                            secondaryAccent = primaryColor,
-                                            isSelected = hasLeaveDetails,
-                                            softTintWhenSelected = true
-                                        )
-                                        .testTag("open_optional_leave_dialog_btn")
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(38.dp)
-                                                        .liquidGlassPanel(
-                                                            shape = RoundedCornerShape(12.dp),
-                                                            cornerRadius = 12.dp,
-                                                            isDark = effectiveDark,
-                                                            accent = secondaryColor,
-                                                            secondaryAccent = primaryColor,
-                                                            isSelected = true,
-                                                            softTintWhenSelected = false
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.EventAvailable,
-                                                        contentDescription = null,
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
+                                    haptic = haptic,
+                                    primaryColor = primaryColor,
+                                    secondaryColor = secondaryColor,
+                                    textPrimary = textPrimary,
+                                    textSecondary = textSecondary,
+                                    effectiveDark = effectiveDark,
+                                    currentLang = currentLang
+                                )
 
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = AppStrings.get(
-                                                                if (hasLeaveDetails) "edit_leave_vacation_btn" else "add_leave_vacation_btn",
-                                                                currentLang
-                                                            ),
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            fontWeight = FontWeight.Black,
-                                                            color = if (hasLeaveDetails) secondaryColor else textPrimary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f, fill = false)
-                                                        )
-                                                        if (!hasLeaveDetails) {
-                                                            Box(
-                                                                modifier = Modifier.liquidGlassPanel(
-                                                                    shape = RoundedCornerShape(50.dp),
-                                                                    cornerRadius = 50.dp,
-                                                                    isDark = effectiveDark,
-                                                                    accent = primaryColor,
-                                                                    secondaryAccent = secondaryColor,
-                                                                    isSelected = true,
-                                                                    softTintWhenSelected = true
-                                                                )
-                                                            ) {
-                                                                Text(
-                                                                    text = AppStrings.get("optional_badge", currentLang),
-                                                                    fontSize = 10.sp,
-                                                                    fontWeight = FontWeight.ExtraBold,
-                                                                    color = primaryColor,
-                                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                    if (!hasLeaveDetails) {
-                                                        Text(
-                                                            text = AppStrings.get("optional_leave_sub", currentLang),
-                                                            fontSize = 11.sp,
-                                                            color = textSecondary,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = secondaryColor,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-
-                                        if (hasLeaveDetails) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .liquidGlassPanel(
-                                                        shape = RoundedCornerShape(14.dp),
-                                                        cornerRadius = 14.dp,
-                                                        isDark = effectiveDark,
-                                                        accent = primaryColor,
-                                                        secondaryAccent = secondaryColor,
-                                                        isSelected = true,
-                                                        softTintWhenSelected = true
-                                                    )
-                                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "${formatLeaveType(leaveType, currentLang)} • $totalDays ${AppStrings.get("days", currentLang)}",
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = primaryColor,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                                        Text(
-                                                            text = "${sdf.format(Date(startDateMillis))} → ${sdf.format(Date(returnDateMillis))}",
-                                                            fontFamily = FontFamily.Monospace,
-                                                            fontSize = 11.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = textPrimary,
-                                                            maxLines = 1
-                                                        )
-                                                    }
-                                                }
-
-                                                IconButton(
-                                                    onClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        hasLeaveDetails = false
-                                                        if (!isEdit) isReturnedToDuty = true
-                                                    },
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .testTag("clear_optional_leave_btn")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.DeleteOutline,
-                                                        contentDescription = AppStrings.get("remove_leave_vacation", currentLang),
-                                                        tint = textSecondary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // SECTION CARD 2: Current Duty Status & Notes (Highlighted)
-                                DialogSectionCard(
-                                    title = AppStrings.get("dialog_sec_status_notes", currentLang),
-                                    icon = Icons.Default.CheckCircle,
-                                    accentColor = EmeraldSuccess,
-                                    secondaryAccent = primaryColor,
-                                    isDarkMode = effectiveDark
-                                ) {
-                                    val statusDotColor by animateColorAsState(
-                                        targetValue = if (isReturnedToDuty) EmeraldSuccess else primaryColor,
-                                        animationSpec = if (animationsEnabled) tween(220) else tween(0),
-                                        label = "dutyDotColor"
-                                    )
-
-                                    Surface(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            isReturnedToDuty = !isReturnedToDuty
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = Color.Transparent,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .liquidGlassPanel(
-                                                shape = RoundedCornerShape(14.dp),
-                                                cornerRadius = 14.dp,
-                                                isDark = effectiveDark,
-                                                accent = EmeraldSuccess,
-                                                secondaryAccent = primaryColor,
-                                                isSelected = isReturnedToDuty,
-                                                softTintWhenSelected = true
-                                            )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(10.dp)
-                                                        .clip(CircleShape)
-                                                        .background(statusDotColor)
-                                                )
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Text(
-                                                    text = AppStrings.get("on_duty_switch_label", currentLang),
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = textPrimary,
-                                                    maxLines = 2
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Switch(
-                                                checked = isReturnedToDuty,
-                                                onCheckedChange = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    isReturnedToDuty = it
-                                                },
-                                                colors = SwitchDefaults.colors(
-                                                    checkedThumbColor = Color.White,
-                                                    checkedTrackColor = EmeraldSuccess,
-                                                    uncheckedThumbColor = Color.White,
-                                                    uncheckedTrackColor = if (effectiveDark) Color(0xFF475569) else Color(0xFFCBD5E1)
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    HighlightedFieldWrapper(
-                                        label = AppStrings.get("notes_label", currentLang).replace(":", ""),
-                                        accentColor = EmeraldSuccess,
-                                        isDarkMode = effectiveDark
-                                    ) {
-                                        OutlinedTextField(
-                                            value = notes,
-                                            onValueChange = { notes = it },
-                                            placeholder = { Text(AppStrings.get("notes_placeholder", currentLang)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Default.EditNote,
-                                                    contentDescription = null,
-                                                    tint = EmeraldSuccess,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            },
-                                            colors = inputColors,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(14.dp),
-                                            maxLines = 3
-                                        )
-                                    }
-                                }
+                                // SECTION CARD 2: Current Duty Status & Notes
+                                AddEditDutyStatusAndNotesCard(
+                                    isReturnedToDuty = isReturnedToDuty,
+                                    onIsReturnedToDutyChange = { isReturnedToDuty = it },
+                                    notes = notes,
+                                    onNotesChange = { notes = it },
+                                    haptic = haptic,
+                                    primaryColor = primaryColor,
+                                    textPrimary = textPrimary,
+                                    effectiveDark = effectiveDark,
+                                    animationsEnabled = animationsEnabled,
+                                    inputColors = inputColors,
+                                    currentLang = currentLang
+                                )
                             }
 
                             HorizontalDivider(color = glassDividerColor, thickness = 1.dp)

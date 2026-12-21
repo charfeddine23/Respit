@@ -785,6 +785,7 @@ internal val stringsTzm: Map<String, String> = mapOf(
     "access_role_permissions_label" to "Azref n unekcum",
     "access_role_local_guest_account" to "Amiḍan adigan / Askar n yinebgi",
     "logout_btn" to "Ffeɣ",
+    "auth_sign_out" to "Ffeɣ",
     "user_select_persona_title" to "Fren isem n useqdac",
     "user_select_persona_subtitle" to "Fren isem-ik seg wumuɣ n yimdanen deg usigna akken ad k-d-awḍen yilɣa-k kan",
     "user_select_persona_search" to "Nadi s yisem neɣ s uṭṭun...",

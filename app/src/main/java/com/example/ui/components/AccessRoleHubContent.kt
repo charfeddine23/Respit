@@ -58,8 +58,6 @@ import com.example.cloud.AdminAccountStatus
 import com.example.cloud.AdminActivationCodeEntry
 import com.example.cloud.ApprovedAdminRecord
 import com.example.cloud.CloudSyncStatusSnapshot
-import com.example.cloud.ErrorReportEntry
-import com.example.cloud.ErrorReportStatus
 import com.example.cloud.UserAccessLogEntry
 import com.example.cloud.WorkspaceActivationConfig
 import com.example.cloud.WorkspaceMember
@@ -144,11 +142,7 @@ fun AccessRoleHubContent(
     lastDriveBackupTime: Long = 0L,
     isUserPersonaLocked: Boolean = false,
     onTriggerCloudSync: () -> Unit = {},
-    onChangeUserPersona: (() -> Unit)? = null,
-    errorReports: List<ErrorReportEntry> = emptyList(),
-    onSetErrorGroupStatus: (List<String>, ErrorReportStatus) -> Unit = { _, _ -> },
-    onDeleteErrorGroup: (List<String>) -> Unit = {},
-    onClearResolvedErrors: () -> Unit = {}
+    onChangeUserPersona: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val activeThemePreset = LocalThemePreset.current
@@ -422,10 +416,6 @@ fun AccessRoleHubContent(
                         onIssueManualCode = onIssueManualAdminCode,
                         onSetSubAdminStatus = onSetSubAdminStatus,
                         onRotateCode = onRotateSubAdminCode,
-                        errorReports = errorReports,
-                        onSetErrorGroupStatus = onSetErrorGroupStatus,
-                        onDeleteErrorGroup = onDeleteErrorGroup,
-                        onClearResolvedErrors = onClearResolvedErrors,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp, vertical = 10.dp)

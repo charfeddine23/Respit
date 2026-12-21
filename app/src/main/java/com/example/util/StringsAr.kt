@@ -788,6 +788,7 @@ internal val stringsAr: Map<String, String> = mapOf(
     "access_role_permissions_label" to "نطاق الصلاحيات",
     "access_role_local_guest_account" to "حساب محلي / وضع الضيف",
     "logout_btn" to "تسجيل الخروج",
+    "auth_sign_out" to "تسجيل الخروج",
     "user_select_persona_title" to "اختيار اسم المستخدم",
     "user_select_persona_subtitle" to "اختر اسمك من قائمة الأفراد المسجلين في السحابة لتلقي إشعاراتك الخاصة فقط",
     "user_select_persona_search" to "ابحث بالاسم أو رقم التسجيل...",

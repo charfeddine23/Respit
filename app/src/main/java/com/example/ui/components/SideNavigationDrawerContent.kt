@@ -498,11 +498,7 @@ fun SideNavigationDrawerContent(
                     lastDriveBackupTime = lastDriveBackupTime,
                     isUserPersonaLocked = isUserPersonaLocked,
                     onTriggerCloudSync = onTriggerCloudSync,
-                    onChangeUserPersona = onChangeUserPersona,
-                    errorReports = errorReports,
-                    onSetErrorGroupStatus = onSetErrorGroupStatus,
-                    onDeleteErrorGroup = onDeleteErrorGroup,
-                    onClearResolvedErrors = onClearResolvedErrors
+                    onChangeUserPersona = onChangeUserPersona
                 )
             }
 

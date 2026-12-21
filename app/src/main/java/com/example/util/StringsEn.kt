@@ -787,6 +787,7 @@ internal val stringsEn: Map<String, String> = mapOf(
     "access_role_permissions_label" to "Permissions Scope",
     "access_role_local_guest_account" to "Local Account / Guest Mode",
     "logout_btn" to "Log Out",
+    "auth_sign_out" to "Sign Out",
     "user_select_persona_title" to "Select Username",
     "user_select_persona_subtitle" to "Choose your name from the personnel stored in the Cloud to receive only your own notifications",
     "user_select_persona_search" to "Search by name or service number...",
