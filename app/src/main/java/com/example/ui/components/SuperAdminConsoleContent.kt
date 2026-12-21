@@ -147,12 +147,6 @@ fun SuperAdminConsolePanel(
     var showcaseCodeEntry by remember { mutableStateOf<AdminActivationCodeEntry?>(null) }
 
     val pendingCount = remember(requests) { requests.count { it.status == AdminAccountStatus.PENDING } }
-    val openErrorsCount = remember(errorReports) {
-        errorReports.filter { it.status == ErrorReportStatus.OPEN }
-            .map { it.fingerprint.ifBlank { it.docId } }
-            .toSet()
-            .size
-    }
     val unclaimedCodes = remember(activationCodes, approvedAdmins) {
         val claimedCodes = approvedAdmins.map { it.activationCode }.toSet()
         activationCodes.filter { it.code !in claimedCodes }
@@ -418,7 +412,7 @@ fun SuperAdminConsolePanel(
                         }
                     }
 
-                    // 3 Tabs: Requests | Admins & Codes | Errors
+                    // 2 Tabs: Requests | Admins & Codes
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -450,18 +444,6 @@ fun SuperAdminConsolePanel(
                             onClick = { selectedTab = 1 },
                             modifier = Modifier.testTag("super_admin_tab_admins")
                         )
-                        ConsoleTabChip(
-                            label = AppStrings.get("super_admin_errors_tab", currentLang),
-                            badgeCount = openErrorsCount,
-                            badgeColor = RedDanger,
-                            selected = selectedTab == 2,
-                            effectiveDark = effectiveDark,
-                            accent = RedDanger,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            onClick = { selectedTab = 2 },
-                            modifier = Modifier.testTag("super_admin_tab_errors")
-                        )
                     }
 
                     if (isConsoleLoading) {
@@ -473,22 +455,6 @@ fun SuperAdminConsolePanel(
                                 .fillMaxWidth()
                                 .weight(1f)
                                 .padding(top = 4.dp)
-                        )
-                    } else if (selectedTab == 2) {
-                        SuperAdminErrorReportsTabContent(
-                            errorReports = errorReports,
-                            isActionLoading = isActionLoading,
-                            currentLang = currentLang,
-                            effectiveDark = effectiveDark,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            bottomClearance = bottomClearance,
-                            onSetGroupStatus = onSetErrorGroupStatus,
-                            onDeleteGroup = onDeleteErrorGroup,
-                            onClearResolved = onClearResolvedErrors,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
                         )
                     } else if (selectedTab == 0) {
                         if (requests.isEmpty()) {

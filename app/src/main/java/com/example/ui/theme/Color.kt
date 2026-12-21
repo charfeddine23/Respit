@@ -38,8 +38,16 @@ val AmberContainer = Color(0xFFFEF3C7)
 val OnAmberContainer = Color(0xFF92400E)
 
 val EmeraldSuccess = Color(0xFF10B981)        // Crisp emerald mint
+val CalendarLeaveGreen = Color(0xFF10B981)    // Vibrant emerald green for calendar regular leave bars
+val CalendarLeaveGreenDeep = Color(0xFF047857) // Deep emerald text on light leave ribbons
+val CalendarLeaveGreenLight = Color(0xFF6EE7B7) // Luminous mint text on dark leave ribbons
 val SkyLeaveBlue = Color(0xFF0EA5E9)          // Crisp ocean sky blue
 val PurpleAccent = Color(0xFF8B5CF6)          // Vivid violet sparkle accent
+
+val EligibleDeepRed = Color(0xFF991B1B)       // Deep crimson red for Eligible (light mode)
+val EligibleDeepRedDark = Color(0xFFDC2626)   // Rich deep red legible on dark surfaces
+val EligibleDeepRedContainer = Color(0xFFFEE2E2) // Soft crimson tint for Eligible badges (light)
+val EligibleDeepRedContainerDark = Color(0x33991B1B) // Deep crimson glass tint (dark)
 
 val RedDanger = Color(0xFFEF4444)             // Clean danger red
 val RedContainer = Color(0xFFFEE2E2)

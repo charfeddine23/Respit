@@ -102,6 +102,7 @@ import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.EligibleDeepRed
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
@@ -594,8 +595,8 @@ private fun rememberNotificationVisualSpec(
                 label = AppStrings.get("notif_type_leave_start", currentLang)
             )
             "ELIGIBLE" -> NotificationVisualSpec(
-                primaryColor = Color(0xFF059669),
-                secondaryColor = Color(0xFF0D9488),
+                primaryColor = EligibleDeepRed,
+                secondaryColor = Color(0xFF7F1D1D),
                 icon = Icons.Default.Star,
                 label = AppStrings.get("notif_type_eligible", currentLang)
             )

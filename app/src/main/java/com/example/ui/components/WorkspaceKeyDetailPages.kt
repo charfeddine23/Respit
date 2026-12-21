@@ -20,9 +20,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -300,7 +300,7 @@ internal fun WorkspaceQrKeyDetailPage(
     ) {
         WorkspaceSubPageTopBar(
             title = AppStrings.get("workspace_nav_qr_key_title", currentLang),
-            icon = Icons.Default.QrCode2,
+            icon = Icons.Default.Key,
             accentColor = accentCyan,
             isDark = isDark,
             textPrimary = textPrimary,
@@ -351,23 +351,17 @@ internal fun WorkspaceQrKeyDetailPage(
                     }
                 }
 
-                ActivationQrCodeImage(
-                    keyCode = workspaceConfig.keyCode,
-                    size = 210.dp,
-                    contentDescription = AppStrings.get("workspace_qr_content_desc", currentLang),
-                    modifier = Modifier.testTag("workspace_qr_code")
-                )
-
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
                         text = workspaceConfig.keyCode,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 26.sp,
+                        fontSize = 29.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 2.6.sp,
+                        letterSpacing = 3.2.sp,
                         color = accentCyan,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.testTag("workspace_key_code_text")
                     )
                 }

@@ -343,8 +343,6 @@ fun WorkspaceKeyManagementContent(
                             controlsBadgeTint = joinStateTint,
                             membersCount = managedMembers.size,
                             pendingCount = pendingMembers.size,
-                            onCopy = { copyKeyToClipboard(workspaceConfig.keyCode) },
-                            onShare = { shareWorkspaceKey(workspaceConfig.keyCode) },
                             onOpenQrPage = { navigateTo(WorkspaceKeySubPage.QR_AND_KEY) },
                             onOpenControlsPage = { navigateTo(WorkspaceKeySubPage.CONTROLS) },
                             onOpenMembersPage = { navigateTo(WorkspaceKeySubPage.MEMBERS) },
@@ -513,15 +511,11 @@ private fun WorkspaceKeyHomePage(
     controlsBadgeTint: Color,
     membersCount: Int,
     pendingCount: Int,
-    onCopy: () -> Unit,
-    onShare: () -> Unit,
     onOpenQrPage: () -> Unit,
     onOpenControlsPage: () -> Unit,
     onOpenMembersPage: () -> Unit,
     onOpenPendingPage: () -> Unit
 ) {
-    val shareContentColor = contrastOnAccent(accentCyan)
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -588,92 +582,19 @@ private fun WorkspaceKeyHomePage(
                     }
                 }
 
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Text(
-                        text = workspaceConfig.keyCode,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 29.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 3.2.sp,
-                        color = accentCyan,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.testTag("workspace_key_code_text")
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        onClick = onCopy,
-                        shape = RoundedCornerShape(16.dp),
-                        color = accentCyan.copy(alpha = if (isDark) 0.16f else 0.11f),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 50.dp)
-                            .testTag("workspace_copy_key_btn")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = null,
-                                tint = accentCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = AppStrings.get("workspace_copy_key", currentLang),
-                                color = accentCyan,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = onShare,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentCyan),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 50.dp)
-                            .testTag("workspace_share_key_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            tint = shareContentColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = AppStrings.get("workspace_share_key", currentLang),
-                            color = shareContentColor,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                ActivationQrCodeImage(
+                    keyCode = workspaceConfig.keyCode,
+                    size = 200.dp,
+                    contentDescription = AppStrings.get("workspace_qr_content_desc", currentLang),
+                    modifier = Modifier.testTag("workspace_qr_code")
+                )
             }
         }
 
         // 4 Clean Navigation Buttons to Dedicated Sub-Pages
         WorkspaceLuxuryNavRow(
             title = AppStrings.get("workspace_nav_qr_key_title", currentLang),
-            icon = Icons.Default.QrCode2,
+            icon = Icons.Default.Key,
             accentColor = accentCyan,
             isDark = isDark,
             textPrimary = textPrimary,

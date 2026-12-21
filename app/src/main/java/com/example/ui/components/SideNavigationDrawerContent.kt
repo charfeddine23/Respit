@@ -12,10 +12,16 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +57,9 @@ import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DarkNavyBg
 import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.RedDanger
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.VibrantCyan
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -176,6 +185,12 @@ fun SideNavigationDrawerContent(
     val effectiveDark = activeThemePreset?.isDark ?: isDarkMode
     val accentCyan = activeThemePreset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
     val dividerColor = if (effectiveDark) Color(0x28475569) else Color(0x30CBD5E1)
+    val openErrorsCount = remember(errorReports) {
+        errorReports.filter { it.status == ErrorReportStatus.OPEN }
+            .map { it.fingerprint.ifBlank { it.docId } }
+            .toSet()
+            .size
+    }
 
     if (showThemeEngineDialog) {
         ThemeEnginePickerDialog(
@@ -244,6 +259,12 @@ fun SideNavigationDrawerContent(
         }
     }
 
+    LaunchedEffect(isSuperAdmin, isReadOnly) {
+        if ((!isSuperAdmin || isReadOnly) && currentRoute == SettingsRoute.ERRORS) {
+            currentRoute = SettingsRoute.HOME
+        }
+    }
+
     LaunchedEffect(openAccountHubDirect, drawerIsOpen) {
         if (openAccountHubDirect && drawerIsOpen) {
             selectedAccessRoleTab = AccessRoleHubTab.OVERVIEW
@@ -304,6 +325,7 @@ fun SideNavigationDrawerContent(
                     isReadOnly = isReadOnly,
                     isSuperAdmin = isSuperAdmin,
                     isUserPersonaLocked = isUserPersonaLocked,
+                    openErrorsCount = openErrorsCount,
                     lastUndo = lastUndo,
                     stats = stats,
                     haptic = haptic,
@@ -513,6 +535,49 @@ fun SideNavigationDrawerContent(
                     onResetSampleData = onResetSampleData,
                     onBack = { currentRoute = SettingsRoute.HOME }
                 )
+            }
+
+            SettingsRoute.ERRORS -> {
+                val errorsTextPrimary = activeThemePreset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+                val errorsTextSecondary = activeThemePreset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp)
+                        .testTag("settings_errors_page")
+                ) {
+                    Spacer(
+                        modifier = Modifier.height(
+                            if (isFullScreenPage && topBarClearance > 0.dp) topBarClearance else 16.dp
+                        )
+                    )
+                    SettingsSubPageHeader(
+                        title = AppStrings.get("super_admin_errors_tab", currentLang),
+                        subtitle = AppStrings.get("settings_errors_subtitle", currentLang),
+                        icon = Icons.Default.BugReport,
+                        accentColor = RedDanger,
+                        isDarkMode = isDarkMode,
+                        backContentDesc = AppStrings.get("back", currentLang),
+                        haptic = haptic,
+                        onBack = { currentRoute = SettingsRoute.HOME }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SuperAdminErrorReportsTabContent(
+                        errorReports = errorReports,
+                        isActionLoading = isSuperAdminActionLoading,
+                        currentLang = currentLang,
+                        effectiveDark = effectiveDark,
+                        textPrimary = errorsTextPrimary,
+                        textSecondary = errorsTextSecondary,
+                        bottomClearance = if (isFullScreenPage) maxOf(bottomDockClearance, 96.dp) else 16.dp,
+                        onSetGroupStatus = onSetErrorGroupStatus,
+                        onDeleteGroup = onDeleteErrorGroup,
+                        onClearResolved = onClearResolvedErrors,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                }
             }
         }
     }

@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -131,10 +132,25 @@ class MainActivity : FragmentActivity() {
             val isLivingLuxuryMode by viewModel.isLivingLuxuryMode.collectAsStateWithLifecycle()
             val isDynamicAnimationsEnabled by viewModel.isDynamicAnimationsEnabled.collectAsStateWithLifecycle()
             val liquidGlassOptics by viewModel.liquidGlassOptics.collectAsStateWithLifecycle()
-            val activeThemePreset = remember(selectedThemeEngineId) {
+            val systemDark = isSystemInDarkTheme()
+            val explicitPreset = remember(selectedThemeEngineId) {
                 com.example.ui.theme.ThemeEngine.findById(selectedThemeEngineId)
             }
-            val isDarkTheme = activeThemePreset?.isDark ?: (themeMode == AppThemeMode.DARK)
+            val activeThemePreset = remember(themeMode, explicitPreset, systemDark) {
+                when {
+                    explicitPreset != null -> explicitPreset
+                    themeMode == AppThemeMode.DARK ->
+                        com.example.ui.theme.ThemeEngine.findById(com.example.ui.theme.ThemeEngine.DEFAULT_DARK_THEME_ID)
+                    themeMode == AppThemeMode.AUTO && systemDark ->
+                        com.example.ui.theme.ThemeEngine.findById(com.example.ui.theme.ThemeEngine.DEFAULT_DARK_THEME_ID)
+                    else -> null
+                }
+            }
+            val isDarkTheme = when {
+                explicitPreset != null -> explicitPreset.isDark
+                themeMode == AppThemeMode.AUTO -> systemDark
+                else -> themeMode == AppThemeMode.DARK
+            }
 
             LaunchedEffect(isDarkTheme) {
                 viewModel.isDarkMode.value = isDarkTheme

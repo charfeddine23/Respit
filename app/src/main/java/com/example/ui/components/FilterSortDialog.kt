@@ -84,6 +84,8 @@ import com.example.ui.DashboardStats
 import com.example.ui.SortOption
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.EligibleDeepRedDark
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.PurpleAccent
@@ -361,7 +363,7 @@ fun FilterSortDialog(
                                         label = cleanFilterLabel(AppStrings.get("status_eligible", currentLang)),
                                         count = stats.eligible,
                                         icon = Icons.Default.Star,
-                                        accent = EmeraldSuccess
+                                        accent = if (isDarkMode) EligibleDeepRedDark else EligibleDeepRed
                                     ),
                                     StatusFilterItem(
                                         code = "SCHEDULED_FUTURE",

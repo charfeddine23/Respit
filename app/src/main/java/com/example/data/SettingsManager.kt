@@ -7,7 +7,8 @@ import com.example.auth.SavedCredentialVault
 
 enum class AppThemeMode(val code: String, val titleAr: String) {
     LIGHT("light", "الوضع النهاري (افتراضي)"),
-    DARK("dark", "الوضع الليلي");
+    DARK("dark", "الوضع الليلي"),
+    AUTO("auto", "تلقائي (حسب النظام)");
 
     companion object {
         fun fromCode(code: String): AppThemeMode {

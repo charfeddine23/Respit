@@ -75,10 +75,13 @@ import com.example.data.LeaveRecord
 import com.example.data.Personnel
 import com.example.data.PersonnelCalendarCalculator
 import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.CalendarLeaveGreen
+import com.example.ui.theme.CalendarLeaveGreenDeep
+import com.example.ui.theme.CalendarLeaveGreenLight
 import com.example.ui.theme.CyanGlow
-import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.EligibleDeepRedDark
 import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.SkyLeaveBlue
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
 import com.example.ui.theme.SyncDialogLiquidGlassWindow
@@ -307,7 +310,7 @@ fun PersonnelDirectoryCalendarDialog(
                         cornerRadius = 28.dp,
                         isDark = effectiveDark,
                         primaryAccent = accent,
-                        secondaryAccent = SkyLeaveBlue
+                        secondaryAccent = CalendarLeaveGreen
                     )
                     .testTag("directory_calendar_dialog")
             ) {
@@ -536,14 +539,15 @@ fun PersonnelDirectoryCalendarDialog(
                         val selectedDateStr = DateFormats.formatIsoDateBidiSafe(selectedDayMillis)
                         val isSelectedLeave = selectedDayEval.isOnRegularLeaveOnDate
                         val isSelectedEligible = selectedDayEval.isEligibleOnDate
+                        val eligibleAccent = if (effectiveDark) EligibleDeepRedDark else EligibleDeepRed
                         val chipAccent = when {
-                            isSelectedLeave -> SkyLeaveBlue
-                            isSelectedEligible -> EmeraldSuccess
+                            isSelectedLeave -> CalendarLeaveGreen
+                            isSelectedEligible -> eligibleAccent
                             else -> accent
                         }
                         val chipTextColor = when {
-                            isSelectedLeave -> if (effectiveDark) Color(0xFF7DD3FC) else Color(0xFF0369A1)
-                            isSelectedEligible -> if (effectiveDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                            isSelectedLeave -> if (effectiveDark) CalendarLeaveGreenLight else CalendarLeaveGreenDeep
+                            isSelectedEligible -> if (effectiveDark) Color(0xFFFCA5A5) else EligibleDeepRed
                             else -> if (effectiveDark) CalendarLavenderDark else CalendarLavenderDeep
                         }
                         val chipIcon = when {
@@ -763,15 +767,15 @@ fun PersonnelDirectoryCalendarDialog(
                                                     Brush.horizontalGradient(
                                                         if (effectiveDark) {
                                                             listOf(
-                                                                SkyLeaveBlue.copy(alpha = 0.24f),
-                                                                SkyLeaveBlue.copy(alpha = 0.34f),
-                                                                SkyLeaveBlue.copy(alpha = 0.24f)
+                                                                CalendarLeaveGreen.copy(alpha = 0.24f),
+                                                                CalendarLeaveGreen.copy(alpha = 0.36f),
+                                                                CalendarLeaveGreen.copy(alpha = 0.24f)
                                                             )
                                                         } else {
                                                             listOf(
-                                                                SkyLeaveBlue.copy(alpha = 0.16f),
-                                                                SkyLeaveBlue.copy(alpha = 0.24f),
-                                                                SkyLeaveBlue.copy(alpha = 0.16f)
+                                                                CalendarLeaveGreen.copy(alpha = 0.16f),
+                                                                CalendarLeaveGreen.copy(alpha = 0.26f),
+                                                                CalendarLeaveGreen.copy(alpha = 0.16f)
                                                             )
                                                         }
                                                     )
@@ -793,7 +797,7 @@ fun PersonnelDirectoryCalendarDialog(
                                                     )
                                                 }
                                                 val bandBorderColor = if (isRegular) {
-                                                    SkyLeaveBlue.copy(alpha = if (effectiveDark) 0.45f else 0.36f)
+                                                    CalendarLeaveGreen.copy(alpha = if (effectiveDark) 0.48f else 0.38f)
                                                 } else {
                                                     CyanGlow.copy(alpha = if (effectiveDark) 0.42f else 0.34f)
                                                 }
@@ -845,15 +849,16 @@ fun PersonnelDirectoryCalendarDialog(
                                                 val isReturnDay = intervals.any { it.isReturnDayOnly(dayMillis) }
                                                 val isEligibleDay = eligibleMilestoneDay != null && dayMillis == eligibleMilestoneDay
 
+                                                val eligibleRingColor = if (effectiveDark) EligibleDeepRedDark else EligibleDeepRed
                                                 val ringBorder = when {
                                                     isSelected -> null
-                                                    isEligibleDay -> BorderStroke(1.8.dp, EmeraldSuccess)
+                                                    isEligibleDay -> BorderStroke(1.8.dp, eligibleRingColor)
                                                     isToday -> BorderStroke(1.6.dp, accent)
                                                     else -> null
                                                 }
                                                 val numColor = when {
                                                     isSelected -> Color.White
-                                                    isInRegularBand -> if (effectiveDark) Color(0xFFBAE6FD) else Color(0xFF0369A1)
+                                                    isInRegularBand -> if (effectiveDark) CalendarLeaveGreenLight else CalendarLeaveGreenDeep
                                                     isInShortBand -> if (effectiveDark) Color(0xFF67E8F9) else Color(0xFF0E7490)
                                                     else -> textPrimary
                                                 }
@@ -927,7 +932,7 @@ fun PersonnelDirectoryCalendarDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 CalendarLegendDot(
-                                    color = SkyLeaveBlue,
+                                    color = CalendarLeaveGreen,
                                     label = AppStrings.get("directory_calendar_legend_leave", currentLang),
                                     textSecondary = textSecondary
                                 )
@@ -942,7 +947,7 @@ fun PersonnelDirectoryCalendarDialog(
                                     textSecondary = textSecondary
                                 )
                                 CalendarLegendDot(
-                                    color = EmeraldSuccess,
+                                    color = if (effectiveDark) EligibleDeepRedDark else EligibleDeepRed,
                                     label = AppStrings.get("directory_calendar_legend_eligible", currentLang),
                                     textSecondary = textSecondary,
                                     isOutlineOnly = true

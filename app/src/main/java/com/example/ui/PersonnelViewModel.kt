@@ -1441,8 +1441,13 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setThemeMode(mode: AppThemeMode) {
-        _selectedThemeEngineId.value = ""
-        settingsManager.selectedThemeEngineId = ""
+        val targetPresetId = if (mode == AppThemeMode.DARK) {
+            com.example.ui.theme.ThemeEngine.DEFAULT_DARK_THEME_ID
+        } else {
+            ""
+        }
+        _selectedThemeEngineId.value = targetPresetId
+        settingsManager.selectedThemeEngineId = targetPresetId
         _currentThemeMode.value = mode
         settingsManager.themeMode = mode
         if (mode == AppThemeMode.DARK) {

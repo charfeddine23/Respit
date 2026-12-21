@@ -107,6 +107,10 @@ import com.example.data.formatRank
 import com.example.data.formatWilaya
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.EligibleDeepRedContainer
+import com.example.ui.theme.EligibleDeepRedContainerDark
+import com.example.ui.theme.EligibleDeepRedDark
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalLivingLuxuryMode
 import com.example.ui.theme.LocalThemePreset
@@ -162,8 +166,8 @@ internal fun rememberStatusVisualSpec(
             badgeKey = "badge_overdue"
         )
         status == LeaveStatus.ON_DUTY && isEligible -> PersonnelStatusVisualSpec(
-            color = AmberWarning,
-            bgTint = if (effectiveDark) Color(0x2BD97706) else Color(0xFFFEF3C7),
+            color = if (effectiveDark) EligibleDeepRedDark else EligibleDeepRed,
+            bgTint = if (effectiveDark) EligibleDeepRedContainerDark else EligibleDeepRedContainer,
             icon = Icons.Default.Star,
             badgeKey = "badge_eligible"
         )

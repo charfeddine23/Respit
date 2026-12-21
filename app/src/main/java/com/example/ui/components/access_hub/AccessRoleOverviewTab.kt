@@ -26,18 +26,20 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,14 +48,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudSyncPhase
@@ -65,6 +63,8 @@ import com.example.data.Personnel
 import com.example.data.formatRank
 import com.example.data.formatWilaya
 import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.EligibleDeepRedDark
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.PurpleAccent
@@ -147,10 +147,13 @@ internal fun AccessRoleOverviewTab(
             ?: resolvedDisplayName
     }
     val accountTypeTitle = AppStrings.get(
-        if (isReadOnly) "role_user_title" else "role_admin_title",
+        when {
+            isReadOnly -> "role_user_title"
+            isSuperAdmin -> "super_admin_badge"
+            else -> "role_admin_title"
+        },
         currentLang
     )
-    val activeWorkspaceKey = if (isReadOnly) userWorkspaceKeyCode else workspaceConfig?.keyCode.orEmpty()
     val locale = remember(currentLang) {
         when (currentLang) {
             AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
@@ -215,7 +218,6 @@ internal fun AccessRoleOverviewTab(
         Color.White
     }
     val sheetBorder = if (effectiveDark) Color.White.copy(alpha = 0.08f) else Color(0xFFEAECEF)
-    val pillSurfaceBg = if (effectiveDark) Color.White.copy(alpha = 0.08f) else Color(0xFFF2F3F5)
     val rowSurfaceBg = if (effectiveDark) Color.White.copy(alpha = 0.04f) else Color.White
     val rowBorderColor = if (effectiveDark) Color.White.copy(alpha = 0.09f) else Color(0xFFE6E8EC)
     val headerTextColor = contrastOnAccent(if (preset != null) roleAccent else Color(0xFF8B7FF7))
@@ -425,128 +427,62 @@ internal fun AccessRoleOverviewTab(
                                 )
                             }
 
-                            if (!isReadOnly && (isSuperAdmin || selectedUserPersonnel != null)) {
+                            // Single elevated Account Type badge (purple for Super Admin)
+                            val badgeAccent = when {
+                                isSuperAdmin -> PurpleAccent
+                                isReadOnly -> EmeraldSuccess
+                                else -> roleAccent
+                            }
+                            val badgeTextColor = when {
+                                isSuperAdmin && effectiveDark -> Color(0xFFE9D5FF)
+                                isSuperAdmin -> PurpleAccent
+                                isReadOnly && effectiveDark -> Color(0xFF6EE7B7)
+                                isReadOnly -> EmeraldSuccess
+                                effectiveDark -> Color(0xFF93C5FD)
+                                else -> roleAccent
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = badgeAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    badgeAccent.copy(alpha = if (effectiveDark) 0.42f else 0.28f)
+                                ),
+                                modifier = Modifier
+                                    .padding(top = 3.dp)
+                                    .testTag(if (isSuperAdmin) "account_super_admin_badge" else "account_role_badge")
+                            ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    if (isSuperAdmin) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = PurpleAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
-                                            modifier = Modifier.testTag("account_super_admin_badge")
-                                        ) {
-                                            Text(
-                                                text = AppStrings.get("super_admin_badge", currentLang),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (effectiveDark) Color(0xFFD8B4FE) else PurpleAccent,
-                                                modifier = Modifier
-                                                    .padding(horizontal = 10.dp, vertical = 3.dp)
-                                                    .testTag("access_role_super_admin_badge")
-                                            )
-                                        }
-                                    }
-                                    if (selectedUserPersonnel != null) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = accentCyan.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
-                                            modifier = Modifier.testTag("account_admin_linked_badge")
-                                        ) {
-                                            Text(
-                                                text = "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (effectiveDark) accentCyan else roleAccent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Two Equal Soft Rounded Pill Chips
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = pillSurfaceBg,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 38.dp)
-                                .testTag("account_role_badge")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = accountTypeTitle,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.testTag("access_role_account_type_text")
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = pillSurfaceBg,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 38.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                if (activeWorkspaceKey.isNotBlank()) {
-                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                        Text(
-                                            text = activeWorkspaceKey,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.6.sp,
-                                            color = textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.testTag("account_workspace_key_value")
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = if (isReadOnly && selectedUserPersonnel != null) {
-                                            "$effectiveDaysSinceDuty ${AppStrings.get("days", currentLang)}"
-                                        } else {
-                                            syncShortBadge
+                                    Icon(
+                                        imageVector = when {
+                                            isSuperAdmin -> Icons.Default.Shield
+                                            isReadOnly -> Icons.Default.Person
+                                            else -> Icons.Default.VerifiedUser
                                         },
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = textPrimary,
+                                        contentDescription = null,
+                                        tint = badgeTextColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = accountTypeTitle,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.15.sp,
+                                        color = badgeTextColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
+                                        modifier = Modifier.testTag("access_role_account_type_text")
                                     )
                                 }
                             }
                         }
                     }
 
-                    // 3. Clean Editorial Summary ("About" style)
+                    // 2. Clean Editorial Summary ("About" style)
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -679,7 +615,7 @@ internal fun AccessRoleOverviewTab(
                             }
                         }
 
-                        // Row 2: Linked Personnel Member (Admin, Super Admin, or User)
+                        // Row 2: Compact Luxury Linked Personnel Strip
                         val canChangeLinkedPersona = (!isReadOnly || !isUserPersonaLocked) && onChangeUserPersona != null
                         if (selectedUserPersonnel != null || canChangeLinkedPersona) {
                             val isEligible = selectedUserPersonnel != null &&
@@ -698,17 +634,36 @@ internal fun AccessRoleOverviewTab(
                                 selectedUserPersonnel == null -> accentCyan
                                 selectedUserPersonnel.status == LeaveStatus.OVERDUE -> RedDanger
                                 selectedUserPersonnel.status == LeaveStatus.RETURNING_TODAY -> AmberWarning
-                                selectedUserPersonnel.status == LeaveStatus.ON_DUTY && isEligible -> EmeraldSuccess
+                                selectedUserPersonnel.status == LeaveStatus.ON_DUTY && isEligible ->
+                                    if (effectiveDark) EligibleDeepRedDark else EligibleDeepRed
                                 else -> roleAccent
                             }
+                            val cardBgBrush = Brush.horizontalGradient(
+                                listOf(
+                                    statusAccent.copy(alpha = if (effectiveDark) 0.14f else 0.07f),
+                                    if (effectiveDark) Color.White.copy(alpha = 0.035f) else Color.White
+                                )
+                            )
+                            val cardBorderColor = statusAccent.copy(
+                                alpha = if (effectiveDark) 0.34f else 0.24f
+                            )
+                            val chipBg = if (effectiveDark) {
+                                Color.White.copy(alpha = 0.08f)
+                            } else {
+                                Color(0xFFF4F6FA)
+                            }
+                            val chipBorder = if (effectiveDark) {
+                                Color.White.copy(alpha = 0.12f)
+                            } else {
+                                Color(0xFFE2E8F0)
+                            }
 
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = rowSurfaceBg,
-                                border = BorderStroke(1.dp, rowBorderColor),
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(cardBgBrush)
+                                    .border(1.dp, cardBorderColor, RoundedCornerShape(16.dp))
                                     .then(
                                         if (canChangeLinkedPersona) {
                                             Modifier.clickable {
@@ -724,75 +679,210 @@ internal fun AccessRoleOverviewTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                                        .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
+                                    // Subtle vertical luxury accent bar
                                     Box(
                                         modifier = Modifier
-                                            .size(44.dp)
+                                            .size(width = 3.dp, height = 28.dp)
                                             .clip(CircleShape)
-                                            .background(statusAccent.copy(alpha = if (effectiveDark) 0.20f else 0.14f)),
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        statusAccent,
+                                                        statusAccent.copy(alpha = 0.35f)
+                                                    )
+                                                )
+                                            )
+                                    )
+
+                                    // Compact squircle monogram / link badge
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        statusAccent.copy(alpha = if (effectiveDark) 0.32f else 0.20f),
+                                                        statusAccent.copy(alpha = if (effectiveDark) 0.14f else 0.08f)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                0.8.dp,
+                                                statusAccent.copy(alpha = if (effectiveDark) 0.45f else 0.30f),
+                                                RoundedCornerShape(11.dp)
+                                            ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = if (selectedUserPersonnel != null) Icons.Default.Person else Icons.Default.PersonAddAlt1,
-                                            contentDescription = null,
-                                            tint = statusAccent,
-                                            modifier = Modifier.size(21.dp)
-                                        )
+                                        if (selectedUserPersonnel != null) {
+                                            val initials = remember(selectedUserPersonnel.fullName, selectedUserPersonnel.fullNameLatin, currentLang) {
+                                                val parts = selectedUserPersonnel.getLocalizedName(currentLang)
+                                                    .trim()
+                                                    .split(Regex("\\s+"))
+                                                    .filter { it.isNotBlank() }
+                                                when {
+                                                    parts.size >= 2 -> "${parts.first().first()}${parts.last().first()}".uppercase()
+                                                    parts.size == 1 -> parts.first().take(2).uppercase()
+                                                    else -> "?"
+                                                }
+                                            }
+                                            Text(
+                                                text = initials,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = 0.4.sp,
+                                                color = if (effectiveDark) Color.White else statusAccent
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Default.PersonAddAlt1,
+                                                contentDescription = null,
+                                                tint = statusAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
 
+                                    // Compact two-row identity & telemetry
                                     Column(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         if (selectedUserPersonnel != null) {
                                             Row(
+                                                modifier = Modifier.fillMaxWidth(),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
-                                                    text = "${formatRank(selectedUserPersonnel.rank, currentLang)} / ${selectedUserPersonnel.getLocalizedName(currentLang)}",
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Bold,
+                                                    text = selectedUserPersonnel.getLocalizedName(currentLang),
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    letterSpacing = (-0.1).sp,
                                                     color = textPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f, fill = false)
                                                 )
                                                 if (statusKey != null) {
-                                                    Text(
-                                                        text = AppStrings.get(statusKey, currentLang),
-                                                        fontSize = 11.5.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = statusAccent,
-                                                        maxLines = 1
-                                                    )
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = statusAccent.copy(alpha = if (effectiveDark) 0.22f else 0.12f),
+                                                        border = BorderStroke(
+                                                            0.5.dp,
+                                                            statusAccent.copy(alpha = if (effectiveDark) 0.40f else 0.26f)
+                                                        )
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(5.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(statusAccent)
+                                                            )
+                                                            Text(
+                                                                text = AppStrings.get(statusKey, currentLang),
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (effectiveDark) Color.White.copy(alpha = 0.92f) else statusAccent,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
-                                            val detailLine = buildString {
-                                                if (selectedUserPersonnel.wilaya.isNotBlank()) {
-                                                    append(formatWilaya(selectedUserPersonnel.wilaya, currentLang, includeCode = false))
-                                                    append(" • ")
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                val rankAndWilaya = buildString {
+                                                    append(formatRank(selectedUserPersonnel.rank, currentLang))
+                                                    if (selectedUserPersonnel.wilaya.isNotBlank()) {
+                                                        append(" • ")
+                                                        append(formatWilaya(selectedUserPersonnel.wilaya, currentLang, includeCode = false))
+                                                    }
                                                 }
-                                                append("$effectiveDaysSinceDuty ${AppStrings.get("days", currentLang)}")
-                                                append(" • $leaveRecordsCount")
+                                                Text(
+                                                    text = rankAndWilaya,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = textSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+
+                                                // Compact Days chip
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = chipBg,
+                                                    border = BorderStroke(0.5.dp, chipBorder)
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Schedule,
+                                                            contentDescription = null,
+                                                            tint = statusAccent,
+                                                            modifier = Modifier.size(9.5.dp)
+                                                        )
+                                                        Text(
+                                                            text = "$effectiveDaysSinceDuty ${AppStrings.get("days", currentLang)}",
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = textPrimary,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+
+                                                // Compact Leaves count chip
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = chipBg,
+                                                    border = BorderStroke(0.5.dp, chipBorder)
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.EventNote,
+                                                            contentDescription = null,
+                                                            tint = textSecondary,
+                                                            modifier = Modifier.size(9.5.dp)
+                                                        )
+                                                        Text(
+                                                            text = "$leaveRecordsCount",
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = textPrimary,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
                                             }
-                                            Text(
-                                                text = detailLine,
-                                                fontSize = 12.5.sp,
-                                                color = textSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
                                         } else {
                                             Text(
                                                 text = AppStrings.get(
                                                     if (!isReadOnly) "admin_link_persona_btn" else "user_select_persona_title",
                                                     currentLang
                                                 ),
-                                                fontSize = 14.sp,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = textPrimary,
                                                 maxLines = 1,
@@ -803,13 +893,15 @@ internal fun AccessRoleOverviewTab(
                                                     if (!isReadOnly) "admin_link_persona_none" else "user_select_persona_none",
                                                     currentLang
                                                 ),
-                                                fontSize = 12.5.sp,
+                                                fontSize = 11.sp,
                                                 color = textSecondary,
-                                                maxLines = 2
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
 
+                                    // Compact trailing action button (48.dp touch target)
                                     if (isReadOnly && isUserPersonaLocked) {
                                         Box(
                                             modifier = Modifier
@@ -821,7 +913,7 @@ internal fun AccessRoleOverviewTab(
                                                 imageVector = Icons.Default.Lock,
                                                 contentDescription = AppStrings.get("account_persona_locked_badge", currentLang),
                                                 tint = textSecondary,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(16.dp)
                                             )
                                         }
                                     } else if (canChangeLinkedPersona) {
@@ -836,19 +928,31 @@ internal fun AccessRoleOverviewTab(
                                                 .testTag("account_change_persona_btn"),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(
-                                                imageVector = if (!isReadOnly && selectedUserPersonnel == null) {
-                                                    Icons.Default.PersonAddAlt1
-                                                } else {
-                                                    Icons.Default.SwapHoriz
-                                                },
-                                                contentDescription = AppStrings.get(
-                                                    if (!isReadOnly) "admin_link_persona_btn" else "account_switch_persona_btn",
-                                                    currentLang
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = statusAccent.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
+                                                border = BorderStroke(
+                                                    0.6.dp,
+                                                    statusAccent.copy(alpha = if (effectiveDark) 0.36f else 0.24f)
                                                 ),
-                                                tint = if (!isReadOnly && selectedUserPersonnel == null) statusAccent else textSecondary,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = if (!isReadOnly && selectedUserPersonnel == null) {
+                                                            Icons.Default.PersonAddAlt1
+                                                        } else {
+                                                            Icons.Default.SwapHoriz
+                                                        },
+                                                        contentDescription = AppStrings.get(
+                                                            if (!isReadOnly) "admin_link_persona_btn" else "account_switch_persona_btn",
+                                                            currentLang
+                                                        ),
+                                                        tint = if (effectiveDark) Color.White else statusAccent,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

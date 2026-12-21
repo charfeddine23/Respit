@@ -53,6 +53,7 @@ val LocalThemePreset = staticCompositionLocalOf<AppThemePreset?> { null }
 object ThemeEngine {
 
     const val DEFAULT_ID = ""
+    const val DEFAULT_DARK_THEME_ID = "obsidian_liquid_glass"
 
     val allThemes: List<AppThemePreset> = listOf(
         // 1. Monokai

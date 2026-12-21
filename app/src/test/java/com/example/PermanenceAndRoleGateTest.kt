@@ -3702,23 +3702,24 @@ class PermanenceAndRoleGateTest {
             }
             composeRule.waitForIdle()
 
-            // Minimal HOME shows hero key card + 4 clean navigation buttons, zero inline QR/controls/members/accordions
+            // Minimal HOME shows hero QR card + 4 clean navigation buttons, zero inline key code/controls/members/accordions
             composeRule.onNodeWithTag("workspace_key_hero_card").assertIsDisplayed()
-            composeRule.onNodeWithTag("workspace_key_code_text").assertTextContains("39VK-3X79")
+            composeRule.onNodeWithTag("workspace_qr_code").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_key_code_text").assertDoesNotExist()
             composeRule.onNodeWithTag("workspace_nav_qr_key").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_nav_controls").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_nav_members").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_nav_pending").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("workspace_controls_toggle").assertDoesNotExist()
-            composeRule.onNodeWithTag("workspace_qr_code").assertDoesNotExist()
             composeRule.onNodeWithTag("workspace_pause_switch").assertDoesNotExist()
             composeRule.onNodeWithTag("workspace_member_card_m1").assertDoesNotExist()
 
-            // 1. Navigate to QR Code & Rotation -> then to Rotate Key page -> rotate & return
+            // 1. Navigate to Key & Rotation -> key code displayed without duplicate QR -> rotate & return
             composeRule.onNodeWithTag("workspace_nav_qr_key").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("workspace_subpage_qr_key").assertIsDisplayed()
-            composeRule.onNodeWithTag("workspace_qr_code").assertIsDisplayed()
+            composeRule.onNodeWithTag("workspace_key_code_text").assertTextContains("39VK-3X79")
+            composeRule.onNodeWithTag("workspace_qr_code").assertDoesNotExist()
             composeRule.onNodeWithTag("workspace_rotate_key_btn").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("workspace_subpage_rotate_key").assertIsDisplayed()
@@ -4992,12 +4993,12 @@ class PermanenceAndRoleGateTest {
                 }
             }
             composeRule.waitForIdle()
-            composeRule.onNodeWithTag("account_admin_linked_badge").assertIsDisplayed()
+            composeRule.onNodeWithTag("account_admin_linked_badge").assertDoesNotExist()
             composeRule.onNodeWithTag("account_linked_member_card").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("account_change_persona_btn").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("user_persona_picker_dialog").assertIsDisplayed()
-            composeRule.onNodeWithTag("user_persona_dialog_unlink_btn").performScrollTo().assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag("user_persona_dialog_unlink_btn").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("user_persona_picker_dialog").assertDoesNotExist()
             composeRule.onNodeWithTag("account_admin_linked_badge").assertDoesNotExist()

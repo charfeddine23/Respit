@@ -50,6 +50,8 @@ import com.example.data.formatLeaveType
 import com.example.data.formatRank
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.EligibleDeepRedDark
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LiquidGlassDefaults
 import com.example.ui.theme.LocalThemePreset
@@ -533,7 +535,11 @@ internal fun PersonnelAnnualStatCard(
                                 shape = RoundedCornerShape(10.dp),
                                 cornerRadius = 10.dp,
                                 isDark = isDarkMode,
-                                accent = if (stat.isEligible) AmberWarning else refColor,
+                                accent = if (stat.isEligible) {
+                                    if (isDarkMode) EligibleDeepRedDark else EligibleDeepRed
+                                } else {
+                                    refColor
+                                },
                                 secondaryAccent = refColor,
                                 isSelected = true,
                                 softTintWhenSelected = true
@@ -550,7 +556,11 @@ internal fun PersonnelAnnualStatCard(
                             fontSize = 10.5.sp,
                             lineHeight = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (stat.isEligible) AmberWarning else refColor,
+                            color = if (stat.isEligible) {
+                                if (isDarkMode) EligibleDeepRedDark else EligibleDeepRed
+                            } else {
+                                refColor
+                            },
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

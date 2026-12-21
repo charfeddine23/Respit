@@ -38,6 +38,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
@@ -84,6 +86,7 @@ import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.PurpleAccent
+import com.example.ui.theme.RedDanger
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.SlateTextSecondary
@@ -107,6 +110,7 @@ internal fun SettingsHomePage(
     isReadOnly: Boolean,
     isSuperAdmin: Boolean,
     isUserPersonaLocked: Boolean,
+    openErrorsCount: Int = 0,
     lastUndo: UndoAction?,
     stats: DashboardStats,
     haptic: HapticFeedback,
@@ -381,6 +385,46 @@ Column(
         testTag = "drawer_developer_item"
     )
 
+    if (isSuperAdmin && !isReadOnly) {
+        DrawerNavigationItem(
+            icon = Icons.Default.BugReport,
+            iconTint = RedDanger,
+            title = AppStrings.get("super_admin_errors_tab", currentLang),
+            subtitle = null,
+            isDarkMode = isDarkMode,
+            haptic = haptic,
+            onClick = { onNavigateTo(SettingsRoute.ERRORS) },
+            trailingContent = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (openErrorsCount > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = RedDanger.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
+                        ) {
+                            Text(
+                                text = openErrorsCount.toString(),
+                                color = RedDanger,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = chevronTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            testTag = "drawer_errors_item"
+        )
+    }
+
     Spacer(modifier = Modifier.height(4.dp))
 
     // Compact Liquid Glass Unit Overview Card
@@ -639,10 +683,22 @@ Column(
     // 2.1 Dark Mode Toggle + Display Theme Switcher
     CleanSettingsCard(isDarkMode = isDarkMode) {
         TactileSwitchSettingRow(
-            icon = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-            iconTint = if (isDarkMode) Color(0xFFFBBF24) else MaterialTheme.colorScheme.primary,
+            icon = when {
+                currentThemeMode == AppThemeMode.AUTO -> Icons.Default.BrightnessAuto
+                isDarkMode -> Icons.Default.DarkMode
+                else -> Icons.Default.LightMode
+            },
+            iconTint = when {
+                currentThemeMode == AppThemeMode.AUTO -> accentCyan
+                isDarkMode -> Color(0xFFFBBF24)
+                else -> MaterialTheme.colorScheme.primary
+            },
             title = if (isDarkMode) AppStrings.get("theme_dark", currentLang) else AppStrings.get("theme_light", currentLang),
-            subtitle = if (isDarkMode) AppStrings.get("drawer_dark_active", currentLang) else AppStrings.get("drawer_light_active", currentLang),
+            subtitle = when {
+                currentThemeMode == AppThemeMode.AUTO -> AppStrings.get("drawer_auto_active", currentLang)
+                isDarkMode -> AppStrings.get("drawer_dark_active", currentLang)
+                else -> AppStrings.get("drawer_light_active", currentLang)
+            },
             checked = isDarkMode,
             trackColor = MaterialTheme.colorScheme.primary,
             isDarkMode = isDarkMode,
@@ -678,6 +734,18 @@ Column(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("appearance_theme_light_btn")
+            )
+            TactileSegmentedOption(
+                label = AppStrings.get("theme_auto_btn", currentLang),
+                icon = Icons.Default.BrightnessAuto,
+                selected = currentThemeMode == AppThemeMode.AUTO,
+                accentColor = RoyalBlueAccent,
+                isDarkMode = isDarkMode,
+                haptic = haptic,
+                onClick = { onSelectThemeMode(AppThemeMode.AUTO) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("appearance_theme_auto_btn")
             )
             TactileSegmentedOption(
                 label = AppStrings.get("theme_dark_btn", currentLang),

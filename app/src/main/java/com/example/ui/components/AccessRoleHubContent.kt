@@ -180,12 +180,6 @@ fun AccessRoleHubContent(
     val pendingAdminRequestsCount = remember(adminAccessRequests) {
         adminAccessRequests.count { it.status == AdminAccountStatus.PENDING }
     }
-    val openErrorReportsCount = remember(errorReports) {
-        errorReports.filter { it.status == ErrorReportStatus.OPEN }
-            .map { it.fingerprint.ifBlank { it.docId } }
-            .toSet()
-            .size
-    }
 
     val bottomViewportClearance = if (isFullScreenPage) {
         maxOf(bottomDockClearance, 96.dp)
@@ -280,8 +274,8 @@ fun AccessRoleHubContent(
                         AccessRoleHubTabChip(
                             label = AppStrings.get("access_role_tab_super_admin", currentLang),
                             icon = Icons.Default.AdminPanelSettings,
-                            badgeCount = pendingAdminRequestsCount + openErrorReportsCount,
-                            badgeColor = if (openErrorReportsCount > 0) RedDanger else AmberWarning,
+                            badgeCount = pendingAdminRequestsCount,
+                            badgeColor = AmberWarning,
                             selected = effectiveTab == AccessRoleHubTab.SUPER_ADMIN,
                             accent = PurpleAccent,
                             effectiveDark = effectiveDark,

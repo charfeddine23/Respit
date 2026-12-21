@@ -78,6 +78,8 @@ import com.example.ui.components.stripLeadingEmojiPrefix
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CoralRedAccent
 import com.example.ui.theme.PurpleAccent
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.EligibleDeepRedDark
 import com.example.ui.theme.RedDanger
 import com.example.util.AppStrings
 import androidx.compose.foundation.lazy.LazyListState
@@ -176,10 +178,11 @@ Box(
             (selectedStatus != "ALL" && selectedStatus != "ON_DUTY" && selectedStatus != "AT_HOME")
         ) {
             item {
-                val secondaryFilters = remember(stats, currentLang) {
+                val eligibleAccent = if (isDarkMode) EligibleDeepRedDark else EligibleDeepRed
+                val secondaryFilters = remember(stats, currentLang, eligibleAccent) {
                     listOf(
                         Triple("SCHEDULED_FUTURE", stripLeadingEmojiPrefix(AppStrings.get("filter_scheduled_future", currentLang)) to Icons.Default.Schedule, stats.scheduledUpcoming to PurpleAccent),
-                        Triple("ELIGIBLE", stripLeadingEmojiPrefix(AppStrings.get("status_eligible", currentLang)) to Icons.Default.Star, stats.eligible to AmberWarning),
+                        Triple("ELIGIBLE", stripLeadingEmojiPrefix(AppStrings.get("status_eligible", currentLang)) to Icons.Default.Star, stats.eligible to eligibleAccent),
                         Triple("RETURNING_TODAY", stripLeadingEmojiPrefix(AppStrings.get("status_returning_today", currentLang)) to Icons.Default.NotificationsActive, stats.returningToday to AmberWarning),
                         Triple("OVERDUE", stripLeadingEmojiPrefix(AppStrings.get("status_overdue", currentLang)) to Icons.Default.Warning, stats.overdue to RedDanger)
                     )

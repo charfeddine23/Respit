@@ -97,6 +97,8 @@ import com.example.data.formatRank
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.CoralRedAccent
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.EligibleDeepRedDark
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalLiquidGlassOptics
 import com.example.ui.theme.LocalThemePreset
@@ -526,7 +528,7 @@ fun PersonnelGridCard(
             icon = Icons.Default.Warning
         )
         status == LeaveStatus.ON_DUTY && isEligible -> GridStatusVisual(
-            color = AmberWarning,
+            color = if (effectiveDark) EligibleDeepRedDark else EligibleDeepRed,
             icon = Icons.Default.Star
         )
         status == LeaveStatus.ON_DUTY -> GridStatusVisual(

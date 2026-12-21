@@ -59,7 +59,8 @@ internal enum class SettingsRoute {
     LIQUID_GLASS_LAB,
     SECURITY,
     NOTIFICATIONS,
-    BACKUP_RESTORE
+    BACKUP_RESTORE,
+    ERRORS
 }
 
 @Composable

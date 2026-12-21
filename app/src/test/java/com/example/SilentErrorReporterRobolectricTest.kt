@@ -12,7 +12,8 @@ import com.example.cloud.ErrorReportSeverity
 import com.example.cloud.ErrorReportStatus
 import com.example.cloud.FirestoreSyncMapper
 import com.example.cloud.SilentErrorReporter
-import com.example.ui.components.SuperAdminConsolePanel
+import com.example.ui.DashboardStats
+import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.components.groupErrorReports
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.AppLanguage
@@ -276,19 +277,22 @@ class SilentErrorReporterRobolectricTest {
 
         composeRule.setContent {
             MyApplicationTheme(darkTheme = true) {
-                SuperAdminConsolePanel(
-                    requests = emptyList(),
-                    activationCodes = emptyList(),
-                    approvedAdmins = emptyList(),
-                    isConsoleLoading = false,
-                    isActionLoading = false,
+                SideNavigationDrawerContent(
                     currentLang = AppLanguage.ENGLISH,
                     isDarkMode = true,
-                    onApproveRequest = { _, _ -> },
-                    onRejectOrDeleteRequest = { _, _ -> },
-                    onIssueManualCode = { _, _, _ -> },
-                    onSetSubAdminStatus = { _, _, _ -> },
-                    onRotateCode = { _, _, _, _, _ -> },
+                    lastUndo = null,
+                    stats = DashboardStats(0, 0, 0, 0),
+                    onSelectLanguage = {},
+                    onUndo = {},
+                    onCheckNotifications = {},
+                    onExportPdf = {},
+                    onOpenBackup = {},
+                    onOpenRoomDatabase = {},
+                    onToggleTheme = {},
+                    onOpenDeveloper = {},
+                    onResetSampleData = {},
+                    isSuperAdmin = true,
+                    isReadOnly = false,
                     errorReports = reports,
                     onSetErrorGroupStatus = { ids, status ->
                         if (status == ErrorReportStatus.RESOLVED) resolvedIds = ids
@@ -299,8 +303,10 @@ class SilentErrorReporterRobolectricTest {
             }
         }
 
-        // Open Errors tab
-        composeRule.onNodeWithTag("super_admin_tab_errors").performClick()
+        // Open standalone Errors page below Developer Info in App Settings
+        composeRule.onNodeWithTag("drawer_errors_item").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_errors_page").assertIsDisplayed()
         composeRule.onNodeWithTag("super_admin_error_card_$fpOpen").assertIsDisplayed()
 
         // Expand trace, resolve, delete
