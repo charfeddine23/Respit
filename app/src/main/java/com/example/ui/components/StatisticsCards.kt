@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.DashboardStats
+import com.example.ui.theme.EligibleDeepRed
 import com.example.ui.theme.LocalThemePreset
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
@@ -76,7 +77,8 @@ private data class DutySeriesCardSpec(
     val footerText: String,
     val progress: Float,
     val icon: ImageVector,
-    val gradientColors: List<Color>
+    val gradientColors: List<Color>,
+    val testTag: String = ""
 )
 
 @Composable
@@ -85,6 +87,7 @@ fun StatisticsSection(
     currentLang: AppLanguage = AppLanguage.ARABIC,
     selectedStatus: String = "ALL",
     onSelectStatus: (String) -> Unit = {},
+    onOpenEligible: () -> Unit = {},
     onOpenAnalytics: () -> Unit = {},
     onOpenFilterDialog: () -> Unit = {},
     onOpenPermanence: () -> Unit = {},
@@ -123,6 +126,20 @@ fun StatisticsSection(
 
     val seriesCards = listOf(
         DutySeriesCardSpec(
+            statusKey = "ELIGIBLE",
+            badgeLabel = "${stats.total} $unitCount",
+            heroTitle = "${AppStrings.get("total_personnel", currentLang)}\n${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
+            footerText = dateLabel,
+            progress = eligibleFraction,
+            icon = Icons.Default.Group,
+            gradientColors = if (stats.eligible > 0) {
+                listOf(EligibleDeepRed, Color(0xFF7F1D1D))
+            } else {
+                listOf(DirectoryLavenderSoft, Color(0xFF56588E))
+            },
+            testTag = "home_stat_eligible_card"
+        ),
+        DutySeriesCardSpec(
             statusKey = "ON_DUTY",
             badgeLabel = "${stats.onDuty} $unitCount",
             heroTitle = "${AppStrings.get("on_duty_present", currentLang)}\n${(onDutyFraction * 100f).roundToInt()}%",
@@ -152,15 +169,6 @@ fun StatisticsSection(
             } else {
                 listOf(Color(0xFF7467C9), DirectoryLavenderDeep)
             }
-        ),
-        DutySeriesCardSpec(
-            statusKey = "ALL",
-            badgeLabel = "${stats.total} $unitCount",
-            heroTitle = "${AppStrings.get("total_personnel", currentLang)}\n${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
-            footerText = dateLabel,
-            progress = eligibleFraction,
-            icon = Icons.Default.Group,
-            gradientColors = listOf(DirectoryLavenderSoft, Color(0xFF56588E))
         )
     )
 
@@ -278,13 +286,17 @@ fun StatisticsSection(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             items(seriesCards, key = { it.statusKey }) { card ->
-                val isSelected = selectedStatus == card.statusKey && card.statusKey != "ALL"
+                val isSelected = selectedStatus == card.statusKey && card.statusKey != "ELIGIBLE"
                 SeriesGradientCarouselCard(
                     spec = card,
                     isSelected = isSelected,
                     animationsEnabled = animationsEnabled,
                     onClick = {
-                        onSelectStatus(if (isSelected) "ALL" else card.statusKey)
+                        if (card.statusKey == "ELIGIBLE") {
+                            onOpenEligible()
+                        } else {
+                            onSelectStatus(if (isSelected) "ALL" else card.statusKey)
+                        }
                     }
                 )
             }
@@ -352,6 +364,7 @@ private fun SeriesGradientCarouselCard(
                 }
             )
             .clickable(onClick = onClick)
+            .then(if (spec.testTag.isNotBlank()) Modifier.testTag(spec.testTag) else Modifier)
     ) {
         // Overlapping subtle translucent rings matching the mockup's purple cards
         Canvas(modifier = Modifier.fillMaxSize()) {

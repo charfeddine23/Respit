@@ -1413,14 +1413,19 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun toggleTheme() {
-        val next = !isDarkMode.value
-        val nextMode = if (next) AppThemeMode.DARK else AppThemeMode.LIGHT
+        val currentlyDark = when (currentThemeMode.value) {
+            AppThemeMode.DARK -> true
+            AppThemeMode.LIGHT -> false
+            AppThemeMode.AUTO -> isDarkMode.value
+        }
+        val nextMode = if (currentlyDark) AppThemeMode.LIGHT else AppThemeMode.DARK
         setThemeMode(nextMode)
     }
 
     /**
-     * Cycles the top-bar theme button across 3 modes:
-     * Light Mode -> Dark Mode -> Last Activated Custom Theme -> Light Mode.
+     * Cycles the top-bar theme button across 3 distinct modes without overlap:
+     * Light Mode -> Dark Mode (default Obsidian Liquid Glass) -> Last Activated Custom Theme -> Light Mode.
+     * Auto Mode returns cleanly to Light Mode.
      */
     fun cycleTopBarThemeMode() {
         val currentPresetId = selectedThemeEngineId.value
@@ -1428,7 +1433,10 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
             currentPresetId.isNotBlank() -> {
                 setThemeMode(AppThemeMode.LIGHT)
             }
-            !isDarkMode.value -> {
+            currentThemeMode.value == AppThemeMode.AUTO -> {
+                setThemeMode(AppThemeMode.LIGHT)
+            }
+            currentThemeMode.value == AppThemeMode.LIGHT -> {
                 setThemeMode(AppThemeMode.DARK)
             }
             else -> {
@@ -1441,19 +1449,14 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setThemeMode(mode: AppThemeMode) {
-        val targetPresetId = if (mode == AppThemeMode.DARK) {
-            com.example.ui.theme.ThemeEngine.DEFAULT_DARK_THEME_ID
-        } else {
-            ""
-        }
-        _selectedThemeEngineId.value = targetPresetId
-        settingsManager.selectedThemeEngineId = targetPresetId
+        _selectedThemeEngineId.value = ""
+        settingsManager.selectedThemeEngineId = ""
         _currentThemeMode.value = mode
         settingsManager.themeMode = mode
-        if (mode == AppThemeMode.DARK) {
-            isDarkMode.value = true
-        } else if (mode == AppThemeMode.LIGHT) {
-            isDarkMode.value = false
+        when (mode) {
+            AppThemeMode.DARK -> isDarkMode.value = true
+            AppThemeMode.LIGHT -> isDarkMode.value = false
+            AppThemeMode.AUTO -> { /* resolved from system dark mode in MainActivity */ }
         }
         notifyLocalSettingsModified()
     }

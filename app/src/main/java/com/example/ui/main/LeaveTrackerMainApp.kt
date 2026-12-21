@@ -106,6 +106,7 @@ import com.example.ui.components.SideNavigationDrawerContent
 import com.example.ui.components.windowWidthClassFor
 import com.example.ui.navigation.AuthPortalFlow
 import com.example.ui.screens.AnalyticsDashboardScreen
+import com.example.ui.screens.EligiblePersonnelScreen
 import com.example.ui.screens.DashboardDetailPlaceholderCard
 import com.example.ui.screens.DashboardListPane
 import com.example.ui.screens.NotificationScreen
@@ -693,6 +694,8 @@ fun LeaveTrackerMainApp(
                                 onOpenNotifications = { openNotificationsPage() },
                                 onCycleTheme = { viewModel.cycleTopBarThemeMode() },
                                 onOpenUpdateDialog = { viewModel.openUpdateDialog() },
+                                currentThemeMode = currentThemeMode,
+                                isCustomThemeSelected = selectedThemeEngineId.isNotBlank(),
                                 recordsHeroSubtitle = heroSubtitle,
                                 recordsHeroTitle = heroTitle,
                                 isRecordsSearchActive = isRecordsSearchExpanded || searchQuery.isNotBlank(),
@@ -949,6 +952,35 @@ fun LeaveTrackerMainApp(
                                                     onBack = { selectedNavPage = AppNavPage.DASHBOARD },
                                                     onSelectPersonnel = { personnelId ->
                                                         selectedDetailPersonnelId = personnelId
+                                                    },
+                                                    topBarClearance = topBarClearance,
+                                                    bottomDockClearance = bottomDockClearance
+                                                )
+                                            }
+                                            AppNavPage.ELIGIBLE -> {
+                                                EligiblePersonnelScreen(
+                                                    allPersonnel = allPersonnelList,
+                                                    allLeaves = allLeavesList,
+                                                    dutyReferenceMap = dutyReferenceMap,
+                                                    lastShortLeaveMap = lastShortLeaveMap,
+                                                    upcomingScheduledLeavesMap = upcomingScheduledLeavesMap,
+                                                    dutyThresholdDays = dutyThreshold,
+                                                    todayMillis = todayMillis,
+                                                    currentLang = currentLang,
+                                                    isDarkMode = isDarkMode,
+                                                    animationsEnabled = isDynamicAnimationsEnabled,
+                                                    isReadOnly = isReadOnlyUser,
+                                                    onBack = { selectedNavPage = AppNavPage.DASHBOARD },
+                                                    onSelectPersonnel = { personnelId ->
+                                                        selectedDetailPersonnelId = personnelId
+                                                    },
+                                                    onTogglePin = { person ->
+                                                        viewModel.togglePinPersonnel(person)
+                                                    },
+                                                    onSwipeDelete = { person ->
+                                                        viewModel.deletePersonnel(person)
+                                                        lastSwipeDeletedPerson = person
+                                                        swipeUndoTicket++
                                                     },
                                                     topBarClearance = topBarClearance,
                                                     bottomDockClearance = bottomDockClearance

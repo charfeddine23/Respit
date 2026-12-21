@@ -109,6 +109,7 @@ enum class AppNavPage {
     PERMANENCE,
     DATABASE,
     ANALYTICS,
+    ELIGIBLE,
     SETTINGS,
     NOTIFICATIONS
 }
@@ -169,7 +170,7 @@ fun AppBottomNavigationPanel(
     }
     val tabBounds = remember(isReadOnly) { mutableStateMapOf<AppNavPage, Pair<Float, Float>>() }
 
-    val selectedTabKey = if (selectedPage == AppNavPage.NOTIFICATIONS || selectedPage == AppNavPage.ANALYTICS || (isReadOnly && selectedPage == AppNavPage.DATABASE)) null else selectedPage
+    val selectedTabKey = if (selectedPage == AppNavPage.NOTIFICATIONS || selectedPage == AppNavPage.ANALYTICS || selectedPage == AppNavPage.ELIGIBLE || (isReadOnly && selectedPage == AppNavPage.DATABASE)) null else selectedPage
     val targetBounds = selectedTabKey?.let { tabBounds[it] }
     val hasMeasuredBounds = targetBounds != null && targetBounds.second > 0f
     var hasSnappedInitialPill by remember(isRtl, isReadOnly) { mutableStateOf(false) }

@@ -604,7 +604,7 @@ object FirestoreSyncMapper {
         includeCreatedAt: Boolean,
         allowedMemberUids: List<String>? = null
     ): Map<String, Any> {
-        val safeThemeMode = if (s.themeMode == "dark") "dark" else "light"
+        val safeThemeMode = if (s.themeMode in setOf("light", "dark", "auto")) s.themeMode else "light"
         val safeLang = if (s.language in setOf("ar", "fr", "en", "tzm")) s.language else "ar"
         val safeViewMode = if (s.personnelViewMode in setOf("grid", "detailed", "glass_executive", "compact", "timeline")) {
             s.personnelViewMode

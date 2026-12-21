@@ -397,6 +397,7 @@ fun DashboardListPane(
                     viewModel.selectedStatus.value = it
                     onNavigatePage(AppNavPage.RECORDS)
                 },
+                onOpenEligible = { onNavigatePage(AppNavPage.ELIGIBLE) },
                 onOpenAnalytics = { onNavigatePage(AppNavPage.ANALYTICS) },
                 onOpenFilterDialog = onOpenFilterDialog,
                 onOpenPermanence = { onNavigatePage(AppNavPage.PERMANENCE) },

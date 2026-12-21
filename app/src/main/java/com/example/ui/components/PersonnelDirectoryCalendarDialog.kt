@@ -1,10 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,9 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
@@ -42,19 +38,20 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -187,8 +184,24 @@ fun PersonnelDirectoryCalendarDialog(
         allPersonnel.firstOrNull { it.id == selectedPersonnelId } ?: fallbackPerson
     }
 
-    var isPersonnelPickerExpanded by remember { mutableStateOf(false) }
-    var personnelPickerQuery by remember { mutableStateOf("") }
+    var showPersonnelPickerDialog by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val canSwitchPersonnel = !isReadOnly && allPersonnel.size > 1
+    val initialPageIndex = remember(fallbackPerson?.id, allPersonnel) {
+        allPersonnel.indexOfFirst { it.id == fallbackPerson?.id }.coerceAtLeast(0)
+    }
+    val personPagerState = rememberPagerState(
+        initialPage = initialPageIndex,
+        pageCount = { allPersonnel.size.coerceAtLeast(1) }
+    )
+    LaunchedEffect(personPagerState.settledPage, allPersonnel, canSwitchPersonnel) {
+        if (canSwitchPersonnel && allPersonnel.isNotEmpty()) {
+            val pagedPerson = allPersonnel.getOrNull(personPagerState.settledPage)
+            if (pagedPerson != null && pagedPerson.id != selectedPersonnelId) {
+                selectedPersonnelId = pagedPerson.id
+            }
+        }
+    }
 
     val todayCal = remember(todayStart) {
         Calendar.getInstance().apply { timeInMillis = todayStart }
@@ -289,7 +302,33 @@ fun PersonnelDirectoryCalendarDialog(
         }
     }
 
-    val canSwitchPersonnel = !isReadOnly && allPersonnel.size > 1
+    if (showPersonnelPickerDialog && canSwitchPersonnel && activePerson != null) {
+        CalendarPersonnelPickerDialog(
+            allPersonnel = allPersonnel,
+            allLeaves = allLeaves,
+            selectedPersonnelId = activePerson.id,
+            dutyThresholdDays = dutyThresholdDays,
+            todayStartMillis = todayStart,
+            effectiveDark = effectiveDark,
+            accent = accent,
+            accentDeep = accentDeep,
+            textPrimary = textPrimary,
+            textSecondary = textSecondary,
+            borderColor = borderColor,
+            currentLang = currentLang,
+            isNoScreenshotEnabled = isNoScreenshotEnabled,
+            onSelectPersonnel = { chosenId ->
+                selectedPersonnelId = chosenId
+                val targetIdx = allPersonnel.indexOfFirst { it.id == chosenId }
+                if (targetIdx >= 0 && targetIdx != personPagerState.currentPage) {
+                    coroutineScope.launch {
+                        personPagerState.animateScrollToPage(targetIdx)
+                    }
+                }
+            },
+            onDismiss = { showPersonnelPickerDialog = false }
+        )
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -363,170 +402,220 @@ fun PersonnelDirectoryCalendarDialog(
                         }
                     }
 
-                    // 2. Active Personnel Selector Chip (Auto-bound for USER; switchable for ADMIN)
+                    // 2. Active Personnel Selector Card (Swipe left/right + Right-side Search Button opening Popup)
                     if (activePerson != null) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = softSurface,
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                            border = BorderStroke(1.dp, accent.copy(alpha = if (effectiveDark) 0.30f else 0.22f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(
-                                    if (canSwitchPersonnel) {
-                                        Modifier.clickable { isPersonnelPickerExpanded = !isPersonnelPickerExpanded }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
                                 .testTag("calendar_person_selector")
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = activePerson.getLocalizedName(currentLang),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (baselineTodayEval != null) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = accent.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
-                                    ) {
-                                        Text(
-                                            text = "${baselineTodayEval.daysOnDutyAtTarget} / $dutyThresholdDays",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = accent,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                }
-                                if (canSwitchPersonnel) {
-                                    Icon(
-                                        imageVector = Icons.Default.ExpandMore,
-                                        contentDescription = AppStrings.get("directory_calendar_select_person", currentLang),
-                                        tint = accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = isPersonnelPickerExpanded && canSwitchPersonnel,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = cardSurface,
-                                border = BorderStroke(1.dp, borderColor),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OutlinedTextField(
-                                        value = personnelPickerQuery,
-                                        onValueChange = { personnelPickerQuery = it },
-                                        singleLine = true,
-                                        placeholder = {
-                                            Text(
-                                                text = AppStrings.get("search_personnel_hint", currentLang),
-                                                fontSize = 12.sp
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Default.Search,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = accent,
-                                            unfocusedBorderColor = borderColor
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    val filteredList = remember(allPersonnel, personnelPickerQuery) {
-                                        val q = personnelPickerQuery.trim().lowercase(Locale.getDefault())
-                                        if (q.isEmpty()) allPersonnel
-                                        else allPersonnel.filter {
-                                            it.fullName.lowercase(Locale.getDefault()).contains(q) ||
-                                                it.fullNameLatin.lowercase(Locale.getDefault()).contains(q) ||
-                                                it.registrationNumber.lowercase(Locale.getDefault()).contains(q)
-                                        }
-                                    }
-                                    Column(
+                            if (canSwitchPersonnel) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(max = 170.dp)
-                                            .verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        filteredList.forEach { p ->
-                                            val isCurrent = p.id == activePerson.id
-                                            Row(
+                                        // Swipeable Personnel Pager
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            HorizontalPager(
+                                                state = personPagerState,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(if (isCurrent) accent.copy(alpha = 0.12f) else Color.Transparent)
-                                                    .clickable {
-                                                        selectedPersonnelId = p.id
-                                                        isPersonnelPickerExpanded = false
-                                                    }
-                                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                                                    .testTag("calendar_person_option_${p.id}"),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = p.getLocalizedName(currentLang),
-                                                        fontSize = 13.sp,
-                                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                                        color = if (isCurrent) accent else textPrimary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
+                                                    .testTag("calendar_person_pager")
+                                            ) { page ->
+                                                val pagePerson = allPersonnel[page]
+                                                val pageEval = remember(pagePerson, allLeaves, dutyThresholdDays, todayStart) {
+                                                    val pLeaves = allLeaves.filter { it.personnelId == pagePerson.id }
+                                                    val pIntervals = PersonnelCalendarCalculator.buildLeaveIntervals(pagePerson, pLeaves)
+                                                    PersonnelCalendarCalculator.evaluateDay(
+                                                        person = pagePerson,
+                                                        intervals = pIntervals,
+                                                        targetDayMillis = todayStart,
+                                                        thresholdDays = dutyThresholdDays,
+                                                        todayMillis = todayStart
                                                     )
                                                 }
-                                                if (isCurrent) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
+                                                val pageStatusColor = when {
+                                                    pageEval.isOnRegularLeaveOnDate -> CalendarLeaveGreen
+                                                    pageEval.isEligibleOnDate -> if (effectiveDark) EligibleDeepRedDark else EligibleDeepRed
+                                                    else -> accent
+                                                }
+                                                val pageBadgeTextColor = when {
+                                                    pageEval.isOnRegularLeaveOnDate -> if (effectiveDark) CalendarLeaveGreenLight else CalendarLeaveGreenDeep
+                                                    pageEval.isEligibleOnDate -> if (effectiveDark) Color(0xFFFCA5A5) else EligibleDeepRed
+                                                    else -> accent
+                                                }
+                                                CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(34.dp)
+                                                                .clip(RoundedCornerShape(11.dp))
+                                                                .background(pageStatusColor.copy(alpha = if (effectiveDark) 0.22f else 0.14f)),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Person,
+                                                                contentDescription = null,
+                                                                tint = pageBadgeTextColor,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                        Text(
+                                                            text = pagePerson.getLocalizedName(currentLang),
+                                                            fontSize = 13.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = textPrimary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Surface(
+                                                            shape = CircleShape,
+                                                            color = pageStatusColor.copy(alpha = if (effectiveDark) 0.22f else 0.13f)
+                                                        ) {
+                                                            Text(
+                                                                text = "${pageEval.daysOnDutyAtTarget} / $dutyThresholdDays",
+                                                                fontSize = 11.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = pageBadgeTextColor,
+                                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
+
+                                            // Minimal swipe indicator (dots for small lists, compact counter for larger lists)
+                                            if (allPersonnel.size <= 7) {
+                                                Row(
+                                                    modifier = Modifier.padding(bottom = 5.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    repeat(allPersonnel.size) { index ->
+                                                        val isActive = index == personPagerState.currentPage
+                                                        val dotWidth by animateDpAsState(
+                                                            targetValue = if (isActive) 14.dp else 5.dp,
+                                                            label = "calPersonDotWidth"
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .height(4.dp)
+                                                                .width(dotWidth)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                    if (isActive) accent
+                                                                    else textSecondary.copy(alpha = if (effectiveDark) 0.32f else 0.25f)
+                                                                )
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                Text(
+                                                    text = "${personPagerState.currentPage + 1} / ${allPersonnel.size}",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = textSecondary.copy(alpha = 0.85f),
+                                                    modifier = Modifier.padding(bottom = 4.dp)
+                                                )
+                                            }
+                                        }
+
+                                        // Hairline divider separating swipe area from search trigger
+                                        Box(
+                                            modifier = Modifier
+                                                .width(0.8.dp)
+                                                .height(34.dp)
+                                                .background(borderColor.copy(alpha = 0.85f))
+                                        )
+
+                                        // Right-side Search Button (always physical right side)
+                                        IconButton(
+                                            onClick = { showPersonnelPickerDialog = true },
+                                            modifier = Modifier.testTag("calendar_person_search_btn")
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.13f))
+                                                    .border(
+                                                        0.8.dp,
+                                                        accent.copy(alpha = if (effectiveDark) 0.36f else 0.24f),
+                                                        CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Search,
+                                                    contentDescription = AppStrings.get("search_personnel_hint", currentLang),
+                                                    tint = accent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                // Static auto-bound card for USER read-only mode or single-person directory
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = if (effectiveDark) 0.22f else 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Person,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = activePerson.getLocalizedName(currentLang),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (baselineTodayEval != null) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = accent.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
+                                        ) {
+                                            Text(
+                                                text = "${baselineTodayEval.daysOnDutyAtTarget} / $dutyThresholdDays",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = accent,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
                                         }
                                     }
                                 }

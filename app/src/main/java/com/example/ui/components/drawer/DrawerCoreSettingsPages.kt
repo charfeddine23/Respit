@@ -681,27 +681,33 @@ Column(
     )
 
     // 2.1 Dark Mode Toggle + Display Theme Switcher
-    CleanSettingsCard(isDarkMode = isDarkMode) {
+    val isCustomThemeActive = selectedThemeEngineId.isNotBlank()
+    val isAutoModeActive = !isCustomThemeActive && currentThemeMode == AppThemeMode.AUTO
+    CleanSettingsCard(isDarkMode = effectiveDark) {
         TactileSwitchSettingRow(
             icon = when {
-                currentThemeMode == AppThemeMode.AUTO -> Icons.Default.BrightnessAuto
-                isDarkMode -> Icons.Default.DarkMode
+                isAutoModeActive -> Icons.Default.BrightnessAuto
+                effectiveDark -> Icons.Default.DarkMode
                 else -> Icons.Default.LightMode
             },
             iconTint = when {
-                currentThemeMode == AppThemeMode.AUTO -> accentCyan
-                isDarkMode -> Color(0xFFFBBF24)
+                isAutoModeActive -> accentCyan
+                effectiveDark -> Color(0xFFFBBF24)
                 else -> MaterialTheme.colorScheme.primary
             },
-            title = if (isDarkMode) AppStrings.get("theme_dark", currentLang) else AppStrings.get("theme_light", currentLang),
+            title = when {
+                isAutoModeActive -> AppStrings.get("theme_auto_btn", currentLang)
+                effectiveDark -> AppStrings.get("theme_dark", currentLang)
+                else -> AppStrings.get("theme_light", currentLang)
+            },
             subtitle = when {
-                currentThemeMode == AppThemeMode.AUTO -> AppStrings.get("drawer_auto_active", currentLang)
-                isDarkMode -> AppStrings.get("drawer_dark_active", currentLang)
+                isAutoModeActive -> AppStrings.get("drawer_auto_active", currentLang)
+                effectiveDark -> AppStrings.get("drawer_dark_active", currentLang)
                 else -> AppStrings.get("drawer_light_active", currentLang)
             },
-            checked = isDarkMode,
+            checked = effectiveDark,
             trackColor = MaterialTheme.colorScheme.primary,
-            isDarkMode = isDarkMode,
+            isDarkMode = effectiveDark,
             haptic = haptic,
             rowTag = "drawer_theme_toggle",
             onToggle = { onToggleTheme() }
@@ -715,7 +721,7 @@ Column(
             text = AppStrings.get("theme_title", currentLang),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = if (isDarkMode) Color(0xFFE2E8F0) else Color(0xFF1E293B),
+            color = if (effectiveDark) Color(0xFFE2E8F0) else Color(0xFF1E293B),
             modifier = Modifier.padding(horizontal = 4.dp)
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -726,9 +732,9 @@ Column(
             TactileSegmentedOption(
                 label = AppStrings.get("theme_light_btn", currentLang),
                 icon = Icons.Default.LightMode,
-                selected = currentThemeMode == AppThemeMode.LIGHT,
+                selected = !isCustomThemeActive && currentThemeMode == AppThemeMode.LIGHT,
                 accentColor = AmberWarning,
-                isDarkMode = isDarkMode,
+                isDarkMode = effectiveDark,
                 haptic = haptic,
                 onClick = { onSelectThemeMode(AppThemeMode.LIGHT) },
                 modifier = Modifier
@@ -738,9 +744,9 @@ Column(
             TactileSegmentedOption(
                 label = AppStrings.get("theme_auto_btn", currentLang),
                 icon = Icons.Default.BrightnessAuto,
-                selected = currentThemeMode == AppThemeMode.AUTO,
+                selected = !isCustomThemeActive && currentThemeMode == AppThemeMode.AUTO,
                 accentColor = RoyalBlueAccent,
-                isDarkMode = isDarkMode,
+                isDarkMode = effectiveDark,
                 haptic = haptic,
                 onClick = { onSelectThemeMode(AppThemeMode.AUTO) },
                 modifier = Modifier
@@ -750,9 +756,9 @@ Column(
             TactileSegmentedOption(
                 label = AppStrings.get("theme_dark_btn", currentLang),
                 icon = Icons.Default.DarkMode,
-                selected = currentThemeMode == AppThemeMode.DARK,
+                selected = !isCustomThemeActive && currentThemeMode == AppThemeMode.DARK,
                 accentColor = accentCyan,
-                isDarkMode = isDarkMode,
+                isDarkMode = effectiveDark,
                 haptic = haptic,
                 onClick = { onSelectThemeMode(AppThemeMode.DARK) },
                 modifier = Modifier

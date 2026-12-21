@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AppThemeMode
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.EmeraldSuccess
@@ -104,7 +106,9 @@ fun MainTopBar(
     recordsHeroSubtitle: String = "",
     recordsHeroTitle: String = "",
     isRecordsSearchActive: Boolean = false,
-    onToggleRecordsSearch: () -> Unit = {}
+    onToggleRecordsSearch: () -> Unit = {},
+    currentThemeMode: AppThemeMode = if (isDarkMode) AppThemeMode.DARK else AppThemeMode.LIGHT,
+    isCustomThemeSelected: Boolean = false
 ) {
     CompositionLocalProvider(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -354,6 +358,7 @@ fun MainTopBar(
                             AppNavPage.PERMANENCE -> "permanence_title"
                             AppNavPage.DATABASE -> "page_database_title"
                             AppNavPage.ANALYTICS -> "page_statistics_title"
+                            AppNavPage.ELIGIBLE -> "page_eligible_title"
                             AppNavPage.SETTINGS -> "page_settings_title"
                             AppNavPage.NOTIFICATIONS -> "notifications_page_title"
                         }
@@ -488,13 +493,16 @@ fun MainTopBar(
                                     }
                                 }
 
-                                val isCustomThemeActive = topPreset != null
+                                val isCustomThemeActive = isCustomThemeSelected && topPreset != null
+                                val isAutoModeActive = !isCustomThemeActive && currentThemeMode == AppThemeMode.AUTO
+                                val isDarkModeActive = !isCustomThemeActive && !isAutoModeActive && (currentThemeMode == AppThemeMode.DARK || effectiveTopDark)
                                 HeroLiquidGlassIconButton(
                                     onClick = onCycleTheme,
                                     isDarkMode = effectiveTopDark,
                                     activeAccent = when {
                                         isCustomThemeActive -> topPreset.primary
-                                        isDarkMode -> AmberWarning
+                                        isAutoModeActive -> topActiveAccent
+                                        isDarkModeActive -> AmberWarning
                                         else -> topActiveAccent
                                     },
                                     isSelected = isCustomThemeActive,
@@ -505,17 +513,20 @@ fun MainTopBar(
                                     Icon(
                                         imageVector = when {
                                             isCustomThemeActive -> Icons.Outlined.Palette
-                                            isDarkMode -> Icons.Outlined.DarkMode
+                                            isAutoModeActive -> Icons.Outlined.BrightnessAuto
+                                            isDarkModeActive -> Icons.Outlined.DarkMode
                                             else -> Icons.Outlined.WbSunny
                                         },
                                         contentDescription = when {
                                             isCustomThemeActive -> AppStrings.get("theme_custom_mode", currentLang)
-                                            isDarkMode -> AppStrings.get("theme_dark", currentLang)
+                                            isAutoModeActive -> AppStrings.get("theme_auto_btn", currentLang)
+                                            isDarkModeActive -> AppStrings.get("theme_dark", currentLang)
                                             else -> AppStrings.get("theme_light", currentLang)
                                         },
                                         tint = when {
                                             isCustomThemeActive -> topPreset.primary
-                                            isDarkMode -> AmberWarning
+                                            isAutoModeActive -> topActiveAccent
+                                            isDarkModeActive -> AmberWarning
                                             else -> contentPrimary
                                         },
                                         modifier = Modifier.size(21.dp)
