@@ -199,7 +199,7 @@ fun DashboardSapphireHeroProfile(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
+            .padding(top = 0.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Double glowing halo circular avatar with emerald verified seal badge

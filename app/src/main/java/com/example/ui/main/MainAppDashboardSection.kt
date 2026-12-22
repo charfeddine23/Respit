@@ -137,13 +137,22 @@ internal fun MainAppDashboardSection(
     }
     val canChangeHomeLinkedPersonnel = !isReadOnlyUser || !isUserPersonaLockedState
 
+    val dashboardContentPadding = remember(sheetContentPadding, horizontalPadding, topBarClearance) {
+        PaddingValues(
+            start = horizontalPadding,
+            end = horizontalPadding,
+            top = (topBarClearance + 2.dp).coerceAtLeast(0.dp),
+            bottom = sheetContentPadding.calculateBottomPadding()
+        )
+    }
+
     val renderListPane: @Composable (Modifier) -> Unit = { paneModifier ->
         DashboardListPane(
             modifier = paneModifier,
             context = context,
             viewModel = viewModel,
             listState = dashboardListState,
-            contentPadding = sheetContentPadding,
+            contentPadding = dashboardContentPadding,
             bottomSpacerHeight = bottomListSpacer,
             personnelList = personnelList,
             allPersonnelList = allPersonnelList,

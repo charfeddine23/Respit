@@ -333,8 +333,8 @@ fun DashboardQuickActionRow(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val primaryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
-    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val directoryAccent = if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
+    val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
     val iconCircleBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
 
     Column(
@@ -358,7 +358,7 @@ fun DashboardQuickActionRow(
                 Icon(
                     imageVector = Icons.Default.Bolt,
                     contentDescription = null,
-                    tint = primaryAccent,
+                    tint = directoryAccent,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -389,7 +389,7 @@ fun DashboardQuickActionRow(
                 label = AppStrings.get("directory_calendar_btn", currentLang),
                 subBadge = AppStrings.get("directory_calendar_today_btn", currentLang),
                 icon = Icons.Default.CalendarMonth,
-                accentColor = primaryAccent,
+                accentColor = directoryAccent,
                 badgeCount = 0,
                 isDarkMode = effectiveDark,
                 testTag = "action_btn_calendar",
@@ -404,7 +404,7 @@ fun DashboardQuickActionRow(
                     label = AppStrings.get("add_person_btn", currentLang),
                     subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
                     icon = Icons.Default.Add,
-                    accentColor = primaryAccent,
+                    accentColor = directoryAccent,
                     badgeCount = 0,
                     isDarkMode = effectiveDark,
                     testTag = "action_btn_add_personnel",
@@ -474,14 +474,13 @@ private fun DirectoryActionCardTile(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val cardBg = preset?.surfacePrimary ?: if (effectiveDark) Color(0xFF172135) else Color.White
+    val cardBg = if (effectiveDark) Color(0xFF172135) else Color.White
     val cardBorder = if (badgeCount > 0) {
         accentColor.copy(alpha = 0.45f)
     } else {
-        preset?.borderAccent?.copy(alpha = 0.28f)
-            ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
+        if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
     }
-    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
     val iconWellBg = accentColor.copy(alpha = if (effectiveDark) 0.18f else 0.12f)
     val tileShape = RoundedCornerShape(18.dp)
 
