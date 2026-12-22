@@ -99,7 +99,7 @@ class TopBannerAndDrawerUiTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("home_next_permanence_card").assertExists()
             composeRule.onNodeWithTag("dashboard_eligible_persons_header").assertDoesNotExist()
-            composeRule.onNodeWithText("Your Next Duty").assertExists()
+            composeRule.onNodeWithText("Next Duty").assertExists()
         }
 
         settings.language = "ar"

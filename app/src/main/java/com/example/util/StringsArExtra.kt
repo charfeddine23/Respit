@@ -122,7 +122,7 @@ internal val stringsArExtra: Map<String, String> = mapOf(
     "permanence_archive_days_count" to "أيام مؤرشفة",
     "permanence_archive_weekends_count" to "عطل مكتملة",
     "permanence_archive_weekend_rule_note" to "نهاية الأسبوع (الخميس–السبت) لا تُؤرشف إلا بعد إكمال جميع أيامها",
-    "home_next_permanence_title" to "خفارتك القادمة",
+    "home_next_permanence_title" to "الخفارة القادمة",
     "home_next_permanence_today" to "اليوم",
     "home_next_permanence_tomorrow" to "غداً",
     "home_next_permanence_in_days_fmt" to "بعد %d يوم",

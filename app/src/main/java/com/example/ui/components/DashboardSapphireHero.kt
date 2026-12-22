@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,15 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudSyncPhase
 import com.example.data.Personnel
-import com.example.data.formatRank
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.AuroraCyanTop
 import com.example.ui.theme.AuroraPurpleBottom
@@ -355,45 +350,6 @@ fun DashboardSapphireHeroProfile(
                         tint = syncTint,
                         modifier = Modifier.size(20.dp)
                     )
-                }
-            }
-        }
-
-        if (resolvedUserPersonnel != null) {
-            val statusTint = if (resolvedUserPersonnel.isReturnedToDuty) EmeraldSuccess else AmberWarning
-            val rankLabel = formatRank(resolvedUserPersonnel.rank, currentLang)
-
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clickable { onOpenPersonDetail(resolvedUserPersonnel.id) },
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = statusTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
-                    border = BorderStroke(1.dp, statusTint.copy(alpha = if (effectiveDark) 0.55f else 0.42f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = rankLabel,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = statusTint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = statusTint,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
                 }
             }
         }

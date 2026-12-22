@@ -122,7 +122,7 @@ internal val stringsEnExtra: Map<String, String> = mapOf(
     "permanence_archive_days_count" to "Archived days",
     "permanence_archive_weekends_count" to "Completed weekends",
     "permanence_archive_weekend_rule_note" to "Weekend shifts (Thu–Sat) archive only after all weekend days are completed",
-    "home_next_permanence_title" to "Your Next Duty",
+    "home_next_permanence_title" to "Next Duty",
     "home_next_permanence_today" to "Today",
     "home_next_permanence_tomorrow" to "Tomorrow",
     "home_next_permanence_in_days_fmt" to "In %dd",

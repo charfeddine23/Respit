@@ -13,8 +13,8 @@ android {
 
   val baseMajor = 1
   val baseMinor = 42
-  val basePatch = 4
-  val baseCode = 144
+  val basePatch = 5
+  val baseCode = 145
 
   val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
     ?: (project.findProperty("versionCode") as? String)?.toIntOrNull()

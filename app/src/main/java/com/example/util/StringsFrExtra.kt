@@ -122,7 +122,7 @@ internal val stringsFrExtra: Map<String, String> = mapOf(
     "permanence_archive_days_count" to "Jours archivés",
     "permanence_archive_weekends_count" to "Week-ends terminés",
     "permanence_archive_weekend_rule_note" to "Les week-ends (Jeu–Sam) ne sont archivés qu'après achèvement de tous leurs jours",
-    "home_next_permanence_title" to "Votre prochaine permanence",
+    "home_next_permanence_title" to "Prochaine permanence",
     "home_next_permanence_today" to "Aujourd'hui",
     "home_next_permanence_tomorrow" to "Demain",
     "home_next_permanence_in_days_fmt" to "Dans %d j",

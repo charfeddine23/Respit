@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -43,7 +42,6 @@ import com.example.data.LeaveRecord
 import com.example.data.PermanenceAssignment
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
-import com.example.data.formatRank
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
@@ -278,19 +276,19 @@ fun HomeNextPermanenceCard(
                     else -> directoryLavender
                 }
 
-                val dateTileShape = RoundedCornerShape(14.dp)
+                val dateTileShape = RoundedCornerShape(12.dp)
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Rounded-square date tile keeping new shape with previous theme colors
+                    // Compact rounded-square date tile
                     Box(
                         modifier = Modifier
-                            .size(58.dp)
+                            .size(48.dp)
                             .clip(dateTileShape)
                             .background(lavenderSoftBg)
                             .border(
@@ -306,15 +304,15 @@ fun HomeNextPermanenceCard(
                         ) {
                             Text(
                                 text = monthShortLabel,
-                                fontSize = 11.5.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = directoryLavender,
                                 maxLines = 1
                             )
                             Text(
                                 text = dayNumberLabel,
-                                fontSize = if (status.isMultiDayBlock) 14.sp else 22.sp,
-                                lineHeight = 24.sp,
+                                fontSize = if (status.isMultiDayBlock) 13.sp else 19.sp,
+                                lineHeight = 20.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = textPrimary,
                                 maxLines = 1
@@ -322,21 +320,15 @@ fun HomeNextPermanenceCard(
                         }
                     }
 
-                    // Center Details
+                    // Center Details (Next Duty + Date only)
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Shield,
-                                contentDescription = null,
-                                tint = directoryLavender,
-                                modifier = Modifier.size(14.dp)
-                            )
                             Text(
                                 text = AppStrings.get("home_next_permanence_title", currentLang),
                                 fontSize = 12.sp,
@@ -362,40 +354,23 @@ fun HomeNextPermanenceCard(
                                     )
                                 }
                             }
-                            if (status.isLocked) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = directoryLavender,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
                         }
 
                         Text(
                             text = dateHeadline,
-                            fontSize = 15.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("home_next_permanence_date_text")
                         )
-
-                        Text(
-                            text = "${formatRank(status.person.rank, currentLang)} • ${status.person.getLocalizedName(currentLang)}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
 
                     // End Countdown + chevron or switch action
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
@@ -405,11 +380,11 @@ fun HomeNextPermanenceCard(
                         ) {
                             Text(
                                 text = countdownText,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = countdownAccent,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
 
@@ -430,17 +405,12 @@ fun HomeNextPermanenceCard(
                                 )
                             }
                         } else {
-                            Box(
-                                modifier = Modifier.padding(top = 6.dp, end = 2.dp),
-                                contentAlignment = Alignment.CenterEnd
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = AppStrings.get("home_next_permanence_view_schedule", currentLang),
-                                    tint = textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = AppStrings.get("home_next_permanence_view_schedule", currentLang),
+                                tint = textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -462,23 +432,23 @@ fun HomeNextPermanenceCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(50.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(lavenderSoftBg)
-                            .border(1.dp, directoryLavender.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                            .border(1.dp, directoryLavender.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.CalendarMonth,
                             contentDescription = null,
                             tint = directoryLavender,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -501,15 +471,6 @@ fun HomeNextPermanenceCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (person != null) {
-                            Text(
-                                text = "${formatRank(person.rank, currentLang)} • ${person.getLocalizedName(currentLang)}",
-                                fontSize = 11.5.sp,
-                                color = textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
 
                     if (canChangeLinkedPersonnel) {
@@ -543,23 +504,23 @@ fun HomeNextPermanenceCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(50.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(lavenderSoftBg)
-                            .border(1.dp, directoryLavender.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                            .border(1.dp, directoryLavender.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Shield,
                             contentDescription = null,
                             tint = directoryLavender,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 

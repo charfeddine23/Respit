@@ -376,7 +376,7 @@ private fun SeriesGradientCarouselCard(
     Box(
         modifier = Modifier
             .width(cardWidth)
-            .height(216.dp)
+            .height(164.dp)
             .shadow(
                 elevation = if (isSelected) 12.dp else 8.dp,
                 shape = cardShape,
@@ -424,19 +424,19 @@ private fun SeriesGradientCarouselCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(Color.White.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -444,13 +444,13 @@ private fun SeriesGradientCarouselCard(
                             imageVector = spec.icon,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                     Text(
                         text = spec.badgeLabel,
                         color = Color.White,
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -470,17 +470,17 @@ private fun SeriesGradientCarouselCard(
                 text = spec.heroTitle,
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 17.5.sp,
-                lineHeight = 23.sp,
+                fontSize = 15.5.sp,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = spec.footerText,
                     color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -488,7 +488,7 @@ private fun SeriesGradientCarouselCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.25f))
                 ) {

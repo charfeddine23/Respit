@@ -122,7 +122,7 @@ internal val stringsTzmExtra: Map<String, String> = mapOf(
     "permanence_archive_days_count" to "Ussan yettwaḥerzen",
     "permanence_archive_weekends_count" to "Taggara ikemmlen",
     "permanence_archive_weekend_rule_note" to "Lexmis–Ssebt ad ttwaḥerzen kan mi ara kemmlen akk wussan-nsen",
-    "home_next_permanence_title" to "Taɛessast-ik i d-iteddun",
+    "home_next_permanence_title" to "Taɛessast i d-iteddun",
     "home_next_permanence_today" to "Ass-a",
     "home_next_permanence_tomorrow" to "Azekka",
     "home_next_permanence_in_days_fmt" to "Deg %d w",
