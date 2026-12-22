@@ -205,7 +205,7 @@ fun DashboardListPane(
             .fillMaxSize()
             .testTag("dashboard_lazy_column"),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
             // 1. Hero Profile Section keeping new design with previous app theme colors
             item {

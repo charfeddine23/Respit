@@ -184,7 +184,7 @@ fun StatisticsSection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("statistics_section"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Equal-width 3 Pill Tabs keeping new layout with previous dynamic theme colors: [Overview ▾] [Analytics] [Duty]
         Row(
@@ -372,13 +372,13 @@ private fun SeriesGradientCarouselCard(
         animationSpec = tween(durationMillis = if (animationsEnabled) 500 else 0),
         label = "seriesProgress"
     )
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(22.dp)
     val leadColor = spec.gradientColors.first()
 
     Box(
         modifier = Modifier
             .width(cardWidth)
-            .height(124.dp)
+            .height(164.dp)
             .shadow(
                 elevation = if (isSelected) 12.dp else 8.dp,
                 shape = cardShape,
@@ -426,19 +426,19 @@ private fun SeriesGradientCarouselCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(Color.White.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -446,13 +446,13 @@ private fun SeriesGradientCarouselCard(
                             imageVector = spec.icon,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                     Text(
                         text = spec.badgeLabel,
                         color = Color.White,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -472,17 +472,17 @@ private fun SeriesGradientCarouselCard(
                 text = spec.heroTitle,
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                lineHeight = 17.sp,
+                fontSize = 15.5.sp,
+                lineHeight = 20.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = spec.footerText,
                     color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 10.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -490,7 +490,7 @@ private fun SeriesGradientCarouselCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.5.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.25f))
                 ) {
