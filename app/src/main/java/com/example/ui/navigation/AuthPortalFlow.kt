@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import com.example.auth.UserAuthHelper
-import com.example.data.SettingsProfile
 import com.example.ui.AdminPostAuthRoute
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
@@ -249,21 +248,6 @@ fun AuthPortalFlow(
     LaunchedEffect(adminRevokedNoticeKey) {
         if (!adminRevokedNoticeKey.isNullOrBlank() && currentAccessRole == AppAccessRole.UNSELECTED) {
             authStep = AuthPortalStep.ADMIN_ACCESS_GATE
-        }
-    }
-
-    LaunchedEffect(currentAccessRole, authStep) {
-        if (currentAccessRole == AppAccessRole.UNSELECTED) {
-            viewModel.previewAuthSettingsProfile(
-                if (authStep == AuthPortalStep.USER_LOGIN ||
-                    authStep == AuthPortalStep.USER_ACTIVATION_KEY ||
-                    authStep == AuthPortalStep.USER_SELECT_PERSONNEL
-                ) {
-                    SettingsProfile.USER
-                } else {
-                    SettingsProfile.ADMIN
-                }
-            )
         }
     }
 

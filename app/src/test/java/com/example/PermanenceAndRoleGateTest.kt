@@ -437,12 +437,27 @@ class PermanenceAndRoleGateTest : PermanenceAndRoleGateTestBase() {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.waitForIdle()
 
-            // 1. Entry opens at RoleGateScreen -> User card opens pre-key gated Google Sign-In UserLoginScreen
+            // 1. Entry opens at RoleGateScreen -> toggle Dark Mode and verify UserLoginScreen preserves it
             composeRule.onNodeWithTag("role_gate_screen").assertIsDisplayed()
+            val settingsManager = com.example.data.SettingsManager(context)
+            settingsManager.isDarkMode = false
+            composeRule.onNodeWithTag("role_gate_theme_btn").performClick()
+            composeRule.waitForIdle()
+            val modeOnRoleGate = settingsManager.isDarkMode
+            assertTrue("Expected Dark Mode to be toggled ON at RoleGateScreen", modeOnRoleGate)
             composeRule.onNodeWithTag("role_user_enter_btn").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("user_login_screen").assertIsDisplayed()
+            assertEquals(
+                "Entering User Portal Read-Only must preserve active theme mode instead of switching to Light Mode",
+                com.example.data.SettingsProfile.ADMIN,
+                settingsManager.activeProfile
+            )
+            assertTrue(
+                "Dark Mode must remain ON after entering User Portal Read-Only",
+                settingsManager.isDarkMode
+            )
             composeRule.onNodeWithTag("user_login_email_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_password_field").assertDoesNotExist()
             composeRule.onNodeWithTag("user_login_forgot_btn").assertDoesNotExist()

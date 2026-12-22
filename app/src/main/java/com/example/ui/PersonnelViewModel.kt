@@ -423,7 +423,6 @@ class PersonnelViewModel(application: Application) : AndroidViewModel(applicatio
     fun lockApp() { if (isBiometricEnabled.value) _isLocked.value = true }
     fun refreshUserAccessLogs() { if (!isReadOnlyUser && isCloudSyncInitialized) viewModelScope.launch(Dispatchers.IO) { cloudSyncManager.refreshUserAccessLogs() } }
     fun clearUserAccessLogs() { if (!isReadOnlyUser && isCloudSyncInitialized) viewModelScope.launch(Dispatchers.IO) { cloudSyncManager.clearAllUserAccessLogs() } }
-    fun previewAuthSettingsProfile(profile: SettingsProfile) { if (currentAccessRole.value == AppAccessRole.UNSELECTED && settingsManager.activeProfile != profile) reloadProfileSettings(profile) }
     fun refreshDateSensitiveState(nowMillis: Long = System.currentTimeMillis()) {
         val todayStart = Personnel.toStartOfDay(nowMillis)
         if (dayRefreshTrigger.value != todayStart) dayRefreshTrigger.value = todayStart
