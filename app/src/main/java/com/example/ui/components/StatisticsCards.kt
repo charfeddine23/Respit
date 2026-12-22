@@ -55,12 +55,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.DashboardStats
+import com.example.ui.theme.EligibleDeepRed
+import com.example.ui.theme.LocalThemePreset
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private val DirectoryLavenderMain = Color(0xFF6F63C8)
+private val DirectoryLavenderDeep = Color(0xFF5648B6)
+private val DirectoryHeroSlate = Color(0xFF474878)
+private val DirectoryLavenderSoft = Color(0xFF7B7CAE)
 
 private data class DutySeriesCardSpec(
     val statusKey: String,
@@ -70,7 +77,6 @@ private data class DutySeriesCardSpec(
     val progress: Float,
     val icon: ImageVector,
     val gradientColors: List<Color>,
-    val borderColor: Color,
     val testTag: String = ""
 )
 
@@ -88,8 +94,16 @@ fun StatisticsSection(
     animationsEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val dotActiveColor = Color(0xFF0EA5E9)
-    val dotInactiveColor = Color(0xFF283750)
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val directoryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else DirectoryLavenderMain
+    val pillActiveBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
+    val pillInactiveBg = if (effectiveDark) Color(0xFF172135) else Color.White
+    val pillActiveText = if (effectiveDark) Color.White else Color(0xFF111827)
+    val pillInactiveText = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
+    val inactiveBorder = if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
+    val dotActiveColor = directoryAccent
+    val dotInactiveColor = if (effectiveDark) Color(0xFF334155) else Color(0xFFD7DBE8)
 
     val total = if (stats.total > 0) stats.total.toFloat() else 1f
     val onDutyFraction = (stats.onDuty / total).coerceIn(0f, 1f)
@@ -117,8 +131,11 @@ fun StatisticsSection(
             footerText = dateLabel,
             progress = eligibleFraction,
             icon = Icons.Default.Group,
-            gradientColors = listOf(Color(0xFFC2252A), Color(0xFF8F161B), Color(0xFF470A0D)),
-            borderColor = Color(0xFFFCA5A5).copy(alpha = 0.42f),
+            gradientColors = if (stats.eligible > 0) {
+                listOf(EligibleDeepRed, Color(0xFF7F1D1D))
+            } else {
+                listOf(DirectoryLavenderSoft, Color(0xFF56588E))
+            },
             testTag = "home_stat_eligible_card"
         ),
         DutySeriesCardSpec(
@@ -128,8 +145,7 @@ fun StatisticsSection(
             footerText = "$dateLabel • ${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
             progress = onDutyFraction,
             icon = Icons.Default.Person,
-            gradientColors = listOf(Color(0xFF6A65F7), Color(0xFF4436C9), Color(0xFF2B146B)),
-            borderColor = Color(0xFFC4B5FD).copy(alpha = 0.42f)
+            gradientColors = listOf(DirectoryLavenderMain, DirectoryLavenderDeep)
         ),
         DutySeriesCardSpec(
             statusKey = "AT_HOME",
@@ -138,8 +154,7 @@ fun StatisticsSection(
             footerText = dateLabel,
             progress = atHomeFraction,
             icon = Icons.Default.Home,
-            gradientColors = listOf(Color(0xFF0E6C8E), Color(0xFF0B3F5E), Color(0xFF051C2E)),
-            borderColor = Color(0xFF7DD3FC).copy(alpha = 0.40f)
+            gradientColors = listOf(Color(0xFF282B4E), DirectoryHeroSlate)
         ),
         DutySeriesCardSpec(
             statusKey = if (stats.overdue > 0) "OVERDUE" else "RETURNING_TODAY",
@@ -149,14 +164,9 @@ fun StatisticsSection(
             progress = urgentFraction,
             icon = if (stats.overdue > 0) Icons.Default.Warning else Icons.Default.Notifications,
             gradientColors = if (urgentCount > 0) {
-                listOf(Color(0xFFE11D48), Color(0xFF9F1239), Color(0xFF4C0519))
+                listOf(Color(0xFFE11D48), Color(0xFF9F1239))
             } else {
-                listOf(Color(0xFF3B82F6), Color(0xFF1E40AF), Color(0xFF172554))
-            },
-            borderColor = if (urgentCount > 0) {
-                Color(0xFFFDA4AF).copy(alpha = 0.42f)
-            } else {
-                Color(0xFF93C5FD).copy(alpha = 0.40f)
+                listOf(Color(0xFF7467C9), DirectoryLavenderDeep)
             }
         )
     )
@@ -176,7 +186,7 @@ fun StatisticsSection(
             .testTag("statistics_section"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Equal-width 3 Glass Pill Tabs: [Overview ▾] [Analytics] [Duty]
+        // Equal-width 3 Pill Tabs keeping new layout with previous dynamic theme colors: [Overview ▾] [Analytics] [Duty]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -184,29 +194,22 @@ fun StatisticsSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Active luminous electric-blue pill
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
                     .shadow(
-                        elevation = 10.dp,
+                        elevation = if (effectiveDark) 0.dp else 2.dp,
                         shape = CircleShape,
                         clip = false,
-                        ambientColor = Color(0xFF0EA5E9).copy(alpha = 0.35f),
-                        spotColor = Color(0xFF0EA5E9).copy(alpha = 0.45f)
+                        ambientColor = directoryAccent.copy(alpha = 0.14f),
+                        spotColor = directoryAccent.copy(alpha = 0.20f)
                     )
                     .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF2071F0), Color(0xFF0C3682), Color(0xFF071E4D))
-                        )
-                    )
+                    .background(pillActiveBg)
                     .border(
                         width = 1.4.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(Color(0xFF7DD3FC), Color(0xFF2563EB))
-                        ),
+                        color = directoryAccent.copy(alpha = 0.72f),
                         shape = CircleShape
                     )
                     .clickable(onClick = onOpenFilterDialog)
@@ -222,35 +225,43 @@ fun StatisticsSection(
                         text = AppStrings.get("home_tab_overview", currentLang),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = pillActiveText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = Color(0xFF93C5FD),
+                        tint = directoryAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            SapphireInactiveTabPill(
+            ThemedInactiveTabPill(
                 label = AppStrings.get("dashboard_analytics_label", currentLang),
+                backgroundColor = pillInactiveBg,
+                borderColor = inactiveBorder,
+                textColor = pillInactiveText,
+                isDark = effectiveDark,
                 onClick = onOpenAnalytics,
                 testTag = "dashboard_analytics_button",
                 modifier = Modifier.weight(1f)
             )
 
-            SapphireInactiveTabPill(
+            ThemedInactiveTabPill(
                 label = AppStrings.get("home_tab_duty", currentLang),
+                backgroundColor = pillInactiveBg,
+                borderColor = inactiveBorder,
+                textColor = pillInactiveText,
+                isDark = effectiveDark,
                 onClick = onOpenPermanence,
                 testTag = "home_tab_duty_pill",
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // Symmetrical 2-up Hero Gradient Carousel Cards matching reference screenshot
+        // Symmetrical 2-up Hero Gradient Carousel Cards keeping new design with previous colors
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val cardSpacing = 12.dp
             val calculatedCardWidth = ((maxWidth - cardSpacing - 4.dp) / 2f).coerceIn(158.dp, 224.dp)
@@ -307,8 +318,12 @@ fun StatisticsSection(
 }
 
 @Composable
-private fun SapphireInactiveTabPill(
+private fun ThemedInactiveTabPill(
     label: String,
+    backgroundColor: Color,
+    borderColor: Color,
+    textColor: Color,
+    isDark: Boolean,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
@@ -316,19 +331,16 @@ private fun SapphireInactiveTabPill(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
+            .shadow(
+                elevation = if (isDark) 0.dp else 1.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.06f),
+                spotColor = Color.Black.copy(alpha = 0.08f)
+            )
             .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF0E2546), Color(0xFF061224))
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color(0xFF60A5FA).copy(alpha = 0.45f), Color(0xFF1E3A5F).copy(alpha = 0.35f))
-                ),
-                shape = CircleShape
-            )
+            .background(backgroundColor)
+            .border(width = 1.dp, color = borderColor, shape = CircleShape)
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
@@ -337,7 +349,7 @@ private fun SapphireInactiveTabPill(
             text = label,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFFE2E8F0),
+            color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
@@ -366,11 +378,11 @@ private fun SeriesGradientCarouselCard(
             .width(cardWidth)
             .height(216.dp)
             .shadow(
-                elevation = if (isSelected) 14.dp else 10.dp,
+                elevation = if (isSelected) 12.dp else 8.dp,
                 shape = cardShape,
                 clip = false,
-                ambientColor = leadColor.copy(alpha = 0.30f),
-                spotColor = leadColor.copy(alpha = 0.40f)
+                ambientColor = leadColor.copy(alpha = 0.25f),
+                spotColor = leadColor.copy(alpha = 0.34f)
             )
             .clip(cardShape)
             .background(
@@ -381,14 +393,14 @@ private fun SeriesGradientCarouselCard(
                 )
             )
             .border(
-                width = if (isSelected) 2.dp else 1.2.dp,
-                color = if (isSelected) Color.White else spec.borderColor,
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.14f),
                 shape = cardShape
             )
             .clickable(onClick = onClick)
             .then(if (spec.testTag.isNotBlank()) Modifier.testTag(spec.testTag) else Modifier)
     ) {
-        // Translucent layered curved ribbons matching the reference image cards
+        // Translucent layered curved ribbons keeping the new design's card artwork
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -416,7 +428,6 @@ private fun SeriesGradientCarouselCard(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Top Row: Translucent Icon Well + Member Count
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -447,7 +458,6 @@ private fun SeriesGradientCarouselCard(
                     )
                 }
 
-                // Subtle hairline divider below icon row
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -456,7 +466,6 @@ private fun SeriesGradientCarouselCard(
                 )
             }
 
-            // Middle: Bold 2-line Hero Text
             Text(
                 text = spec.heroTitle,
                 color = Color.White,
@@ -467,7 +476,6 @@ private fun SeriesGradientCarouselCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Bottom: Date / Eligibility Footer + crisp white progress track
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = spec.footerText,

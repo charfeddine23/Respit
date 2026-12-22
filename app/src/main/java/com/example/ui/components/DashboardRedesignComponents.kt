@@ -331,7 +331,11 @@ fun DashboardQuickActionRow(
     onOpenCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val cyanIcon = SapphireHomePalette.CyanNeon
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val primaryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val iconCircleBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -344,19 +348,14 @@ fun DashboardQuickActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Glowing electric-blue circular bolt icon badge
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFF0EA5E9), Color(0xFF1E3A8A))
-                        )
-                    )
+                    .background(iconCircleBg)
                     .border(
                         width = 1.dp,
-                        color = Color(0xFF7DD3FC).copy(alpha = 0.65f),
+                        color = primaryAccent.copy(alpha = if (effectiveDark) 0.45f else 0.30f),
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -364,7 +363,7 @@ fun DashboardQuickActionRow(
                 Icon(
                     imageVector = Icons.Default.Bolt,
                     contentDescription = null,
-                    tint = Color(0xFFE0F2FE),
+                    tint = primaryAccent,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -372,7 +371,7 @@ fun DashboardQuickActionRow(
                 text = AppStrings.get("section_quick_sessions", currentLang),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = SapphireHomePalette.PureWhite,
+                color = textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -395,8 +394,9 @@ fun DashboardQuickActionRow(
                 label = AppStrings.get("directory_calendar_btn", currentLang),
                 subBadge = AppStrings.get("directory_calendar_today_btn", currentLang),
                 icon = Icons.Default.CalendarMonth,
-                accentColor = cyanIcon,
+                accentColor = primaryAccent,
                 badgeCount = 0,
+                isDarkMode = effectiveDark,
                 testTag = "action_btn_calendar",
                 onClick = onOpenCalendar,
                 modifier = Modifier
@@ -409,8 +409,9 @@ fun DashboardQuickActionRow(
                     label = AppStrings.get("add_person_btn", currentLang),
                     subBadge = "+ ${AppStrings.get("unit_personnel_count", currentLang)}",
                     icon = Icons.Default.Add,
-                    accentColor = cyanIcon,
+                    accentColor = primaryAccent,
                     badgeCount = 0,
+                    isDarkMode = effectiveDark,
                     testTag = "action_btn_add_personnel",
                     onClick = onAddPersonnel,
                     modifier = Modifier
@@ -422,8 +423,9 @@ fun DashboardQuickActionRow(
                     label = AppStrings.get("add_leave_dialog_title", currentLang),
                     subBadge = "+ ${AppStrings.get("stat_on_leave", currentLang)}",
                     icon = Icons.Default.EventAvailable,
-                    accentColor = cyanIcon,
+                    accentColor = if (effectiveDark) Color(0xFF38BDF8) else Color(0xFF0EA5E9),
                     badgeCount = 0,
+                    isDarkMode = effectiveDark,
                     testTag = "action_btn_add_leave",
                     onClick = onAddLeave,
                     modifier = Modifier
@@ -436,8 +438,9 @@ fun DashboardQuickActionRow(
                 label = AppStrings.get("filter_scheduled_future", currentLang),
                 subBadge = "$scheduledLeavesCount",
                 icon = Icons.Default.Schedule,
-                accentColor = Color(0xFF7DD3FC),
+                accentColor = if (effectiveDark) Color(0xFFA78BFA) else Color(0xFF7467C9),
                 badgeCount = scheduledLeavesCount,
+                isDarkMode = effectiveDark,
                 testTag = "action_btn_scheduled_leaves",
                 onClick = onOpenScheduledLeaves,
                 modifier = Modifier
@@ -449,8 +452,9 @@ fun DashboardQuickActionRow(
                 label = AppStrings.get("urgent_alerts_short", currentLang),
                 subBadge = if (urgentCount > 0) "$urgentCount" else "0",
                 icon = Icons.Outlined.Notifications,
-                accentColor = if (urgentCount > 0) CoralRedAccent else SapphireHomePalette.AmberGlow,
+                accentColor = if (urgentCount > 0) CoralRedAccent else Color(0xFFF59E0B),
                 badgeCount = urgentCount,
+                isDarkMode = effectiveDark,
                 testTag = "action_btn_urgent_alerts",
                 onClick = onOpenUrgentAlerts,
                 modifier = Modifier
@@ -468,81 +472,81 @@ private fun DirectoryActionCardTile(
     icon: ImageVector,
     accentColor: Color,
     badgeCount: Int,
+    isDarkMode: Boolean,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = RoundedCornerShape(18.dp)
-    val borderBrush = if (badgeCount > 0) {
-        androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(accentColor.copy(alpha = 0.80f), accentColor.copy(alpha = 0.35f))
-        )
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val cardBg = preset?.surfacePrimary ?: if (effectiveDark) Color(0xFF172135) else Color.White
+    val cardBorder = if (badgeCount > 0) {
+        accentColor.copy(alpha = 0.45f)
     } else {
-        SapphireHomePalette.TileBorderBrush
+        preset?.borderAccent?.copy(alpha = 0.28f)
+            ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
     }
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val tileShape = RoundedCornerShape(18.dp)
 
-    Box(
+    Surface(
+        onClick = onClick,
+        shape = tileShape,
+        color = cardBg,
+        border = BorderStroke(1.dp, cardBorder),
+        shadowElevation = if (effectiveDark) 0.dp else 2.dp,
         modifier = modifier
             .defaultMinSize(minHeight = 82.dp)
-            .clip(tileShape)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color(0xFF143058),
-                        0.32f to Color(0xFF07162E),
-                        1.0f to Color(0xFF030A16)
-                    )
-                )
-            )
-            .border(1.1.dp, borderBrush, tileShape)
-            .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        if (badgeCount > 0) {
-            Box(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = subBadge,
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Column(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
-                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
             ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(26.dp)
+                )
+
                 Text(
-                    text = subBadge,
-                    color = Color.White,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
+                    text = label,
+                    color = textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(26.dp)
-            )
-
-            Text(
-                text = label,
-                color = SapphireHomePalette.PureWhite,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.5.sp,
-                lineHeight = 14.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
+
 
 

@@ -201,7 +201,10 @@ fun DashboardListPane(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        DashboardSapphireAtmosphereBackground(modifier = Modifier.matchParentSize())
+        DashboardSapphireAtmosphereBackground(
+            isDarkMode = effectiveDark,
+            modifier = Modifier.matchParentSize()
+        )
 
         LazyColumn(
             state = listState,
@@ -211,7 +214,7 @@ fun DashboardListPane(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Dark Sapphire Hero Profile Section matching exact reference design
+            // 1. Hero Profile Section keeping new design with previous app theme colors
             item {
                 val cleanUser = greetingUserName.trim().ifEmpty {
                     AppStrings.get(
@@ -240,6 +243,7 @@ fun DashboardListPane(
                     resolvedUserPersonnel = resolvedUserPersonnel,
                     cloudSyncPhase = cloudSyncState.phase,
                     hasCloudBadge = hasCloudBadge,
+                    isDarkMode = effectiveDark,
                     onOpenAccountProfile = onOpenAccountProfile,
                     onTriggerCloudSync = {
                         viewModel.triggerManualCloudSync()

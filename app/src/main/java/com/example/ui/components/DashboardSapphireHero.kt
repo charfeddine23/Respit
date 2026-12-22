@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,68 +45,32 @@ import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudSyncPhase
 import com.example.data.Personnel
 import com.example.data.formatRank
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.AuroraCyanTop
+import com.example.ui.theme.AuroraPurpleBottom
+import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.LocalThemePreset
+import com.example.ui.theme.RedDanger
+import com.example.ui.theme.SlateTextPrimary
+import com.example.ui.theme.SlateTextSecondary
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-object SapphireHomePalette {
-    val DeepVoid = Color(0xFF01040B)
-    val MidnightNavy = Color(0xFF040D1E)
-    val SapphireDark = Color(0xFF071630)
-    val CardTop = Color(0xFF0D2347)
-    val CardMid = Color(0xFF07152B)
-    val CardBottom = Color(0xFF040A17)
-    val TileTop = Color(0xFF0F2544)
-    val TileBottom = Color(0xFF050E1E)
-
-    val ElectricBlue = Color(0xFF38BDF8)
-    val ElectricBlueDeep = Color(0xFF1D4ED8)
-    val CyanNeon = Color(0xFF22D3EE)
-    val SkyHighlight = Color(0xFF7DD3FC)
-    val EmeraldVerified = Color(0xFF10E5A0)
-    val EmeraldBorder = Color(0xFF10B981)
-    val EmeraldText = Color(0xFF34D399)
-    val EmeraldPillBg = Color(0xFF053B2E)
-    val AmberGlow = Color(0xFFFBBF24)
-    val AmberBorder = Color(0xFFF59E0B)
-    val AmberBg = Color(0xFF422905)
-    val SlateCool = Color(0xFF9EB2CE)
-    val SlateMuted = Color(0xFF7E95B3)
-    val PureWhite = Color(0xFFFFFFFF)
-
-    val CardBorderBrush = Brush.verticalGradient(
-        listOf(
-            Color(0xFF7DD3FC).copy(alpha = 0.62f),
-            Color(0xFF2563EB).copy(alpha = 0.42f),
-            Color(0xFF1E3A8A).copy(alpha = 0.30f)
-        )
-    )
-
-    val TileBorderBrush = Brush.verticalGradient(
-        listOf(
-            Color(0xFF93C5FD).copy(alpha = 0.56f),
-            Color(0xFF38BDF8).copy(alpha = 0.22f),
-            Color(0xFF1E3A5F).copy(alpha = 0.36f)
-        )
-    )
-
-    val CardFillBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.0f to Color(0xFF113163),
-            0.38f to CardMid,
-            1.0f to CardBottom
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(900f, 360f)
-    )
-}
-
 @Composable
 fun DashboardSapphireAtmosphereBackground(
+    isDarkMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val primaryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
+    val secondaryAccent = if (effectiveDark) Color(0xFFA5B4FC) else Color(0xFF7B7CAE)
+    val bgTop = preset?.backgroundTop ?: if (effectiveDark) Color(0xFF0B1220) else AuroraCyanTop
+    val bgBottom = preset?.backgroundBottom ?: if (effectiveDark) Color(0xFF111B2E) else AuroraPurpleBottom
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
@@ -115,21 +78,19 @@ fun DashboardSapphireAtmosphereBackground(
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.00f to Color(0xFF020816),
-                    0.22f to Color(0xFF05132B),
-                    0.50f to Color(0xFF030B1B),
-                    0.82f to Color(0xFF020611),
-                    1.00f to SapphireHomePalette.DeepVoid
+                    0.00f to bgTop,
+                    0.50f to bgTop.copy(alpha = 0.85f),
+                    1.00f to bgBottom
                 )
             )
         )
 
-        // Central radial glow right behind the avatar hero
+        // Central soft radial aura right behind the circular avatar hero using previous theme accent
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF0EA5E9).copy(alpha = 0.28f),
-                    Color(0xFF1D4ED8).copy(alpha = 0.14f),
+                    primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f),
+                    secondaryAccent.copy(alpha = if (effectiveDark) 0.10f else 0.06f),
                     Color.Transparent
                 ),
                 center = Offset(w * 0.5f, h * 0.21f),
@@ -139,7 +100,7 @@ fun DashboardSapphireAtmosphereBackground(
             center = Offset(w * 0.5f, h * 0.21f)
         )
 
-        // Upper-left sweeping translucent sapphire ribbon
+        // Upper-left sweeping translucent ribbon keeping the new design's geometry
         val leftRibbon = Path().apply {
             moveTo(-w * 0.18f, h * 0.30f)
             cubicTo(w * 0.08f, h * 0.12f, w * 0.42f, h * 0.05f, w * 0.85f, -h * 0.04f)
@@ -151,8 +112,8 @@ fun DashboardSapphireAtmosphereBackground(
             path = leftRibbon,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF0284C7).copy(alpha = 0.26f),
-                    Color(0xFF1E40AF).copy(alpha = 0.12f),
+                    primaryAccent.copy(alpha = if (effectiveDark) 0.20f else 0.10f),
+                    secondaryAccent.copy(alpha = if (effectiveDark) 0.10f else 0.05f),
                     Color.Transparent
                 ),
                 start = Offset(0f, h * 0.28f),
@@ -160,7 +121,7 @@ fun DashboardSapphireAtmosphereBackground(
             )
         )
 
-        // Crisp curved edge highlight sweeping from bottom-left to top-right
+        // Crisp subtle curved edge highlight
         val primaryArc = Path().apply {
             moveTo(-w * 0.05f, h * 0.30f)
             cubicTo(w * 0.22f, h * 0.16f, w * 0.55f, h * 0.13f, w * 1.08f, h * 0.05f)
@@ -169,20 +130,19 @@ fun DashboardSapphireAtmosphereBackground(
             path = primaryArc,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    Color(0xFF38BDF8).copy(alpha = 0.55f),
-                    Color(0xFF0EA5E9).copy(alpha = 0.28f),
-                    Color(0xFF60A5FA).copy(alpha = 0.18f)
+                    primaryAccent.copy(alpha = if (effectiveDark) 0.42f else 0.24f),
+                    secondaryAccent.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
+                    primaryAccent.copy(alpha = if (effectiveDark) 0.12f else 0.08f)
                 )
             ),
-            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
         )
 
-        // Translucent dark-cyan overlapping lens curve on the left side behind avatar
+        // Overlapping soft translucent lens curve on the left side behind avatar
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF0284C7).copy(alpha = 0.20f),
-                    Color(0xFF0B254B).copy(alpha = 0.12f),
+                    primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.08f),
                     Color.Transparent
                 ),
                 center = Offset(w * 0.12f, h * 0.20f),
@@ -192,13 +152,13 @@ fun DashboardSapphireAtmosphereBackground(
             center = Offset(w * 0.12f, h * 0.20f)
         )
         drawCircle(
-            color = Color(0xFF38BDF8).copy(alpha = 0.18f),
+            color = primaryAccent.copy(alpha = if (effectiveDark) 0.14f else 0.10f),
             radius = w * 0.32f,
             center = Offset(w * 0.06f, h * 0.21f),
             style = Stroke(width = 1.dp.toPx())
         )
 
-        // Lower-right sweeping deep sapphire curve
+        // Lower-right sweeping curve
         val rightCurve = Path().apply {
             moveTo(w * 1.06f, h * 0.06f)
             cubicTo(w * 0.68f, h * 0.16f, w * 0.32f, h * 0.26f, -w * 0.08f, h * 0.38f)
@@ -210,8 +170,7 @@ fun DashboardSapphireAtmosphereBackground(
             path = rightCurve,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF0C4A6E).copy(alpha = 0.22f),
-                    Color(0xFF061B3A).copy(alpha = 0.10f),
+                    secondaryAccent.copy(alpha = if (effectiveDark) 0.14f else 0.07f),
                     Color.Transparent
                 )
             )
@@ -228,30 +187,39 @@ fun DashboardSapphireHeroProfile(
     resolvedUserPersonnel: Personnel?,
     cloudSyncPhase: CloudSyncPhase,
     hasCloudBadge: Boolean,
+    isDarkMode: Boolean = false,
     onOpenAccountProfile: () -> Unit,
     onTriggerCloudSync: () -> Unit,
     onOpenPersonDetail: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val preset = LocalThemePreset.current
+    val effectiveDark = preset?.isDark ?: isDarkMode
+    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+    val directoryLavender = preset?.primary ?: if (effectiveDark) Color(0xFFA5B4FC) else Color(0xFF6F63C8)
+    val lavenderSoftBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
+    val spacerRingColor = preset?.backgroundTop ?: if (effectiveDark) Color(0xFF0B1220) else AuroraCyanTop
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 6.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Double glowing electric-blue halo circular avatar with emerald verified seal badge
+        // Double glowing halo circular avatar with emerald verified seal badge
         Box(
             modifier = Modifier.size(134.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val c = Offset(size.width / 2f, size.height / 2f)
-                // Soft ambient neon-blue aura around ring
+                // Soft ambient aura around ring using theme primary color
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF38BDF8).copy(alpha = 0.40f),
-                            Color(0xFF0284C7).copy(alpha = 0.20f),
+                            directoryLavender.copy(alpha = if (effectiveDark) 0.34f else 0.22f),
+                            directoryLavender.copy(alpha = if (effectiveDark) 0.14f else 0.08f),
                             Color.Transparent
                         ),
                         center = c,
@@ -260,15 +228,15 @@ fun DashboardSapphireHeroProfile(
                     radius = size.minDimension * 0.56f,
                     center = c
                 )
-                // Outer bright electric-blue ring
+                // Outer bright halo ring
                 drawCircle(
                     brush = Brush.sweepGradient(
                         colors = listOf(
-                            Color(0xFF7DD3FC),
-                            Color(0xFF0EA5E9),
-                            Color(0xFF3B82F6),
-                            Color(0xFF38BDF8),
-                            Color(0xFF7DD3FC)
+                            directoryLavender.copy(alpha = 0.95f),
+                            directoryLavender.copy(alpha = 0.55f),
+                            directoryLavender.copy(alpha = 0.85f),
+                            directoryLavender.copy(alpha = 0.65f),
+                            directoryLavender.copy(alpha = 0.95f)
                         ),
                         center = c
                     ),
@@ -276,16 +244,16 @@ fun DashboardSapphireHeroProfile(
                     center = c,
                     style = Stroke(width = 2.6.dp.toPx())
                 )
-                // Crisp dark spacer ring
+                // Spacer ring matching background
                 drawCircle(
-                    color = Color(0xFF030A18),
+                    color = spacerRingColor,
                     radius = size.minDimension * 0.415f,
                     center = c,
                     style = Stroke(width = 4.dp.toPx())
                 )
-                // Inner ice-blue crisp ring
+                // Inner crisp ring
                 drawCircle(
-                    color = Color(0xFF60A5FA).copy(alpha = 0.85f),
+                    color = directoryLavender.copy(alpha = if (effectiveDark) 0.80f else 0.65f),
                     radius = size.minDimension * 0.398f,
                     center = c,
                     style = Stroke(width = 1.6.dp.toPx())
@@ -296,7 +264,7 @@ fun DashboardSapphireHeroProfile(
                 modifier = Modifier
                     .size(104.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF0B192E))
+                    .background(lavenderSoftBg)
                     .clickable(onClick = onOpenAccountProfile)
                     .testTag("home_account_avatar_btn"),
                 contentAlignment = Alignment.Center
@@ -307,12 +275,13 @@ fun DashboardSapphireHeroProfile(
                     modifier = Modifier.fillMaxSize(),
                     shape = CircleShape,
                     fallbackIconSize = 48.dp,
-                    backgroundColor = Color(0xFF0F294A)
+                    backgroundColor = directoryLavender
                 )
             }
 
-            // Emerald verified seal badge overlapping bottom-end
+            // Emerald verified seal badge overlapping bottom-end with cutout matching theme bg
             VerifiedEmeraldSealBadge(
+                cutoutColor = spacerRingColor,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 10.dp, bottom = 10.dp)
@@ -326,7 +295,7 @@ fun DashboardSapphireHeroProfile(
             text = greetingText,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
-            color = SapphireHomePalette.SlateCool,
+            color = textSecondary.copy(alpha = 0.85f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -345,7 +314,7 @@ fun DashboardSapphireHeroProfile(
                 fontSize = 21.sp,
                 lineHeight = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = SapphireHomePalette.PureWhite,
+                color = textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -356,7 +325,7 @@ fun DashboardSapphireHeroProfile(
 
             if (hasCloudBadge) {
                 val syncIcon = when (cloudSyncPhase) {
-                    CloudSyncPhase.SYNCED -> Icons.Default.VerifiedUser
+                    CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
                     CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
                     CloudSyncPhase.OFFLINE_PENDING,
                     CloudSyncPhase.ERROR,
@@ -364,12 +333,12 @@ fun DashboardSapphireHeroProfile(
                     CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
                 }
                 val syncTint = when (cloudSyncPhase) {
-                    CloudSyncPhase.SYNCED -> SapphireHomePalette.EmeraldVerified
-                    CloudSyncPhase.SYNCING -> SapphireHomePalette.ElectricBlue
-                    CloudSyncPhase.OFFLINE_PENDING -> SapphireHomePalette.AmberGlow
-                    CloudSyncPhase.ERROR -> Color(0xFFF87171)
+                    CloudSyncPhase.SYNCED -> EmeraldSuccess
+                    CloudSyncPhase.SYNCING -> directoryLavender
+                    CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
+                    CloudSyncPhase.ERROR -> RedDanger
                     CloudSyncPhase.IDLE,
-                    CloudSyncPhase.LOCAL_ONLY_GUEST -> SapphireHomePalette.SlateMuted
+                    CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Box(
@@ -391,11 +360,8 @@ fun DashboardSapphireHeroProfile(
         }
 
         if (resolvedUserPersonnel != null) {
-            val statusLabel = AppStrings.get(
-                if (resolvedUserPersonnel.isReturnedToDuty) "stat_active" else "stat_on_leave",
-                currentLang
-            )
-            val pillLabel = "${formatRank(resolvedUserPersonnel.rank, currentLang)} • $statusLabel"
+            val statusTint = if (resolvedUserPersonnel.isReturnedToDuty) EmeraldSuccess else AmberWarning
+            val rankLabel = formatRank(resolvedUserPersonnel.rank, currentLang)
 
             Box(
                 modifier = Modifier
@@ -405,8 +371,8 @@ fun DashboardSapphireHeroProfile(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = SapphireHomePalette.EmeraldPillBg.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, SapphireHomePalette.EmeraldBorder.copy(alpha = 0.65f))
+                    color = statusTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
+                    border = BorderStroke(1.dp, statusTint.copy(alpha = if (effectiveDark) 0.55f else 0.42f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
@@ -414,17 +380,17 @@ fun DashboardSapphireHeroProfile(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = pillLabel,
+                            text = rankLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = SapphireHomePalette.EmeraldText,
+                            color = statusTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = SapphireHomePalette.EmeraldText,
+                            tint = statusTint,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -435,7 +401,10 @@ fun DashboardSapphireHeroProfile(
 }
 
 @Composable
-private fun VerifiedEmeraldSealBadge(modifier: Modifier = Modifier) {
+private fun VerifiedEmeraldSealBadge(
+    cutoutColor: Color,
+    modifier: Modifier = Modifier
+) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
@@ -455,21 +424,21 @@ private fun VerifiedEmeraldSealBadge(modifier: Modifier = Modifier) {
             sealPath.close()
 
             drawCircle(
-                color = Color(0xFF020816),
+                color = cutoutColor,
                 radius = size.minDimension * 0.52f,
                 center = Offset(cx, cy)
             )
             drawPath(
                 path = sealPath,
                 brush = Brush.linearGradient(
-                    listOf(Color(0xFF34F5B5), Color(0xFF00C98D))
+                    listOf(EmeraldSuccess, Color(0xFF059669))
                 )
             )
         }
         Icon(
             imageVector = Icons.Default.Check,
             contentDescription = null,
-            tint = Color(0xFF032318),
+            tint = Color.White,
             modifier = Modifier.size(16.dp)
         )
     }

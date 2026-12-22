@@ -378,10 +378,9 @@ fun LeaveTrackerMainApp(
 
             val effectiveContainerDark = activeThemePreset?.isDark ?: isDarkMode
             val statusBarView = LocalView.current
-            LaunchedEffect(effectiveContainerDark, selectedNavPage) {
+            LaunchedEffect(effectiveContainerDark) {
                 val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
-                val darkSurface = effectiveContainerDark || selectedNavPage == AppNavPage.DASHBOARD
-                WindowCompat.getInsetsController(window, statusBarView).isAppearanceLightStatusBars = !darkSurface
+                WindowCompat.getInsetsController(window, statusBarView).isAppearanceLightStatusBars = !effectiveContainerDark
             }
 
             val heroSubtitle = AppStrings.get("personnel_header_greeting", currentLang)
