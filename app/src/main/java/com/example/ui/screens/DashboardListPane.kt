@@ -228,12 +228,12 @@ fun DashboardListPane(
             }
             val hasCloudBadge = cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST
 
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -254,90 +254,82 @@ fun DashboardListPane(
                     )
                 }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = "${AppStrings.get(greetingKey, currentLang)} • $formattedToday",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = textSecondary.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag("dashboard_greeting_text")
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = AppStrings.get("greeting_hi_there", currentLang),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
+                        text = cleanUser,
+                        fontSize = 18.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         color = textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("dashboard_greeting_text")
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("dashboard_user_name_text")
                     )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = cleanUser,
-                            fontSize = 18.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .testTag("dashboard_user_name_text")
-                        )
-
-                        if (hasCloudBadge) {
-                            val syncTint = when (cloudSyncState.phase) {
-                                CloudSyncPhase.SYNCED -> EmeraldSuccess
-                                CloudSyncPhase.SYNCING -> directoryLavender
-                                CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
-                                CloudSyncPhase.ERROR -> RedDanger
-                                CloudSyncPhase.IDLE,
-                                CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
-                            }
-                            val syncIcon = when (cloudSyncState.phase) {
-                                CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
-                                CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
-                                CloudSyncPhase.OFFLINE_PENDING,
-                                CloudSyncPhase.ERROR,
-                                CloudSyncPhase.IDLE,
-                                CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
-                            }
-                            Surface(
-                                onClick = {
-                                    viewModel.triggerManualCloudSync()
-                                    Toast.makeText(
-                                        context,
-                                        AppStrings.get("cloud_sync_syncing", currentLang),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                shape = CircleShape,
-                                color = syncTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
-                                border = BorderStroke(1.dp, syncTint.copy(alpha = 0.35f)),
-                                modifier = Modifier.testTag("dashboard_cloud_sync_pill")
+                    if (hasCloudBadge) {
+                        val syncTint = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> EmeraldSuccess
+                            CloudSyncPhase.SYNCING -> directoryLavender
+                            CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
+                            CloudSyncPhase.ERROR -> RedDanger
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
+                        }
+                        val syncIcon = when (cloudSyncState.phase) {
+                            CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
+                            CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
+                            CloudSyncPhase.OFFLINE_PENDING,
+                            CloudSyncPhase.ERROR,
+                            CloudSyncPhase.IDLE,
+                            CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
+                        }
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Surface(
+                            onClick = {
+                                viewModel.triggerManualCloudSync()
+                                Toast.makeText(
+                                    context,
+                                    AppStrings.get("cloud_sync_syncing", currentLang),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            shape = CircleShape,
+                            color = syncTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
+                            border = BorderStroke(1.dp, syncTint.copy(alpha = 0.35f)),
+                            modifier = Modifier.testTag("dashboard_cloud_sync_pill")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = syncIcon,
-                                        contentDescription = AppStrings.get("cloud_sync_title", currentLang),
-                                        tint = syncTint,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = syncIcon,
+                                    contentDescription = AppStrings.get("cloud_sync_title", currentLang),
+                                    tint = syncTint,
+                                    modifier = Modifier.size(14.dp)
+                                )
                             }
                         }
                     }
-
-                    Text(
-                        text = "${AppStrings.get(greetingKey, currentLang)}! • $formattedToday",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = textSecondary.copy(alpha = 0.80f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
