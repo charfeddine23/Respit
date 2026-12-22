@@ -63,7 +63,6 @@ import com.example.ui.PersonnelViewModel
 import com.example.ui.SortOption
 import com.example.ui.components.AppNavPage
 import com.example.ui.components.DashboardQuickActionRow
-import com.example.ui.components.DashboardSapphireAtmosphereBackground
 import com.example.ui.components.DashboardSapphireHeroProfile
 import com.example.ui.components.GenericListSkeleton
 import com.example.ui.components.HomeNextPermanenceCard
@@ -200,20 +199,14 @@ fun DashboardListPane(
         else -> "greeting_evening"
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        DashboardSapphireAtmosphereBackground(
-            isDarkMode = effectiveDark,
-            modifier = Modifier.matchParentSize()
-        )
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("dashboard_lazy_column"),
-            contentPadding = contentPadding,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("dashboard_lazy_column"),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
             // 1. Hero Profile Section keeping new design with previous app theme colors
             item {
                 val cleanUser = greetingUserName.trim().ifEmpty {
@@ -323,7 +316,6 @@ fun DashboardListPane(
 
         item {
             Spacer(modifier = Modifier.height(bottomSpacerHeight))
-        }
         }
     }
 }
