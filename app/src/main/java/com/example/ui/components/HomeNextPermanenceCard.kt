@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -40,11 +44,6 @@ import com.example.data.PermanenceAssignment
 import com.example.data.PermanenceScheduler
 import com.example.data.Personnel
 import com.example.data.formatRank
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.LocalThemePreset
-import com.example.ui.theme.SlateTextPrimary
-import com.example.ui.theme.SlateTextSecondary
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import java.text.SimpleDateFormat
@@ -178,15 +177,10 @@ fun HomeNextPermanenceCard(
     onSelectLinkedPersonnel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val preset = LocalThemePreset.current
-    val effectiveDark = preset?.isDark ?: isDarkMode
-    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-    val directoryLavender = preset?.primary ?: if (effectiveDark) Color(0xFFA5B4FC) else Color(0xFF6F63C8)
-    val cardBg = preset?.surfacePrimary ?: if (effectiveDark) Color(0xFF172135) else Color.White
-    val cardBorder = preset?.borderAccent?.copy(alpha = 0.28f)
-        ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
-    val lavenderSoftBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
+    val textPrimary = SapphireHomePalette.PureWhite
+    val textSecondary = SapphireHomePalette.SlateCool
+    val accentBlue = SapphireHomePalette.ElectricBlue
+    val cardShape = RoundedCornerShape(22.dp)
 
     val dateLocale = remember(currentLang) {
         when (currentLang) {
@@ -196,24 +190,49 @@ fun HomeNextPermanenceCard(
         }
     }
 
-    val statusBorder = when {
-        status is UserNextPermanenceStatus.Scheduled && status.daysUntilStart == 0L ->
-            EmeraldSuccess.copy(alpha = if (effectiveDark) 0.50f else 0.42f)
-        status is UserNextPermanenceStatus.Scheduled && status.daysUntilStart == 1L ->
-            AmberWarning.copy(alpha = if (effectiveDark) 0.50f else 0.42f)
-        else -> cardBorder
-    }
+    val borderBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0xFF7DD3FC).copy(alpha = 0.72f),
+            0.45f to Color(0xFF2563EB).copy(alpha = 0.48f),
+            1.0f to Color(0xFF1E3A8A).copy(alpha = 0.42f)
+        ),
+        start = Offset(0f, 0f),
+        end = Offset(800f, 260f)
+    )
 
-    Surface(
-        onClick = onOpenPermanence,
-        shape = RoundedCornerShape(20.dp),
-        color = cardBg,
-        border = BorderStroke(1.dp, statusBorder),
-        shadowElevation = if (effectiveDark) 0.dp else 2.dp,
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = 14.dp,
+                shape = cardShape,
+                clip = false,
+                ambientColor = Color(0xFF0EA5E9).copy(alpha = 0.22f),
+                spotColor = Color(0xFF0284C7).copy(alpha = 0.32f)
+            )
+            .clip(cardShape)
+            .background(SapphireHomePalette.CardFillBrush)
+            .border(1.2.dp, borderBrush, cardShape)
+            .clickable(onClick = onOpenPermanence)
             .testTag("home_next_permanence_card")
     ) {
+        // Subtle sapphire radial top-left sheen matching reference image
+        Canvas(modifier = Modifier.matchParentSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF38BDF8).copy(alpha = 0.16f),
+                        Color(0xFF1D4ED8).copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.12f, 0f),
+                    radius = size.width * 0.48f
+                ),
+                radius = size.width * 0.48f,
+                center = Offset(size.width * 0.12f, 0f)
+            )
+        }
+
         when (status) {
             is UserNextPermanenceStatus.Scheduled -> {
                 val monthFmt = remember(dateLocale) { SimpleDateFormat("MMM", dateLocale) }
@@ -245,26 +264,41 @@ fun HomeNextPermanenceCard(
                         status.daysUntilStart.toInt()
                     )
                 }
-                val countdownAccent = when (status.daysUntilStart) {
-                    0L -> EmeraldSuccess
-                    1L -> AmberWarning
-                    else -> directoryLavender
+                val (pillBg, pillBorder, pillText) = when (status.daysUntilStart) {
+                    0L -> Triple(Color(0xFF053B2E), SapphireHomePalette.EmeraldBorder, SapphireHomePalette.EmeraldText)
+                    1L -> Triple(SapphireHomePalette.AmberBg, SapphireHomePalette.AmberBorder, SapphireHomePalette.AmberGlow)
+                    else -> Triple(Color(0xFF0A2A57), SapphireHomePalette.ElectricBlue, SapphireHomePalette.SkyHighlight)
                 }
+
+                val dateTileShape = RoundedCornerShape(14.dp)
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Calendar Day Pill matching Personnel Directory circular/rounded badge style
+                    // Rich blue rounded-square date tile matching Dec 23 in reference image
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(lavenderSoftBg)
-                            .border(1.dp, directoryLavender.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+                            .size(58.dp)
+                            .clip(dateTileShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF144E9C), Color(0xFF08234C))
+                                )
+                            )
+                            .border(
+                                width = 1.2.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color(0xFF7DD3FC).copy(alpha = 0.85f),
+                                        Color(0xFF2563EB).copy(alpha = 0.55f)
+                                    )
+                                ),
+                                shape = dateTileShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -273,14 +307,15 @@ fun HomeNextPermanenceCard(
                         ) {
                             Text(
                                 text = monthShortLabel,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = directoryLavender,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SapphireHomePalette.SkyHighlight,
                                 maxLines = 1
                             )
                             Text(
                                 text = dayNumberLabel,
-                                fontSize = if (status.isMultiDayBlock) 14.sp else 19.sp,
+                                fontSize = if (status.isMultiDayBlock) 14.sp else 22.sp,
+                                lineHeight = 24.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = textPrimary,
                                 maxLines = 1
@@ -291,7 +326,7 @@ fun HomeNextPermanenceCard(
                     // Center Details
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -300,14 +335,14 @@ fun HomeNextPermanenceCard(
                             Icon(
                                 imageVector = Icons.Default.Shield,
                                 contentDescription = null,
-                                tint = directoryLavender,
-                                modifier = Modifier.size(13.dp)
+                                tint = accentBlue,
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = AppStrings.get("home_next_permanence_title", currentLang),
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = directoryLavender,
+                                color = accentBlue,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -315,13 +350,14 @@ fun HomeNextPermanenceCard(
                             if (status.isWeekend) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = lavenderSoftBg
+                                    color = Color(0xFF0E3366),
+                                    border = BorderStroke(0.8.dp, accentBlue.copy(alpha = 0.45f))
                                 ) {
                                     Text(
                                         text = AppStrings.get("permanence_weekend_badge", currentLang),
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = directoryLavender,
+                                        color = SapphireHomePalette.SkyHighlight,
                                         maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
@@ -331,15 +367,15 @@ fun HomeNextPermanenceCard(
                                 Icon(
                                     imageVector = Icons.Default.Lock,
                                     contentDescription = null,
-                                    tint = directoryLavender,
-                                    modifier = Modifier.size(12.dp)
+                                    tint = accentBlue,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
 
                         Text(
                             text = dateHeadline,
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = textPrimary,
                             maxLines = 1,
@@ -357,24 +393,24 @@ fun HomeNextPermanenceCard(
                         )
                     }
 
-                    // End Countdown + optional quick switch button
+                    // End Amber/Status Countdown + chevron or switch action
                     Column(
                         horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = countdownAccent.copy(alpha = if (effectiveDark) 0.22f else 0.14f),
-                            border = BorderStroke(1.dp, countdownAccent.copy(alpha = 0.42f)),
+                            color = pillBg.copy(alpha = 0.90f),
+                            border = BorderStroke(1.2.dp, pillBorder),
                             modifier = Modifier.testTag("home_next_permanence_countdown_pill")
                         ) {
                             Text(
                                 text = countdownText,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = countdownAccent,
+                                color = pillText,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                             )
                         }
 
@@ -385,11 +421,23 @@ fun HomeNextPermanenceCard(
                                     .clip(CircleShape)
                                     .clickable(onClick = onSelectLinkedPersonnel)
                                     .testTag("home_next_permanence_link_btn"),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.CenterEnd
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.SwapHoriz,
                                     contentDescription = AppStrings.get("home_next_permanence_link_btn", currentLang),
+                                    tint = textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier.padding(top = 6.dp, end = 2.dp),
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = AppStrings.get("home_next_permanence_view_schedule", currentLang),
                                     tint = textSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -415,22 +463,24 @@ fun HomeNextPermanenceCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(lavenderSoftBg)
-                            .border(1.dp, directoryLavender.copy(alpha = 0.35f), RoundedCornerShape(15.dp)),
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF144E9C), Color(0xFF08234C)))
+                            )
+                            .border(1.dp, accentBlue.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.CalendarMonth,
                             contentDescription = null,
-                            tint = directoryLavender,
+                            tint = SapphireHomePalette.SkyHighlight,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -443,7 +493,7 @@ fun HomeNextPermanenceCard(
                             text = AppStrings.get("home_next_permanence_title", currentLang),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = directoryLavender,
+                            color = accentBlue,
                             maxLines = 1
                         )
                         Text(
@@ -477,7 +527,7 @@ fun HomeNextPermanenceCard(
                             Icon(
                                 imageVector = Icons.Default.SwapHoriz,
                                 contentDescription = AppStrings.get("home_next_permanence_link_btn", currentLang),
-                                tint = directoryLavender,
+                                tint = accentBlue,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -496,22 +546,24 @@ fun HomeNextPermanenceCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(lavenderSoftBg)
-                            .border(1.dp, directoryLavender.copy(alpha = 0.35f), RoundedCornerShape(15.dp)),
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(Color(0xFF144E9C), Color(0xFF08234C)))
+                            )
+                            .border(1.dp, accentBlue.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Shield,
                             contentDescription = null,
-                            tint = directoryLavender,
+                            tint = SapphireHomePalette.SkyHighlight,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -524,7 +576,7 @@ fun HomeNextPermanenceCard(
                             text = AppStrings.get("home_next_permanence_title", currentLang),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = directoryLavender,
+                            color = accentBlue,
                             maxLines = 1
                         )
                         Text(
@@ -541,8 +593,8 @@ fun HomeNextPermanenceCard(
                         Surface(
                             onClick = onSelectLinkedPersonnel,
                             shape = RoundedCornerShape(14.dp),
-                            color = lavenderSoftBg,
-                            border = BorderStroke(1.dp, directoryLavender.copy(alpha = 0.45f)),
+                            color = Color(0xFF0E3366),
+                            border = BorderStroke(1.dp, accentBlue.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("home_next_permanence_link_btn")
@@ -555,14 +607,14 @@ fun HomeNextPermanenceCard(
                                 Icon(
                                     imageVector = Icons.Default.PersonAddAlt1,
                                     contentDescription = null,
-                                    tint = directoryLavender,
+                                    tint = SapphireHomePalette.SkyHighlight,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = AppStrings.get("home_next_permanence_link_btn", currentLang),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = directoryLavender,
+                                    color = SapphireHomePalette.SkyHighlight,
                                     maxLines = 1
                                 )
                             }

@@ -7,9 +7,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -48,27 +46,21 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.DashboardStats
-import com.example.ui.theme.EligibleDeepRed
-import com.example.ui.theme.LocalThemePreset
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
-
-private val DirectoryLavenderMain = Color(0xFF6F63C8)
-private val DirectoryLavenderDeep = Color(0xFF5648B6)
-private val DirectoryHeroSlate = Color(0xFF474878)
-private val DirectoryLavenderSoft = Color(0xFF7B7CAE)
 
 private data class DutySeriesCardSpec(
     val statusKey: String,
@@ -78,6 +70,7 @@ private data class DutySeriesCardSpec(
     val progress: Float,
     val icon: ImageVector,
     val gradientColors: List<Color>,
+    val borderColor: Color,
     val testTag: String = ""
 )
 
@@ -95,16 +88,8 @@ fun StatisticsSection(
     animationsEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val preset = LocalThemePreset.current
-    val effectiveDark = preset?.isDark ?: isDarkMode
-    val directoryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else DirectoryLavenderMain
-    val pillActiveBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
-    val pillInactiveBg = if (effectiveDark) Color(0xFF172135) else Color.White
-    val pillActiveText = if (effectiveDark) Color.White else Color(0xFF111827)
-    val pillInactiveText = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF6B7280)
-    val inactiveBorder = if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
-    val dotActiveColor = directoryAccent
-    val dotInactiveColor = if (effectiveDark) Color(0xFF334155) else Color(0xFFD7DBE8)
+    val dotActiveColor = Color(0xFF0EA5E9)
+    val dotInactiveColor = Color(0xFF283750)
 
     val total = if (stats.total > 0) stats.total.toFloat() else 1f
     val onDutyFraction = (stats.onDuty / total).coerceIn(0f, 1f)
@@ -132,11 +117,8 @@ fun StatisticsSection(
             footerText = dateLabel,
             progress = eligibleFraction,
             icon = Icons.Default.Group,
-            gradientColors = if (stats.eligible > 0) {
-                listOf(EligibleDeepRed, Color(0xFF7F1D1D))
-            } else {
-                listOf(DirectoryLavenderSoft, Color(0xFF56588E))
-            },
+            gradientColors = listOf(Color(0xFFC2252A), Color(0xFF8F161B), Color(0xFF470A0D)),
+            borderColor = Color(0xFFFCA5A5).copy(alpha = 0.42f),
             testTag = "home_stat_eligible_card"
         ),
         DutySeriesCardSpec(
@@ -146,7 +128,8 @@ fun StatisticsSection(
             footerText = "$dateLabel • ${stats.eligible} ${AppStrings.get("badge_eligible", currentLang)}",
             progress = onDutyFraction,
             icon = Icons.Default.Person,
-            gradientColors = listOf(DirectoryLavenderMain, DirectoryLavenderDeep)
+            gradientColors = listOf(Color(0xFF6A65F7), Color(0xFF4436C9), Color(0xFF2B146B)),
+            borderColor = Color(0xFFC4B5FD).copy(alpha = 0.42f)
         ),
         DutySeriesCardSpec(
             statusKey = "AT_HOME",
@@ -155,7 +138,8 @@ fun StatisticsSection(
             footerText = dateLabel,
             progress = atHomeFraction,
             icon = Icons.Default.Home,
-            gradientColors = listOf(Color(0xFF282B4E), DirectoryHeroSlate)
+            gradientColors = listOf(Color(0xFF0E6C8E), Color(0xFF0B3F5E), Color(0xFF051C2E)),
+            borderColor = Color(0xFF7DD3FC).copy(alpha = 0.40f)
         ),
         DutySeriesCardSpec(
             statusKey = if (stats.overdue > 0) "OVERDUE" else "RETURNING_TODAY",
@@ -165,9 +149,14 @@ fun StatisticsSection(
             progress = urgentFraction,
             icon = if (stats.overdue > 0) Icons.Default.Warning else Icons.Default.Notifications,
             gradientColors = if (urgentCount > 0) {
-                listOf(Color(0xFFE11D48), Color(0xFF9F1239))
+                listOf(Color(0xFFE11D48), Color(0xFF9F1239), Color(0xFF4C0519))
             } else {
-                listOf(Color(0xFF7467C9), DirectoryLavenderDeep)
+                listOf(Color(0xFF3B82F6), Color(0xFF1E40AF), Color(0xFF172554))
+            },
+            borderColor = if (urgentCount > 0) {
+                Color(0xFFFDA4AF).copy(alpha = 0.42f)
+            } else {
+                Color(0xFF93C5FD).copy(alpha = 0.40f)
             }
         )
     )
@@ -185,120 +174,109 @@ fun StatisticsSection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("statistics_section"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 3 Pill Filter/Tab Chips matching Personnel Directory pill aesthetic: [Overview ▾] [Analytics] [Duty]
+        // Equal-width 3 Glass Pill Tabs: [Overview ▾] [Analytics] [Duty]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                onClick = onOpenFilterDialog,
-                shape = CircleShape,
-                color = pillActiveBg,
-                border = androidx.compose.foundation.BorderStroke(1.4.dp, directoryAccent.copy(alpha = 0.72f)),
-                shadowElevation = if (effectiveDark) 0.dp else 2.dp,
+            // Active luminous electric-blue pill
+            Box(
                 modifier = Modifier
+                    .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("home_tab_overview_pill")
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color(0xFF0EA5E9).copy(alpha = 0.35f),
+                        spotColor = Color(0xFF0EA5E9).copy(alpha = 0.45f)
+                    )
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF2071F0), Color(0xFF0C3682), Color(0xFF071E4D))
+                        )
+                    )
+                    .border(
+                        width = 1.4.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color(0xFF7DD3FC), Color(0xFF2563EB))
+                        ),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onOpenFilterDialog)
+                    .testTag("home_tab_overview_pill"),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
                         text = AppStrings.get("home_tab_overview", currentLang),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = pillActiveText,
-                        maxLines = 1
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
-                        tint = directoryAccent,
+                        tint = Color(0xFF93C5FD),
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            Surface(
+            SapphireInactiveTabPill(
+                label = AppStrings.get("dashboard_analytics_label", currentLang),
                 onClick = onOpenAnalytics,
-                shape = CircleShape,
-                color = pillInactiveBg,
-                border = androidx.compose.foundation.BorderStroke(1.dp, inactiveBorder),
-                shadowElevation = if (effectiveDark) 0.dp else 1.dp,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("dashboard_analytics_button")
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = AppStrings.get("dashboard_analytics_label", currentLang),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = pillInactiveText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+                testTag = "dashboard_analytics_button",
+                modifier = Modifier.weight(1f)
+            )
 
-            Surface(
+            SapphireInactiveTabPill(
+                label = AppStrings.get("home_tab_duty", currentLang),
                 onClick = onOpenPermanence,
-                shape = CircleShape,
-                color = pillInactiveBg,
-                border = androidx.compose.foundation.BorderStroke(1.dp, inactiveBorder),
-                shadowElevation = if (effectiveDark) 0.dp else 1.dp,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("home_tab_duty_pill")
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = AppStrings.get("home_tab_duty", currentLang),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = pillInactiveText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+                testTag = "home_tab_duty_pill",
+                modifier = Modifier.weight(1f)
+            )
         }
 
-        // Mockup Hero Portrait Carousel Cards
-        LazyRow(
-            state = carouselState,
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            items(seriesCards, key = { it.statusKey }) { card ->
-                val isSelected = selectedStatus == card.statusKey && card.statusKey != "ELIGIBLE"
-                SeriesGradientCarouselCard(
-                    spec = card,
-                    isSelected = isSelected,
-                    animationsEnabled = animationsEnabled,
-                    onClick = {
-                        if (card.statusKey == "ELIGIBLE") {
-                            onOpenEligible()
-                        } else {
-                            onSelectStatus(if (isSelected) "ALL" else card.statusKey)
+        // Symmetrical 2-up Hero Gradient Carousel Cards matching reference screenshot
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val cardSpacing = 12.dp
+            val calculatedCardWidth = ((maxWidth - cardSpacing - 4.dp) / 2f).coerceIn(158.dp, 224.dp)
+
+            LazyRow(
+                state = carouselState,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(cardSpacing)
+            ) {
+                items(seriesCards, key = { it.statusKey }) { card ->
+                    val isSelected = selectedStatus == card.statusKey && card.statusKey != "ELIGIBLE"
+                    SeriesGradientCarouselCard(
+                        spec = card,
+                        cardWidth = calculatedCardWidth,
+                        isSelected = isSelected,
+                        animationsEnabled = animationsEnabled,
+                        onClick = {
+                            if (card.statusKey == "ELIGIBLE") {
+                                onOpenEligible()
+                            } else {
+                                onSelectStatus(if (isSelected) "ALL" else card.statusKey)
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
 
@@ -311,7 +289,7 @@ fun StatisticsSection(
             seriesCards.indices.forEach { index ->
                 val isCurrent = index == activeCardIndex
                 val dotWidth by animateDpAsState(
-                    targetValue = if (isCurrent) 20.dp else 5.dp,
+                    targetValue = if (isCurrent) 20.dp else 6.dp,
                     animationSpec = tween(durationMillis = if (animationsEnabled) 220 else 0),
                     label = "carouselDotWidth"
                 )
@@ -319,7 +297,7 @@ fun StatisticsSection(
                     modifier = Modifier
                         .padding(horizontal = 3.dp)
                         .width(dotWidth)
-                        .height(5.dp)
+                        .height(6.dp)
                         .clip(CircleShape)
                         .background(if (isCurrent) dotActiveColor else dotInactiveColor)
                 )
@@ -329,8 +307,48 @@ fun StatisticsSection(
 }
 
 @Composable
+private fun SapphireInactiveTabPill(
+    label: String,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF0E2546), Color(0xFF061224))
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFF60A5FA).copy(alpha = 0.45f), Color(0xFF1E3A5F).copy(alpha = 0.35f))
+                ),
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFFE2E8F0),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
 private fun SeriesGradientCarouselCard(
     spec: DutySeriesCardSpec,
+    cardWidth: Dp,
     isSelected: Boolean,
     animationsEnabled: Boolean,
     onClick: () -> Unit
@@ -340,83 +358,101 @@ private fun SeriesGradientCarouselCard(
         animationSpec = tween(durationMillis = if (animationsEnabled) 500 else 0),
         label = "seriesProgress"
     )
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(22.dp)
     val leadColor = spec.gradientColors.first()
 
     Box(
         modifier = Modifier
-            .width(206.dp)
-            .height(210.dp)
+            .width(cardWidth)
+            .height(216.dp)
             .shadow(
-                elevation = if (isSelected) 12.dp else 8.dp,
+                elevation = if (isSelected) 14.dp else 10.dp,
                 shape = cardShape,
                 clip = false,
-                ambientColor = leadColor.copy(alpha = 0.25f),
-                spotColor = leadColor.copy(alpha = 0.34f)
+                ambientColor = leadColor.copy(alpha = 0.30f),
+                spotColor = leadColor.copy(alpha = 0.40f)
             )
             .clip(cardShape)
-            .background(Brush.linearGradient(spec.gradientColors))
-            .then(
-                if (isSelected) {
-                    Modifier.border(2.dp, Color.White, cardShape)
-                } else {
-                    Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
-                }
+            .background(
+                Brush.linearGradient(
+                    colors = spec.gradientColors,
+                    start = Offset(0f, 0f),
+                    end = Offset(480f, 520f)
+                )
+            )
+            .border(
+                width = if (isSelected) 2.dp else 1.2.dp,
+                color = if (isSelected) Color.White else spec.borderColor,
+                shape = cardShape
             )
             .clickable(onClick = onClick)
             .then(if (spec.testTag.isNotBlank()) Modifier.testTag(spec.testTag) else Modifier)
     ) {
-        // Overlapping subtle translucent rings matching the mockup's purple cards
+        // Translucent layered curved ribbons matching the reference image cards
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val ringColor = Color.White.copy(alpha = 0.08f)
-            drawCircle(
-                color = ringColor,
-                radius = size.minDimension * 0.42f,
-                center = Offset(size.width * 0.86f, size.height * 0.24f),
-                style = Stroke(width = 22.dp.toPx())
-            )
-            drawCircle(
-                color = ringColor,
-                radius = size.minDimension * 0.38f,
-                center = Offset(size.width * 0.24f, size.height * 0.84f),
-                style = Stroke(width = 20.dp.toPx())
-            )
+            val w = size.width
+            val h = size.height
+            val wave1 = Path().apply {
+                moveTo(w * 0.10f, h)
+                cubicTo(w * 0.32f, h * 0.56f, w * 0.72f, h * 0.70f, w * 1.05f, h * 0.30f)
+                lineTo(w * 1.05f, h)
+                close()
+            }
+            drawPath(wave1, color = Color.White.copy(alpha = 0.08f))
+
+            val wave2 = Path().apply {
+                moveTo(w * 0.36f, h)
+                cubicTo(w * 0.58f, h * 0.72f, w * 0.80f, h * 0.78f, w * 1.05f, h * 0.50f)
+                lineTo(w * 1.05f, h)
+                close()
+            }
+            drawPath(wave2, color = Color.White.copy(alpha = 0.06f))
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Row: Translucent Icon Box + Label
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Top Row: Translucent Icon Well + Member Count
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = spec.icon,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = spec.icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = spec.badgeLabel,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
-                Text(
-                    text = spec.badgeLabel,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+
+                // Subtle hairline divider below icon row
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.16f))
                 )
             }
 
@@ -424,18 +460,18 @@ private fun SeriesGradientCarouselCard(
             Text(
                 text = spec.heroTitle,
                 color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 19.sp,
-                lineHeight = 25.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 17.5.sp,
+                lineHeight = 23.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Bottom: Date / Eligibility Footer + subtle progress track
-            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            // Bottom: Date / Eligibility Footer + crisp white progress track
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = spec.footerText,
-                    color = Color.White.copy(alpha = 0.86f),
+                    color = Color.White.copy(alpha = 0.88f),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -444,16 +480,16 @@ private fun SeriesGradientCarouselCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.5.dp)
+                        .height(5.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.24f))
+                        .background(Color.White.copy(alpha = 0.25f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.90f))
+                            .background(Color.White.copy(alpha = 0.94f))
                     )
                 }
             }

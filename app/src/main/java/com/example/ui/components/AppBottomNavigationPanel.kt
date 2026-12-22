@@ -200,15 +200,17 @@ fun AppBottomNavigationPanel(
         label = "cleanNavPillWidth"
     )
 
+    val isSapphireHome = selectedPage == AppNavPage.DASHBOARD
     val optics = LocalLiquidGlassOptics.current.clamped()
     val fullGlassActive = optics.isFullAppGlassEnabled
-    val directoryLavender = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
+    val directoryLavender = if (isSapphireHome) SapphireHomePalette.ElectricBlue else (preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8))
     val activePillBg = when {
+        isSapphireHome -> Color(0xFF104084).copy(alpha = 0.72f)
         preset != null -> preset.primary.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
         effectiveDark -> Color(0xFF272B54)
         else -> Color(0xFFF0EEFE)
     }
-    val inactiveIconColor = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+    val inactiveIconColor = if (isSapphireHome) Color(0xFFCBD5E1) else (preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary)
 
     Box(
         modifier = modifier
@@ -219,7 +221,7 @@ fun AppBottomNavigationPanel(
             modifier = Modifier
                 .matchParentSize()
                 .testTag("bottom_dock_fade_to_blur"),
-            isDarkMode = effectiveDark,
+            isDarkMode = isSapphireHome || effectiveDark,
             backdropLayer = backdropLayer,
             backdropOffsetInRoot = backdropOffsetInRoot
         )
@@ -237,12 +239,13 @@ fun AppBottomNavigationPanel(
                     .fillMaxWidth()
                     .height(68.dp)
                     .testTag("bottom_nav_panel"),
-                isDarkMode = effectiveDark,
+                isDarkMode = isSapphireHome || effectiveDark,
                 activeAccent = directoryLavender,
                 isLiving = isLivingLuxury,
                 backdropLayer = backdropLayer,
                 backdropOffsetInRoot = backdropOffsetInRoot,
-                cornerRadiusOverride = if (fullGlassActive) null else 26.dp
+                cornerRadiusOverride = if (isSapphireHome) 34.dp else if (fullGlassActive) null else 26.dp,
+                isSapphireStyle = isSapphireHome
             ) {
                 BottomDockCapsuleContent(
                     visibleTabs = visibleTabs,
@@ -251,8 +254,8 @@ fun AppBottomNavigationPanel(
                     lensX = lensX,
                     lensWidth = lensWidth,
                     pillColor = activePillBg,
-                    pillBorderColor = directoryLavender.copy(alpha = if (effectiveDark) 0.45f else 0.32f),
-                    activeIconTint = directoryLavender,
+                    pillBorderColor = if (isSapphireHome) Color(0xFF38BDF8).copy(alpha = 0.85f) else directoryLavender.copy(alpha = if (effectiveDark) 0.45f else 0.32f),
+                    activeIconTint = if (isSapphireHome) Color(0xFF38BDF8) else directoryLavender,
                     inactiveIconTint = inactiveIconColor,
                     animationsEnabled = animationsEnabled,
                     isLivingLuxury = isLivingLuxury,
@@ -365,6 +368,7 @@ fun LiquidGlassFloatingCapsule(
     backdropLayer: GraphicsLayer? = null,
     backdropOffsetInRoot: Offset = Offset.Zero,
     cornerRadiusOverride: Dp? = null,
+    isSapphireStyle: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val optics = LocalLiquidGlassOptics.current.clamped()
@@ -380,13 +384,11 @@ fun LiquidGlassFloatingCapsule(
     }
 
     val hasLiveBlur = backdropLayer != null && supportsHardwareBlur
-    val fillColor = if (fullGlassActive) {
-        val baseTint = if (isDarkMode) Color(0xFF101C28) else Color.White
-        baseTint.copy(alpha = (0.14f + optics.tintScrim * 0.42f).coerceIn(0.14f, 0.56f))
-    } else if (isDarkMode) {
-        Color(0xFF151E30).copy(alpha = if (hasLiveBlur) 0.46f else 0.94f)
-    } else {
-        Color.White.copy(alpha = if (hasLiveBlur) 0.52f else 0.94f)
+    val fillColor = when {
+        isSapphireStyle -> Color(0xFF050F20).copy(alpha = if (hasLiveBlur) 0.72f else 0.90f)
+        fullGlassActive -> (if (isDarkMode) Color(0xFF101C28) else Color.White).copy(alpha = (0.14f + optics.tintScrim * 0.42f).coerceIn(0.14f, 0.56f))
+        isDarkMode -> Color(0xFF151E30).copy(alpha = if (hasLiveBlur) 0.46f else 0.94f)
+        else -> Color.White.copy(alpha = if (hasLiveBlur) 0.52f else 0.94f)
     }
 
     val capsuleBreath = if (isLiving) {
@@ -403,22 +405,23 @@ fun LiquidGlassFloatingCapsule(
         p
     } else 0f
 
-    val borderBrush = if (fullGlassActive) {
-        Brush.verticalGradient(
+    val borderBrush = when {
+        isSapphireStyle -> Brush.verticalGradient(
+            listOf(Color(0xFF7DD3FC).copy(alpha = 0.58f), Color(0xFF1D4ED8).copy(alpha = 0.36f))
+        )
+        fullGlassActive -> Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = (0.34f + optics.specularRim * 0.62f).coerceIn(0.25f, 0.98f)),
                 activeAccent.copy(alpha = (0.24f + optics.accentGlow * 0.54f).coerceIn(0.20f, 0.82f))
             )
         )
-    } else if (isDarkMode) {
-        Brush.verticalGradient(
+        isDarkMode -> Brush.verticalGradient(
             listOf(
                 Color.White.copy(alpha = if (isLiving) 0.18f + 0.12f * capsuleBreath else 0.14f),
                 if (isLiving) activeAccent.copy(alpha = 0.22f + 0.14f * capsuleBreath) else Color(0xFF24324B)
             )
         )
-    } else {
-        Brush.verticalGradient(
+        else -> Brush.verticalGradient(
             listOf(
                 Color(0xFFF4F6FB),
                 if (isLiving) activeAccent.copy(alpha = 0.18f + 0.12f * capsuleBreath) else Color(0xFFE7ECF5)
@@ -561,10 +564,10 @@ private fun EdgeFadeToBlurOverlay(
     backdropOffsetInRoot: Offset = Offset.Zero
 ) {
     val preset = LocalThemePreset.current
-    val effectiveDark = preset?.isDark ?: isDarkMode
+    val effectiveDark = isDarkMode || (preset?.isDark == true)
     val mistColor = when (edge) {
-        FadeBlurEdge.TOP -> preset?.backgroundTop ?: if (effectiveDark) Color(0xFF0B1220) else AuroraCyanTop
-        FadeBlurEdge.BOTTOM -> preset?.backgroundBottom ?: if (effectiveDark) Color(0xFF111B2E) else AuroraPurpleBottom
+        FadeBlurEdge.TOP -> if (preset?.isDark == true) preset.backgroundTop else if (isDarkMode) Color(0xFF020816) else (preset?.backgroundTop ?: AuroraCyanTop)
+        FadeBlurEdge.BOTTOM -> if (preset?.isDark == true) preset.backgroundBottom else if (isDarkMode) Color(0xFF01040B) else (preset?.backgroundBottom ?: AuroraPurpleBottom)
     }
 
     var overlayPositionInRoot by remember { mutableStateOf(Offset.Zero) }

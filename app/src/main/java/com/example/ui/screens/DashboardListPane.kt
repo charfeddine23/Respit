@@ -63,8 +63,9 @@ import com.example.ui.PersonnelViewModel
 import com.example.ui.SortOption
 import com.example.ui.components.AppNavPage
 import com.example.ui.components.DashboardQuickActionRow
+import com.example.ui.components.DashboardSapphireAtmosphereBackground
+import com.example.ui.components.DashboardSapphireHeroProfile
 import com.example.ui.components.GenericListSkeleton
-import com.example.ui.components.GoogleAccountAvatar
 import com.example.ui.components.HomeNextPermanenceCard
 import com.example.ui.components.StatisticsSection
 import com.example.ui.components.resolveUserNextPermanence
@@ -199,140 +200,58 @@ fun DashboardListPane(
         else -> "greeting_evening"
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("dashboard_lazy_column"),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // 1. Greeting & Account Profile Card styled strictly with Personnel Directory white + lavender palette
-        item {
-            val cleanUser = greetingUserName.trim().ifEmpty {
-                AppStrings.get(
-                    if (isReadOnlyUser) "role_user_badge" else "greeting_admin_label",
-                    currentLang
-                )
-            }
-            val dateLocale = remember(currentLang) {
-                when (currentLang) {
-                    AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
-                    AppLanguage.FRENCH -> Locale.FRENCH
-                    AppLanguage.TAMAZIGHT -> Locale.FRENCH
-                    AppLanguage.ENGLISH -> Locale.ENGLISH
-                }
-            }
-            val formattedToday = remember(dateLocale, effectiveHeaderTimeMillis) {
-                SimpleDateFormat("EEE, d MMM", dateLocale).format(Date(effectiveHeaderTimeMillis))
-            }
-            val hasCloudBadge = cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST
+    Box(modifier = modifier.fillMaxSize()) {
+        DashboardSapphireAtmosphereBackground(modifier = Modifier.matchParentSize())
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(lavenderSoftBg)
-                        .clickable(onClick = onOpenAccountProfile)
-                        .testTag("home_account_avatar_btn"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    GoogleAccountAvatar(
-                        photoUrl = accountPhotoUrl,
-                        contentDescription = AppStrings.get("account_profile_title", currentLang),
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(16.dp),
-                        fallbackIconSize = 34.dp,
-                        backgroundColor = directoryLavender
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("dashboard_lazy_column"),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 1. Dark Sapphire Hero Profile Section matching exact reference design
+            item {
+                val cleanUser = greetingUserName.trim().ifEmpty {
+                    AppStrings.get(
+                        if (isReadOnlyUser) "role_user_badge" else "greeting_admin_label",
+                        currentLang
                     )
                 }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = "${AppStrings.get(greetingKey, currentLang)} • $formattedToday",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = textSecondary.copy(alpha = 0.80f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag("dashboard_greeting_text")
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = cleanUser,
-                        fontSize = 18.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .testTag("dashboard_user_name_text")
-                    )
-
-                    if (hasCloudBadge) {
-                        val syncTint = when (cloudSyncState.phase) {
-                            CloudSyncPhase.SYNCED -> EmeraldSuccess
-                            CloudSyncPhase.SYNCING -> directoryLavender
-                            CloudSyncPhase.OFFLINE_PENDING -> AmberWarning
-                            CloudSyncPhase.ERROR -> RedDanger
-                            CloudSyncPhase.IDLE,
-                            CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
-                        }
-                        val syncIcon = when (cloudSyncState.phase) {
-                            CloudSyncPhase.SYNCED -> Icons.Default.CloudDone
-                            CloudSyncPhase.SYNCING -> Icons.Default.CloudSync
-                            CloudSyncPhase.OFFLINE_PENDING,
-                            CloudSyncPhase.ERROR,
-                            CloudSyncPhase.IDLE,
-                            CloudSyncPhase.LOCAL_ONLY_GUEST -> Icons.Default.CloudOff
-                        }
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Surface(
-                            onClick = {
-                                viewModel.triggerManualCloudSync()
-                                Toast.makeText(
-                                    context,
-                                    AppStrings.get("cloud_sync_syncing", currentLang),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            shape = CircleShape,
-                            color = syncTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f),
-                            border = BorderStroke(1.dp, syncTint.copy(alpha = 0.35f)),
-                            modifier = Modifier.testTag("dashboard_cloud_sync_pill")
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = syncIcon,
-                                    contentDescription = AppStrings.get("cloud_sync_title", currentLang),
-                                    tint = syncTint,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
+                val dateLocale = remember(currentLang) {
+                    when (currentLang) {
+                        AppLanguage.ARABIC -> Locale.forLanguageTag("ar")
+                        AppLanguage.FRENCH -> Locale.FRENCH
+                        AppLanguage.TAMAZIGHT -> Locale.FRENCH
+                        AppLanguage.ENGLISH -> Locale.ENGLISH
                     }
                 }
+                val formattedToday = remember(dateLocale, effectiveHeaderTimeMillis) {
+                    SimpleDateFormat("EEE, d MMM", dateLocale).format(Date(effectiveHeaderTimeMillis))
+                }
+                val hasCloudBadge = cloudSyncState.phase != CloudSyncPhase.LOCAL_ONLY_GUEST
+
+                DashboardSapphireHeroProfile(
+                    greetingText = "${AppStrings.get(greetingKey, currentLang)} • $formattedToday",
+                    userName = cleanUser,
+                    accountPhotoUrl = accountPhotoUrl,
+                    currentLang = currentLang,
+                    resolvedUserPersonnel = resolvedUserPersonnel,
+                    cloudSyncPhase = cloudSyncState.phase,
+                    hasCloudBadge = hasCloudBadge,
+                    onOpenAccountProfile = onOpenAccountProfile,
+                    onTriggerCloudSync = {
+                        viewModel.triggerManualCloudSync()
+                        Toast.makeText(
+                            context,
+                            AppStrings.get("cloud_sync_syncing", currentLang),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onOpenPersonDetail = onSelectPersonDetail
+                )
             }
-        }
 
         // 2. Cloud sync shimmer state when no personnel data is available yet
         if (shouldShowCloudShimmer(isDataEmpty = stats.total == 0, cloudSyncState = cloudSyncState)) {
@@ -400,6 +319,7 @@ fun DashboardListPane(
 
         item {
             Spacer(modifier = Modifier.height(bottomSpacerHeight))
+        }
         }
     }
 }

@@ -114,11 +114,12 @@ fun MainTopBar(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
     ) {
         val topPreset = LocalThemePreset.current
-        val effectiveTopDark = topPreset?.isDark ?: isDarkMode
-        val topActiveAccent = topPreset?.primary ?: if (effectiveTopDark) CyanGlow else VibrantCyan
+        val isSapphireHome = selectedNavPage == AppNavPage.DASHBOARD
+        val effectiveTopDark = isSapphireHome || (topPreset?.isDark ?: isDarkMode)
+        val topActiveAccent = if (isSapphireHome) SapphireHomePalette.ElectricBlue else (topPreset?.primary ?: if (effectiveTopDark) CyanGlow else VibrantCyan)
         val isLivingHeader = isLivingLuxuryMode && isDynamicAnimationsEnabled
-        val contentPrimary = topPreset?.textPrimary ?: if (effectiveTopDark) Color.White else SlateTextPrimary
-        val contentSecondary = topPreset?.textSecondary ?: if (effectiveTopDark) Color(0xFF94A3B8) else SlateTextSecondary
+        val contentPrimary = if (isSapphireHome) Color.White else (topPreset?.textPrimary ?: if (effectiveTopDark) Color.White else SlateTextPrimary)
+        val contentSecondary = if (isSapphireHome) SapphireHomePalette.SlateCool else (topPreset?.textSecondary ?: if (effectiveTopDark) Color(0xFF94A3B8) else SlateTextSecondary)
         val logoTint = if (effectiveTopDark) Color.White else contentPrimary
         val unifiedLogoBoxSize = 50.dp
         val unifiedLogoImgSize = 42.dp
@@ -193,7 +194,8 @@ fun MainTopBar(
                     activeAccent = topActiveAccent,
                     isLiving = isLivingHeader,
                     backdropLayer = backdropLayer,
-                    backdropOffsetInRoot = backdropOffsetInRoot
+                    backdropOffsetInRoot = backdropOffsetInRoot,
+                    isSapphireStyle = isSapphireHome
                 ) {
                     val hasAvailableUpdate = appUpdateState is AppUpdateState.UpdateAvailable ||
                         appUpdateState is AppUpdateState.Downloading ||
@@ -524,6 +526,7 @@ fun MainTopBar(
                                             else -> AppStrings.get("theme_light", currentLang)
                                         },
                                         tint = when {
+                                            isSapphireHome -> Color(0xFFFACC15)
                                             isCustomThemeActive -> topPreset.primary
                                             isAutoModeActive -> topActiveAccent
                                             isDarkModeActive -> AmberWarning
