@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -197,7 +198,8 @@ fun StatisticsSection(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
+                    .minimumInteractiveComponentSize()
+                    .height(38.dp)
                     .shadow(
                         elevation = if (effectiveDark) 0.dp else 2.dp,
                         shape = CircleShape,
@@ -217,7 +219,7 @@ fun StatisticsSection(
                 contentAlignment = Alignment.Center
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -330,7 +332,8 @@ private fun ThemedInactiveTabPill(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .minimumInteractiveComponentSize()
+            .height(38.dp)
             .shadow(
                 elevation = if (isDark) 0.dp else 1.dp,
                 shape = CircleShape,
@@ -352,7 +355,7 @@ private fun ThemedInactiveTabPill(
             color = textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
 }

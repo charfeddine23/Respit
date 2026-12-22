@@ -339,32 +339,27 @@ fun DashboardQuickActionRow(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .background(iconCircleBg)
-                    .border(
-                        width = 1.dp,
-                        color = primaryAccent.copy(alpha = if (effectiveDark) 0.45f else 0.30f),
-                        shape = CircleShape
-                    ),
+                    .background(iconCircleBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Bolt,
                     contentDescription = null,
                     tint = primaryAccent,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
             Text(
@@ -377,7 +372,7 @@ fun DashboardQuickActionRow(
             )
         }
 
-        // Exact ordered Quick Actions in a single horizontally swipeable row:
+        // Exact ordered Quick Actions in a single horizontally swipeable row matching Personnel Directory palette:
         // Admin: 1. Calendar -> 2. Add person -> 3. Add New Leave -> 4. Scheduled Leaves -> 5. Urgent alerts
         // User:  1. Calendar -> 2. Scheduled Leaves -> 3. Urgent alerts
         Row(
@@ -385,9 +380,9 @@ fun DashboardQuickActionRow(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .height(IntrinsicSize.Max)
-                .padding(horizontal = 2.dp, vertical = 2.dp)
+                .padding(horizontal = 2.dp, vertical = 4.dp)
                 .testTag("quick_actions_scroll_row"),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DirectoryActionCardTile(
@@ -487,6 +482,7 @@ private fun DirectoryActionCardTile(
             ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
     }
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
+    val iconWellBg = accentColor.copy(alpha = if (effectiveDark) 0.18f else 0.12f)
     val tileShape = RoundedCornerShape(18.dp)
 
     Surface(
@@ -496,22 +492,46 @@ private fun DirectoryActionCardTile(
         border = BorderStroke(1.dp, cardBorder),
         shadowElevation = if (effectiveDark) 0.dp else 2.dp,
         modifier = modifier
-            .defaultMinSize(minHeight = 82.dp)
+            .defaultMinSize(minHeight = 62.dp)
             .testTag(testTag)
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            if (badgeCount > 0) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 6.dp, end = 6.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
-                        .background(accentColor)
+                        .background(iconWellBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (badgeCount > 0) accentColor else iconWellBg
+                        )
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = subBadge,
-                        color = Color.White,
+                        color = if (badgeCount > 0) Color.White else accentColor,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1
@@ -519,31 +539,15 @@ private fun DirectoryActionCardTile(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(26.dp)
-                )
-
-                Text(
-                    text = label,
-                    color = textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.5.sp,
-                    lineHeight = 14.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = label,
+                color = textPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
