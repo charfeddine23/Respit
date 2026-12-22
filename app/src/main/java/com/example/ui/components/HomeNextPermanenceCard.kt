@@ -182,12 +182,11 @@ fun HomeNextPermanenceCard(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-    val directoryLavender = preset?.primary ?: if (effectiveDark) Color(0xFFA5B4FC) else Color(0xFF6F63C8)
-    val cardBg = preset?.surfacePrimary ?: if (effectiveDark) Color(0xFF172135) else Color.White
-    val cardBorder = preset?.borderAccent?.copy(alpha = 0.28f)
-        ?: if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
+    val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
+    val textSecondary = if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+    val directoryLavender = if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
+    val cardBg = if (effectiveDark) Color(0xFF172135) else Color.White
+    val cardBorder = if (effectiveDark) Color(0xFF263550) else Color(0xFFECEEF6)
     val lavenderSoftBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
     val cardShape = RoundedCornerShape(22.dp)
 
@@ -418,11 +417,6 @@ fun HomeNextPermanenceCard(
 
             is UserNextPermanenceStatus.NotEligible,
             is UserNextPermanenceStatus.NoneScheduled -> {
-                val person = when (status) {
-                    is UserNextPermanenceStatus.NotEligible -> status.person
-                    is UserNextPermanenceStatus.NoneScheduled -> status.person
-                    else -> null
-                }
                 val subtitle = when (status) {
                     is UserNextPermanenceStatus.NotEligible ->
                         AppStrings.get("home_next_permanence_not_eligible", currentLang)

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +31,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -39,10 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudSyncPhase
-import com.example.data.Personnel
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.AuroraCyanTop
-import com.example.ui.theme.AuroraPurpleBottom
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RedDanger
@@ -55,144 +53,23 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun DashboardSapphireAtmosphereBackground(
-    isDarkMode: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val preset = LocalThemePreset.current
-    val effectiveDark = preset?.isDark ?: isDarkMode
-    val primaryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
-    val secondaryAccent = if (effectiveDark) Color(0xFFA5B4FC) else Color(0xFF7B7CAE)
-    val bgTop = preset?.backgroundTop ?: if (effectiveDark) Color(0xFF0B1220) else AuroraCyanTop
-    val bgBottom = preset?.backgroundBottom ?: if (effectiveDark) Color(0xFF111B2E) else AuroraPurpleBottom
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.00f to bgTop,
-                    0.50f to bgTop.copy(alpha = 0.85f),
-                    1.00f to bgBottom
-                )
-            )
-        )
-
-        // Central soft radial aura right behind the circular avatar hero using previous theme accent
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    primaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f),
-                    secondaryAccent.copy(alpha = if (effectiveDark) 0.10f else 0.06f),
-                    Color.Transparent
-                ),
-                center = Offset(w * 0.5f, h * 0.21f),
-                radius = w * 0.62f
-            ),
-            radius = w * 0.62f,
-            center = Offset(w * 0.5f, h * 0.21f)
-        )
-
-        // Upper-left sweeping translucent ribbon keeping the new design's geometry
-        val leftRibbon = Path().apply {
-            moveTo(-w * 0.18f, h * 0.30f)
-            cubicTo(w * 0.08f, h * 0.12f, w * 0.42f, h * 0.05f, w * 0.85f, -h * 0.04f)
-            lineTo(w * 1.1f, h * 0.08f)
-            cubicTo(w * 0.52f, h * 0.17f, w * 0.16f, h * 0.27f, -w * 0.12f, h * 0.44f)
-            close()
-        }
-        drawPath(
-            path = leftRibbon,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    primaryAccent.copy(alpha = if (effectiveDark) 0.20f else 0.10f),
-                    secondaryAccent.copy(alpha = if (effectiveDark) 0.10f else 0.05f),
-                    Color.Transparent
-                ),
-                start = Offset(0f, h * 0.28f),
-                end = Offset(w * 0.9f, 0f)
-            )
-        )
-
-        // Crisp subtle curved edge highlight
-        val primaryArc = Path().apply {
-            moveTo(-w * 0.05f, h * 0.30f)
-            cubicTo(w * 0.22f, h * 0.16f, w * 0.55f, h * 0.13f, w * 1.08f, h * 0.05f)
-        }
-        drawPath(
-            path = primaryArc,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    primaryAccent.copy(alpha = if (effectiveDark) 0.42f else 0.24f),
-                    secondaryAccent.copy(alpha = if (effectiveDark) 0.20f else 0.12f),
-                    primaryAccent.copy(alpha = if (effectiveDark) 0.12f else 0.08f)
-                )
-            ),
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Overlapping soft translucent lens curve on the left side behind avatar
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.08f),
-                    Color.Transparent
-                ),
-                center = Offset(w * 0.12f, h * 0.20f),
-                radius = w * 0.44f
-            ),
-            radius = w * 0.44f,
-            center = Offset(w * 0.12f, h * 0.20f)
-        )
-        drawCircle(
-            color = primaryAccent.copy(alpha = if (effectiveDark) 0.14f else 0.10f),
-            radius = w * 0.32f,
-            center = Offset(w * 0.06f, h * 0.21f),
-            style = Stroke(width = 1.dp.toPx())
-        )
-
-        // Lower-right sweeping curve
-        val rightCurve = Path().apply {
-            moveTo(w * 1.06f, h * 0.06f)
-            cubicTo(w * 0.68f, h * 0.16f, w * 0.32f, h * 0.26f, -w * 0.08f, h * 0.38f)
-            lineTo(-w * 0.08f, h * 0.52f)
-            cubicTo(w * 0.36f, h * 0.44f, w * 0.72f, h * 0.38f, w * 1.08f, h * 0.24f)
-            close()
-        }
-        drawPath(
-            path = rightCurve,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    secondaryAccent.copy(alpha = if (effectiveDark) 0.14f else 0.07f),
-                    Color.Transparent
-                )
-            )
-        )
-    }
-}
-
-@Composable
 fun DashboardSapphireHeroProfile(
     greetingText: String,
     userName: String,
     accountPhotoUrl: String?,
     currentLang: AppLanguage,
-    resolvedUserPersonnel: Personnel?,
     cloudSyncPhase: CloudSyncPhase,
     hasCloudBadge: Boolean,
     isDarkMode: Boolean = false,
     onOpenAccountProfile: () -> Unit,
     onTriggerCloudSync: () -> Unit,
-    onOpenPersonDetail: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
-    val directoryLavender = preset?.primary ?: if (effectiveDark) Color(0xFFA5B4FC) else Color(0xFF6F63C8)
+    val textPrimary = if (effectiveDark) Color.White else SlateTextPrimary
+    val textSecondary = if (effectiveDark) Color(0xFF94A3B8) else SlateTextSecondary
+    val directoryLavender = if (effectiveDark) Color(0xFF818CF8) else Color(0xFF6F63C8)
     val lavenderSoftBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
     val spacerRingColor = preset?.backgroundTop ?: if (effectiveDark) Color(0xFF0B1220) else AuroraCyanTop
 
@@ -335,10 +212,11 @@ fun DashboardSapphireHeroProfile(
                     CloudSyncPhase.IDLE,
                     CloudSyncPhase.LOCAL_ONLY_GUEST -> textSecondary
                 }
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .minimumInteractiveComponentSize()
+                        .size(28.dp)
                         .clip(CircleShape)
                         .clickable(onClick = onTriggerCloudSync)
                         .testTag("dashboard_cloud_sync_pill"),

@@ -96,7 +96,7 @@ fun StatisticsSection(
 ) {
     val preset = LocalThemePreset.current
     val effectiveDark = preset?.isDark ?: isDarkMode
-    val directoryAccent = preset?.primary ?: if (effectiveDark) Color(0xFF818CF8) else DirectoryLavenderMain
+    val directoryAccent = if (effectiveDark) Color(0xFF818CF8) else DirectoryLavenderMain
     val pillActiveBg = if (effectiveDark) Color(0xFF272B54) else Color(0xFFF0EEFE)
     val pillInactiveBg = if (effectiveDark) Color(0xFF172135) else Color.White
     val pillActiveText = if (effectiveDark) Color.White else Color(0xFF111827)
