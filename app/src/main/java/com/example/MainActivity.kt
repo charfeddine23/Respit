@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
@@ -28,8 +31,11 @@ import com.example.data.AppThemeMode
 import com.example.ui.AppAccessRole
 import com.example.ui.PersonnelViewModel
 import com.example.cloud.SilentErrorReporter
+import com.example.ui.components.IntroAnimationOverlay
+import com.example.ui.components.IntroAnimationState
 import com.example.ui.theme.MyApplicationTheme
 import com.example.util.WindowSecurityHelper
+import com.example.widget.RespiteWidgetProvider
 
 class MainActivity : FragmentActivity() {
     companion object {
@@ -170,20 +176,32 @@ class MainActivity : FragmentActivity() {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
                 ) {
-                    LeaveTrackerMainApp(
-                        viewModel = viewModel,
-                        openNotificationsSignal = navSignal,
-                        openNotificationPersonnelId = notifPersonnelId,
-                        openNotificationPermanence = notifPermanence,
-                        onConsumeNotificationDeepLink = {
-                            pendingNotificationKey.value?.let { key ->
-                                viewModel.markNotificationKeyViewed(key)
-                                pendingNotificationKey.value = null
+                    var showIntro by remember {
+                        mutableStateOf(IntroAnimationState.shouldShow(isDynamicAnimationsEnabled))
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LeaveTrackerMainApp(
+                            viewModel = viewModel,
+                            openNotificationsSignal = navSignal,
+                            openNotificationPersonnelId = notifPersonnelId,
+                            openNotificationPermanence = notifPermanence,
+                            onConsumeNotificationDeepLink = {
+                                pendingNotificationKey.value?.let { key ->
+                                    viewModel.markNotificationKeyViewed(key)
+                                    pendingNotificationKey.value = null
+                                }
+                                openNotificationPersonnelId.longValue = -1L
+                                openNotificationPermanence.value = false
                             }
-                            openNotificationPersonnelId.longValue = -1L
-                            openNotificationPermanence.value = false
+                        )
+                        if (showIntro) {
+                            IntroAnimationOverlay(
+                                currentLang = currentLang,
+                                isDarkMode = isDarkTheme,
+                                onFinished = { showIntro = false }
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -203,5 +221,10 @@ class MainActivity : FragmentActivity() {
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.statusBars())
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        RespiteWidgetProvider.requestRefresh(applicationContext)
     }
 }

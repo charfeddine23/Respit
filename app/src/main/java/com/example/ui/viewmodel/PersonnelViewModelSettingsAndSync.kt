@@ -7,6 +7,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.cloud.CloudSyncPhase
 import com.example.cloud.FirestoreCloudSyncManager
+import com.example.cloud.RespiteFcmTokenSync
 import com.example.cloud.SilentErrorReporter
 import com.example.cloud.SyncedAppSettings
 import com.example.cloud.UserAccessLogEntry
@@ -139,6 +140,7 @@ internal fun PersonnelViewModel.refreshCloudSyncSessionForRoleImpl(
                         hostUid = hostUid,
                         forceRefresh = forceRefresh
                     )
+                    RespiteFcmTokenSync.syncCurrentTokenAsync(getApplication(), force = forceRefresh)
                 } else {
                     cloudSyncManager.stopSession(reason = "user_role_unauthenticated_or_unbound")
                 }
@@ -152,6 +154,7 @@ internal fun PersonnelViewModel.refreshCloudSyncSessionForRoleImpl(
                         hostUid = currentUser.uid,
                         forceRefresh = forceRefresh
                     )
+                    RespiteFcmTokenSync.syncCurrentTokenAsync(getApplication(), force = forceRefresh)
                 } else {
                     cloudSyncManager.stopSession(reason = "admin_guest_mode")
                 }

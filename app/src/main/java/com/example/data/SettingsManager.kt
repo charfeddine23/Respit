@@ -371,6 +371,8 @@ class SettingsManager(context: Context) {
         private const val KEY_SAVED_ADMIN_ACTIVATION_CODE = "pref_saved_admin_activation_code"
         private const val KEY_ADMIN_IS_SUPER = "pref_admin_is_super"
         private const val KEY_ADMIN_LINKED_PERSONNEL_MAP = "pref_admin_linked_personnel_map"
+        private const val KEY_FCM_DEVICE_TOKEN = "pref_fcm_device_token"
+        private const val KEY_FCM_TOKEN_SYNCED_AT = "pref_fcm_token_synced_at"
         private const val MAX_TRACKED_NOTIF_KEYS = 400
         const val DEFAULT_DUTY_THRESHOLD = 45
         const val DEFAULT_USER_NOTIF_HOUR = 20
@@ -714,5 +716,13 @@ class SettingsManager(context: Context) {
             adminPrefs.edit { putString(KEY_ADMIN_LINKED_PERSONNEL_MAP, obj.toString()) }
         }
     }
+
+    var fcmDeviceToken: String
+        get() = safeGetAdminString(KEY_FCM_DEVICE_TOKEN, "") ?: ""
+        set(value) = adminPrefs.edit { putString(KEY_FCM_DEVICE_TOKEN, value.trim()) }
+
+    var fcmTokenSyncedAtMillis: Long
+        get() = adminPrefs.getLong(KEY_FCM_TOKEN_SYNCED_AT, 0L)
+        set(value) = adminPrefs.edit { putLong(KEY_FCM_TOKEN_SYNCED_AT, value.coerceAtLeast(0L)) }
 }
 

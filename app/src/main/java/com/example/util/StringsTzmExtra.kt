@@ -144,7 +144,7 @@ internal val stringsTzmExtra: Map<String, String> = mapOf(
     "role_gate_subtitle" to "Fren tamlilt-ik akken ad tkemmleḍ",
     "role_user_title" to "Aseqdac (User)",
     "role_user_desc" to "Wali akk imdanen, imuras d tɛessast (tmuɣli kan war abeddel).",
-    "role_user_btn" to "Kcem s User (Tmuɣli kan)",
+    "role_user_btn" to "Kcem d aseqdac",
     "role_user_google_signin_btn" to "Kcem s Google",
     "role_user_signing_in" to "Tuqqna...",
     "role_user_auth_error" to "Tuqqna tecceḍ. Ɛreḍ tikkelt nniḍen.",
@@ -194,7 +194,7 @@ internal val stringsTzmExtra: Map<String, String> = mapOf(
     "admin_have_account_login_link" to "Kcem",
     "role_admin_title" to "Anedbal (Administrator)",
     "role_admin_desc" to "Azref ummid i tmerna, abeddel, tukksa d usefrek n tɛessast.",
-    "role_admin_btn" to "Kcem s Administrator",
+    "role_admin_btn" to "Kcem d anedbal",
     "role_admin_saved_badge" to "Yettwaḥrez deg unagraw",
     "role_admin_saved_btn" to "Kcem srid s Administrator",
     "role_admin_once_hint" to "Anedbal agejdan yekcem srid ; inedbalen-nniḍen selɣaden tallunt-nsen s tangalt n uselɣed",
@@ -599,5 +599,31 @@ internal val stringsTzmExtra: Map<String, String> = mapOf(
     "access_role_open_panel_hint" to "Senned i usefrek",
     "access_role_cap_edit_records" to "Asefrek ummid n yikaramen",
     "access_role_cap_cloud_sync" to "Amtawi usrid deg usigna",
-    "access_role_cap_readonly" to "Taskant taɣellsant i tɣuri kan"
+    "access_role_cap_readonly" to "Taskant taɣellsant i tɣuri kan",
+
+    // Notification Reliability & Push
+    "notif_reliability_title" to "Taflest n yilɣa",
+    "notif_reliability_sub" to "Sermed iɣewwaren-a i wakken ad d-awḍen yilɣa ɣas ma yemdel usnas",
+    "notif_reliability_status_ok" to "Yermed",
+    "notif_reliability_status_action" to "Ad yettwaseggem",
+    "notif_reliability_popup_title" to "Ilɣa s ufella (Pop-up)",
+    "notif_reliability_popup_sub" to "Abadu iḥaren yessefk ad yili s tuzwirt tunnigt",
+    "notif_reliability_exact_alarm_title" to "Tisragin tusdidin",
+    "notif_reliability_exact_alarm_sub" to "Ad d-fken alɣu n tɛessast deg wakud-is",
+    "notif_reliability_battery_title" to "Aslalu seg uḥraz n tbatrit",
+    "notif_reliability_battery_sub" to "Yessewḥal anagraw ad yesseḥbes asenqed deg ugilal",
+    "notif_reliability_push_title" to "Ilɣa usrid (FCM Push)",
+    "notif_reliability_push_ready_sub" to "Ibenk yettwasekles i yilɣa usrid mi ara yermed uqeddac",
+    "notif_reliability_push_pending_sub" to "Senned i uleqqem n usekles n yibenk-a",
+    "notif_reliability_action_fix" to "Seggem",
+    "notif_reliability_push_sync_btn" to "Aleqqem",
+    "notif_reliability_push_synced_badge" to "Yettwasekles",
+    "notif_reliability_push_pending_badge" to "Yettraǧu",
+
+    // Home Screen Widget
+    "widget_tomorrow_duty_label" to "Taɛessast azekka",
+    "widget_unassigned" to "Ur yettwafren ara",
+    "widget_on_leave_fmt" to "Imuras: %d",
+    "widget_on_leave_overdue_fmt" to "Imuras: %1\$d • Aɛeṭṭel: %2\$d",
+    "widget_link_profile_short" to "Qqen amaɣnu"
 )

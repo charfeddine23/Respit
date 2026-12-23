@@ -336,6 +336,7 @@ fun NotificationScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .widthIn(max = 420.dp)
                                         .liquidGlass(
                                             shape = RoundedCornerShape(26.dp),
                                             elevation = 6.dp,
@@ -343,11 +344,15 @@ fun NotificationScreen(
                                             isDark = effectiveDark,
                                             cornerRadius = 26.dp
                                         )
+                                        .testTag("notifications_empty_state"),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 28.dp, vertical = 32.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                                        modifier = Modifier.padding(28.dp)
+                                        verticalArrangement = Arrangement.spacedBy(14.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
@@ -376,7 +381,8 @@ fun NotificationScreen(
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = textPrimary,
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                     }
                                 }

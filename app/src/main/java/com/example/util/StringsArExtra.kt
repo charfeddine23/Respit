@@ -144,7 +144,7 @@ internal val stringsArExtra: Map<String, String> = mapOf(
     "role_gate_subtitle" to "اختر صفة الدخول المناسبة للمتابعة",
     "role_user_title" to "مستخدم (User)",
     "role_user_desc" to "اطّلاع كامل على جميع الأفراد، الإجازات، الإحصائيات وجدول الخفارة (للعرض فقط دون أي تعديل).",
-    "role_user_btn" to "الدخول كـ User (عرض فقط)",
+    "role_user_btn" to "الدخول كمستخدم",
     "role_user_google_signin_btn" to "تسجيل الدخول عبر Google",
     "role_user_signing_in" to "جاري تسجيل الدخول...",
     "role_user_auth_error" to "تعذّر إتمام تسجيل الدخول. حاول مرة أخرى.",
@@ -194,7 +194,7 @@ internal val stringsArExtra: Map<String, String> = mapOf(
     "admin_have_account_login_link" to "تسجيل الدخول",
     "role_admin_title" to "مسؤول النظام (Administrator)",
     "role_admin_desc" to "صلاحية كاملة لإضافة وتعديل وحذف الأفراد، الإجازات، النسخ الاحتياطي وتعديل جدول الخفارة.",
-    "role_admin_btn" to "الدخول كـ Administrator",
+    "role_admin_btn" to "الدخول كمسؤول النظام",
     "role_admin_saved_badge" to "محفوظ في النظام",
     "role_admin_saved_btn" to "دخول مباشر كـ Administrator",
     "role_admin_once_hint" to "يدخل المشرف الرئيسي مباشرة، بينما يفعّل المشرفون الفرعيون مساحاتهم برمز تفعيل خاص",
@@ -599,5 +599,31 @@ internal val stringsArExtra: Map<String, String> = mapOf(
     "access_role_open_panel_hint" to "اضغط للفتح والإدارة المباشرة",
     "access_role_cap_edit_records" to "تعديل كامل للسجلات والمناوبات",
     "access_role_cap_cloud_sync" to "مزامنة سحابية فورية لبيانات الوحدة",
-    "access_role_cap_readonly" to "عرض فوري آمن بدون صلاحية تعديل"
+    "access_role_cap_readonly" to "عرض فوري آمن بدون صلاحية تعديل",
+
+    // Notification Reliability & Push
+    "notif_reliability_title" to "موثوقية وصول التنبيهات",
+    "notif_reliability_sub" to "تأكد من تفعيل الإعدادات لضمان وصول الإشعارات والتنبيهات المنبثقة حتى عند إغلاق التطبيق",
+    "notif_reliability_status_ok" to "مفعّل",
+    "notif_reliability_status_action" to "يحتاج ضبط",
+    "notif_reliability_popup_title" to "الإشعارات المنبثقة (Pop-up)",
+    "notif_reliability_popup_sub" to "يجب أن تكون القناة العاجلة بأولوية عالية لإظهار الإشعار أعلى الشاشة",
+    "notif_reliability_exact_alarm_title" to "المنبهات الدقيقة",
+    "notif_reliability_exact_alarm_sub" to "تضمن إطلاق تنبيه الخفارة اليومي في وقته بدقة دون تأخير من النظام",
+    "notif_reliability_battery_title" to "استثناء من تحسين البطارية",
+    "notif_reliability_battery_sub" to "يمنع النظام من إيقاف فحص التنبيهات في الخلفية",
+    "notif_reliability_push_title" to "الإشعارات الفورية (FCM Push)",
+    "notif_reliability_push_ready_sub" to "الجهاز مسجل لتلقي التنبيهات الفورية عند توفر مشغّل سحابي",
+    "notif_reliability_push_pending_sub" to "اضغط لتحديث تسجيل الجهاز لدى خدمة الإشعارات الفورية",
+    "notif_reliability_action_fix" to "ضبط",
+    "notif_reliability_push_sync_btn" to "تحديث",
+    "notif_reliability_push_synced_badge" to "مسجّل",
+    "notif_reliability_push_pending_badge" to "قيد التسجيل",
+
+    // Home Screen Widget
+    "widget_tomorrow_duty_label" to "خفارة الغد",
+    "widget_unassigned" to "غير معيّن",
+    "widget_on_leave_fmt" to "إجازة: %d",
+    "widget_on_leave_overdue_fmt" to "إجازة: %1\$d • تأخر: %2\$d",
+    "widget_link_profile_short" to "اربط ملفك"
 )

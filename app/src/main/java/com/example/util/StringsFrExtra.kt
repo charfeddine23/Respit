@@ -144,7 +144,7 @@ internal val stringsFrExtra: Map<String, String> = mapOf(
     "role_gate_subtitle" to "Choisissez votre mode d'accès pour continuer",
     "role_user_title" to "Utilisateur (User)",
     "role_user_desc" to "Consultation complète du personnel, des congés, des statistiques et de la permanence (lecture seule).",
-    "role_user_btn" to "Entrer en tant que User",
+    "role_user_btn" to "Connexion Utilisateur",
     "role_user_google_signin_btn" to "Se connecter avec Google",
     "role_user_signing_in" to "Connexion en cours...",
     "role_user_auth_error" to "Échec de la connexion. Veuillez réessayer.",
@@ -194,7 +194,7 @@ internal val stringsFrExtra: Map<String, String> = mapOf(
     "admin_have_account_login_link" to "Se connecter",
     "role_admin_title" to "Administrateur (Administrator)",
     "role_admin_desc" to "Accès complet pour ajouter, modifier, supprimer, restaurer et gérer la permanence du bureau.",
-    "role_admin_btn" to "Entrer en tant qu'Administrator",
+    "role_admin_btn" to "Connexion Administrateur",
     "role_admin_saved_badge" to "Enregistré dans le système",
     "role_admin_saved_btn" to "Entrer directement (Admin mémorisé)",
     "role_admin_once_hint" to "Le Super Admin accède directement ; les sous-admins activent leur espace via un code dédié",
@@ -599,5 +599,31 @@ internal val stringsFrExtra: Map<String, String> = mapOf(
     "access_role_open_panel_hint" to "Appuyer pour gérer",
     "access_role_cap_edit_records" to "Gestion complète des dossiers et gardes",
     "access_role_cap_cloud_sync" to "Synchronisation cloud en temps réel",
-    "access_role_cap_readonly" to "Consultation sécurisée en lecture seule"
+    "access_role_cap_readonly" to "Consultation sécurisée en lecture seule",
+
+    // Notification Reliability & Push
+    "notif_reliability_title" to "Fiabilité des notifications",
+    "notif_reliability_sub" to "Gardez ces réglages actifs pour recevoir les alertes et pop-ups même application fermée",
+    "notif_reliability_status_ok" to "Actif",
+    "notif_reliability_status_action" to "À régler",
+    "notif_reliability_popup_title" to "Notifications pop-up",
+    "notif_reliability_popup_sub" to "Le canal urgent doit rester en priorité élevée pour l'affichage flottant",
+    "notif_reliability_exact_alarm_title" to "Alarmes exactes",
+    "notif_reliability_exact_alarm_sub" to "Assure le déclenchement ponctuel de l'alerte quotidienne de garde",
+    "notif_reliability_battery_title" to "Exemption batterie",
+    "notif_reliability_battery_sub" to "Empêche le système de suspendre les vérifications en arrière-plan",
+    "notif_reliability_push_title" to "Push instantané (FCM)",
+    "notif_reliability_push_ready_sub" to "Appareil enregistré pour les notifications push dès activation serveur",
+    "notif_reliability_push_pending_sub" to "Appuyez pour actualiser l'enregistrement push de cet appareil",
+    "notif_reliability_action_fix" to "Régler",
+    "notif_reliability_push_sync_btn" to "Actualiser",
+    "notif_reliability_push_synced_badge" to "Enregistré",
+    "notif_reliability_push_pending_badge" to "En attente",
+
+    // Home Screen Widget
+    "widget_tomorrow_duty_label" to "Garde demain",
+    "widget_unassigned" to "Non assigné",
+    "widget_on_leave_fmt" to "En congé : %d",
+    "widget_on_leave_overdue_fmt" to "Congé : %1\$d • Retard : %2\$d",
+    "widget_link_profile_short" to "Lier le profil"
 )

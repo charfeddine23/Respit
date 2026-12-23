@@ -476,6 +476,21 @@ service cloud.firestore {
         && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
     }
 
+    function isValidFcmTokenDoc(data, tokenOwnerUid) {
+      return data.keys().hasAll([
+          'uid', 'token', 'role', 'personnelId', 'platform', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'token', 'role', 'personnelId', 'platform', 'updatedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == tokenOwnerUid && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.token is string && data.token.size() >= 20 && data.token.size() <= 4096
+        && data.role is string && (data.role in ['ADMINISTRATOR', 'USER'])
+        && data.personnelId is int && data.personnelId >= 0
+        && data.platform is string && data.platform == 'android'
+        && data.updatedAtMillis is int && data.updatedAtMillis >= 0;
+    }
+
     function isValidErrorReport(data) {
       return data.keys().hasAll([
           'fingerprint', 'severity', 'errorType', 'message', 'stackTrace',
@@ -841,6 +856,20 @@ service cloud.firestore {
           );
         allow delete: if isAuthorizedAdmin(userId)
           || (isActiveApprovedMember(userId) && existing().claimedByUid == request.auth.uid);
+      }
+
+      match /fcm_tokens/{tokenOwnerUid} {
+        allow get: if isAuthorizedAdmin(userId) || isOwner(tokenOwnerUid);
+        allow list: if isAuthorizedAdmin(userId);
+        allow create: if isOwner(tokenOwnerUid)
+          && (isAuthorizedAdmin(userId) || isActiveApprovedMember(userId))
+          && isValidFcmTokenDoc(incoming(), tokenOwnerUid)
+          && hasValidCreateTimestamps(incoming());
+        allow update: if isOwner(tokenOwnerUid)
+          && (isAuthorizedAdmin(userId) || isActiveApprovedMember(userId))
+          && isValidFcmTokenDoc(incoming(), tokenOwnerUid)
+          && hasValidUpdateTimestamps(incoming(), existing());
+        allow delete: if isAuthorizedAdmin(userId) || isOwner(tokenOwnerUid);
       }
     }
   }

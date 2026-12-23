@@ -144,7 +144,7 @@ internal val stringsEnExtra: Map<String, String> = mapOf(
     "role_gate_subtitle" to "Select your access role to continue",
     "role_user_title" to "User (Read-Only)",
     "role_user_desc" to "View all personnel, leaves, analytics, notifications, and Permanence du bureau without making any changes.",
-    "role_user_btn" to "Continue as User",
+    "role_user_btn" to "Sign in as User",
     "role_user_google_signin_btn" to "Sign in with Google",
     "role_user_signing_in" to "Signing in...",
     "role_user_auth_error" to "Sign-in failed. Please try again.",
@@ -194,7 +194,7 @@ internal val stringsEnExtra: Map<String, String> = mapOf(
     "admin_have_account_login_link" to "Sign in",
     "role_admin_title" to "Administrator",
     "role_admin_desc" to "Full control to add, edit, delete records, manage backups, and modify Permanence du bureau.",
-    "role_admin_btn" to "Continue as Administrator",
+    "role_admin_btn" to "Sign in as Administrator",
     "role_admin_saved_badge" to "Saved in system",
     "role_admin_saved_btn" to "Enter Directly as Administrator",
     "role_admin_once_hint" to "Super Admin signs in directly; sub-administrators unlock their workspace with an activation code",
@@ -599,5 +599,31 @@ internal val stringsEnExtra: Map<String, String> = mapOf(
     "access_role_open_panel_hint" to "Tap to open & manage",
     "access_role_cap_edit_records" to "Full read & write management",
     "access_role_cap_cloud_sync" to "Real-time cloud synchronization",
-    "access_role_cap_readonly" to "Secure read-only access"
+    "access_role_cap_readonly" to "Secure read-only access",
+
+    // Notification Reliability & Push
+    "notif_reliability_title" to "Alert Delivery Reliability",
+    "notif_reliability_sub" to "Keep these checks enabled so alerts and pop-ups arrive reliably even when the app is closed",
+    "notif_reliability_status_ok" to "Active",
+    "notif_reliability_status_action" to "Action needed",
+    "notif_reliability_popup_title" to "Pop-up Notifications",
+    "notif_reliability_popup_sub" to "Urgent channel must stay at High importance for heads-up alerts",
+    "notif_reliability_exact_alarm_title" to "Exact Alarms",
+    "notif_reliability_exact_alarm_sub" to "Ensures daily duty alerts fire on time despite system Doze",
+    "notif_reliability_battery_title" to "Battery Optimization Exemption",
+    "notif_reliability_battery_sub" to "Prevents the system from pausing background alert checks",
+    "notif_reliability_push_title" to "Instant Push (FCM)",
+    "notif_reliability_push_ready_sub" to "Device token registered for instant pushes when server trigger is active",
+    "notif_reliability_push_pending_sub" to "Tap to refresh this device's push notification registration",
+    "notif_reliability_action_fix" to "Open",
+    "notif_reliability_push_sync_btn" to "Refresh",
+    "notif_reliability_push_synced_badge" to "Registered",
+    "notif_reliability_push_pending_badge" to "Pending",
+
+    // Home Screen Widget
+    "widget_tomorrow_duty_label" to "Tomorrow",
+    "widget_unassigned" to "Unassigned",
+    "widget_on_leave_fmt" to "On leave: %d",
+    "widget_on_leave_overdue_fmt" to "Leave: %1\$d • Late: %2\$d",
+    "widget_link_profile_short" to "Link profile"
 )

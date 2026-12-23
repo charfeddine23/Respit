@@ -1,22 +1,25 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -24,15 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +40,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -57,13 +59,11 @@ import com.example.R
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DynamicAuroraBackground
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.KufiArabicBrandFontFamily
 import com.example.ui.theme.LocalThemePreset
 import com.example.ui.theme.RoyalBlueAccent
 import com.example.ui.theme.SlateTextPrimary
 import com.example.ui.theme.VibrantCyan
 import com.example.ui.theme.liquidGlass
-import com.example.ui.theme.liquidGlassPanel
 import com.example.util.AppLanguage
 import com.example.util.AppStrings
 
@@ -83,7 +83,8 @@ fun RoleGateScreen(
     val primaryAccent = preset?.primary ?: if (effectiveDark) CyanGlow else VibrantCyan
     val secondaryAccent = preset?.secondary ?: RoyalBlueAccent
     val textPrimary = preset?.textPrimary ?: if (effectiveDark) Color.White else SlateTextPrimary
-    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF475569)
+    val textSecondary = preset?.textSecondary ?: if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val adminContentColor = contrastOnAccent(secondaryAccent)
 
     CompositionLocalProvider(
         LocalLayoutDirection provides (if (currentLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -100,15 +101,19 @@ fun RoleGateScreen(
                     animationsEnabled = animationsEnabled
                 )
 
-                Column(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .imePadding()
+                ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .heightIn(min = maxHeight)
+                        .padding(horizontal = 22.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     AuthTopBar(
                         currentLang = currentLang,
@@ -120,65 +125,40 @@ fun RoleGateScreen(
                         onLanguageChange = onLanguageChange
                     )
 
-                    Box(
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // Minimalist Hero Identity
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 500.dp)
-                            .liquidGlass(
-                                shape = RoundedCornerShape(30.dp),
-                                elevation = 8.dp,
-                                borderAlpha = 0.92f,
-                                isDark = effectiveDark,
-                                cornerRadius = 30.dp
-                            )
-                            .padding(horizontal = 20.dp, vertical = 22.dp)
+                            .widthIn(max = 420.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(116.dp)
+                                .drawBehind {
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                primaryAccent.copy(alpha = if (effectiveDark) 0.28f else 0.18f),
+                                                secondaryAccent.copy(alpha = if (effectiveDark) 0.14f else 0.08f),
+                                                Color.Transparent
+                                            )
+                                        )
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
                             Box(
-                                modifier = Modifier.liquidGlassPanel(
-                                    shape = RoundedCornerShape(50.dp),
-                                    cornerRadius = 50.dp,
-                                    isDark = effectiveDark,
-                                    accent = primaryAccent,
-                                    secondaryAccent = secondaryAccent,
-                                    isSelected = true,
-                                    softTintWhenSelected = true
-                                )
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Shield,
-                                        contentDescription = null,
-                                        tint = primaryAccent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = AppStrings.get("app_title", currentLang),
-                                        color = primaryAccent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontFamily = KufiArabicBrandFontFamily
-                                    )
-                                }
-                            }
-
-                            Box(
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(80.dp)
                                     .liquidGlass(
                                         shape = CircleShape,
-                                        elevation = 4.dp,
-                                        borderAlpha = 0.85f,
+                                        elevation = 8.dp,
+                                        borderAlpha = 0.9f,
                                         isDark = effectiveDark,
-                                        cornerRadius = 32.dp
+                                        cornerRadius = 40.dp
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -186,210 +166,183 @@ fun RoleGateScreen(
                                     painter = painterResource(id = R.drawable.app_logo),
                                     contentDescription = AppStrings.get("app_title", currentLang),
                                     contentScale = ContentScale.Fit,
-                                    colorFilter = ColorFilter.tint(if (effectiveDark) Color.White else primaryAccent),
-                                    modifier = Modifier.size(38.dp)
+                                    colorFilter = ColorFilter.tint(
+                                        if (effectiveDark) Color.White else primaryAccent
+                                    ),
+                                    modifier = Modifier.size(46.dp)
                                 )
                             }
+                        }
 
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = AppStrings.get("role_gate_title", currentLang),
+                            color = textPrimary,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 32.sp,
+                            letterSpacing = (-0.2).sp
+                        )
+
+                        Spacer(modifier = Modifier.height(28.dp))
+
+                        // Sleek Glass Container with Two Action Buttons Only
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidGlass(
+                                    shape = RoundedCornerShape(28.dp),
+                                    elevation = 10.dp,
+                                    borderAlpha = 0.92f,
+                                    isDark = effectiveDark,
+                                    cornerRadius = 28.dp
+                                )
+                                .padding(horizontal = 18.dp, vertical = 20.dp)
+                        ) {
                             Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Text(
-                                    text = AppStrings.get("role_gate_title", currentLang),
-                                    color = textPrimary,
-                                    fontSize = 21.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = AppStrings.get("role_gate_subtitle", currentLang),
-                                    color = textSecondary,
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            // Option 1: USER (Read-only mode -> opens User Pre-Key + Google Login Screen)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .liquidGlassPanel(
-                                        shape = RoundedCornerShape(22.dp),
-                                        cornerRadius = 22.dp,
-                                        isDark = effectiveDark,
-                                        accent = EmeraldSuccess,
-                                        secondaryAccent = primaryAccent,
-                                        isSelected = false,
-                                        softTintWhenSelected = true
-                                    )
-                                    .clickable { onSelectUser() }
-                                    .padding(16.dp)
-                                    .testTag("role_user_card")
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                // Button 1: User
+                                Surface(
+                                    onClick = onSelectUser,
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (effectiveDark) {
+                                        EmeraldSuccess.copy(alpha = 0.14f)
+                                    } else {
+                                        EmeraldSuccess.copy(alpha = 0.08f)
+                                    },
+                                    border = BorderStroke(
+                                        width = 1.25.dp,
+                                        color = EmeraldSuccess.copy(alpha = if (effectiveDark) 0.55f else 0.42f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp)
+                                        .testTag("role_user_enter_btn")
                                 ) {
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(EmeraldSuccess.copy(alpha = 0.16f)),
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    EmeraldSuccess.copy(alpha = if (effectiveDark) 0.24f else 0.16f)
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.Person,
+                                                imageVector = Icons.Rounded.Person,
                                                 contentDescription = null,
                                                 tint = EmeraldSuccess,
-                                                modifier = Modifier.size(24.dp)
+                                                modifier = Modifier.size(22.dp)
                                             )
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = AppStrings.get("role_user_title", currentLang),
-                                                color = textPrimary,
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = AppStrings.get("role_user_desc", currentLang),
-                                                color = textSecondary,
-                                                fontSize = 12.sp,
-                                                lineHeight = 17.sp
-                                            )
-                                        }
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = { onSelectUser() },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("role_user_enter_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Visibility,
-                                            contentDescription = null,
-                                            tint = EmeraldSuccess,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Spacer(modifier = Modifier.width(12.dp))
                                         Text(
                                             text = AppStrings.get("role_user_btn", currentLang),
-                                            color = EmeraldSuccess,
+                                            color = if (effectiveDark) Color.White else textPrimary,
+                                            fontSize = 15.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.5.sp
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = EmeraldSuccess,
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                 }
-                            }
 
-                            // Option 2: ADMINISTRATOR (Direct entry to Google/Email Sign-In + Super Admin / Code Gate)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .liquidGlassPanel(
-                                        shape = RoundedCornerShape(22.dp),
-                                        cornerRadius = 22.dp,
-                                        isDark = effectiveDark,
-                                        accent = secondaryAccent,
-                                        secondaryAccent = primaryAccent,
-                                        isSelected = false,
-                                        softTintWhenSelected = true
-                                    )
-                                    .clickable { onOpenAdminPortal?.invoke() }
-                                    .padding(16.dp)
-                                    .testTag("role_admin_card")
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                // Button 2: Administrator
+                                Button(
+                                    onClick = { onOpenAdminPortal?.invoke() },
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.Transparent,
+                                        contentColor = adminContentColor
+                                    ),
+                                    contentPadding = PaddingValues(0.dp),
+                                    elevation = ButtonDefaults.buttonElevation(
+                                        defaultElevation = 4.dp,
+                                        pressedElevation = 1.dp
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(secondaryAccent, primaryAccent)
+                                            )
+                                        )
+                                        .testTag("role_admin_expand_btn")
                                 ) {
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(44.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(secondaryAccent.copy(alpha = 0.16f)),
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(adminContentColor.copy(alpha = 0.18f)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.AdminPanelSettings,
+                                                imageVector = Icons.Rounded.AdminPanelSettings,
                                                 contentDescription = null,
-                                                tint = secondaryAccent,
-                                                modifier = Modifier.size(24.dp)
+                                                tint = adminContentColor,
+                                                modifier = Modifier.size(22.dp)
                                             )
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = AppStrings.get("role_admin_title", currentLang),
-                                                color = textPrimary,
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${AppStrings.get("role_admin_desc", currentLang)}\n${AppStrings.get("role_admin_once_hint", currentLang)}",
-                                                color = textSecondary,
-                                                fontSize = 12.sp,
-                                                lineHeight = 17.sp
-                                            )
-                                        }
-                                    }
-
-                                    Button(
-                                        onClick = { onOpenAdminPortal?.invoke() },
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = secondaryAccent,
-                                            contentColor = contrastOnAccent(secondaryAccent)
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("role_admin_expand_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Key,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Spacer(modifier = Modifier.width(12.dp))
                                         Text(
                                             text = AppStrings.get("role_admin_btn", currentLang),
+                                            color = adminContentColor,
+                                            fontSize = 15.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.5.sp
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = adminContentColor.copy(alpha = 0.9f),
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                 }
                             }
-
-                            Text(
-                                text = "© 2026 CHARFEDDINE",
-                                color = textSecondary.copy(alpha = 0.6f),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                textAlign = TextAlign.Center
-                            )
                         }
                     }
+
+                    Spacer(modifier = Modifier.weight(1.25f))
+
+                    Text(
+                        text = "© 2026 CHARFEDDINE",
+                        color = textSecondary.copy(alpha = 0.55f),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)
+                    )
+                }
                 }
             }
         }
     }
 }
-

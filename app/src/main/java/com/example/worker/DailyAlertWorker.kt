@@ -14,6 +14,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.example.cloud.BackgroundAlertSyncHelper
 import com.example.data.AppDatabase
 import com.example.data.Personnel
 import com.example.data.ScheduledLeaveActivator
@@ -21,6 +22,8 @@ import com.example.data.SettingsManager
 import com.example.data.SettingsProfile
 import com.example.util.AppLanguage
 import com.example.util.LeaveNotificationHelper
+import com.example.util.NotificationReliabilityHelper
+import com.example.widget.RespiteWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -29,8 +32,12 @@ import java.util.concurrent.TimeUnit
 class DailyAlertAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val appContext = context.applicationContext
-        val action = intent?.action
-        if (action == ACTION_DAILY_ALERT_ALARM || action == Intent.ACTION_BOOT_COMPLETED) {
+        val action = intent?.action ?: return
+        val shouldReschedule = action == ACTION_DAILY_ALERT_ALARM ||
+            action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == ACTION_EXACT_ALARM_PERMISSION_CHANGED
+        if (shouldReschedule) {
             DailyAlertScheduler.scheduleDailyCheck(appContext)
             if (action == ACTION_DAILY_ALERT_ALARM) {
                 DailyAlertScheduler.enqueueImmediateCheck(appContext)
@@ -40,6 +47,8 @@ class DailyAlertAlarmReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_DAILY_ALERT_ALARM = "com.example.ACTION_DAILY_USER_ALERT_ALARM"
+        private const val ACTION_EXACT_ALARM_PERMISSION_CHANGED =
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
     }
 }
 
@@ -79,6 +88,12 @@ class DailyAlertWorker(
                 return@withContext Result.success()
             }
 
+            BackgroundAlertSyncHelper.pullLatestForAlertsIfPossible(
+                context = applicationContext,
+                profile = SettingsProfile.USER,
+                settingsManager = settingsManager
+            )
+
             val db = AppDatabase.getDatabase(applicationContext)
             val rawPersonnel = db.personnelDao().getAllPersonnelIncludingDeletedOnce()
                 .filter { !it.isDeleted }
@@ -106,11 +121,17 @@ class DailyAlertWorker(
                 onDispatchedKeys = { keys -> store.markNotificationsDispatched(keys) },
                 leaveRecords = allLeaves
             )
+            RespiteWidgetProvider.requestRefresh(applicationContext)
             DailyAlertScheduler.scheduleDailyCheck(applicationContext, targetHour, targetMinute)
             return@withContext Result.success()
         }
 
         // Administrator periodic background check with persistent dispatch/viewed deduplication
+        BackgroundAlertSyncHelper.pullLatestForAlertsIfPossible(
+            context = applicationContext,
+            profile = SettingsProfile.ADMIN,
+            settingsManager = settingsManager
+        )
         val db = AppDatabase.getDatabase(applicationContext)
         ScheduledLeaveActivator.activateDueScheduledLeavesInDb(
             personnelDao = db.personnelDao(),
@@ -138,6 +159,7 @@ class DailyAlertWorker(
             onDispatchedKeys = { keys -> store.markNotificationsDispatched(keys) },
             leaveRecords = allLeaves
         )
+        RespiteWidgetProvider.requestRefresh(applicationContext)
         DailyAlertScheduler.scheduleDailyCheck(applicationContext)
         Result.success()
     }
@@ -235,7 +257,16 @@ object DailyAlertScheduler {
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             if (alarmManager != null) {
                 alarmManager.cancel(pi)
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
+                if (NotificationReliabilityHelper.canScheduleExactAlarms(appContext)) {
+                    try {
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
+                    } catch (sec: SecurityException) {
+                        Log.w(TAG, "Exact alarm denied at runtime; falling back to inexact while-idle alarm", sec)
+                        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
+                    }
+                } else {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTriggerMillis, pi)
+                }
             }
         }.onFailure { error ->
             Log.w(TAG, "Failed to schedule AlarmManager daily alert trigger", error)

@@ -278,6 +278,15 @@ Column(
         testTag = "drawer_notifications_item"
     )
 
+    // 4.1.5 Notification Reliability & Instant Push Checks
+    NotificationReliabilityCard(
+        currentLang = currentLang,
+        isDarkMode = isDarkMode,
+        accentCyan = accentCyan,
+        context = context,
+        haptic = haptic
+    )
+
     // 4.2 Leave Eligibility Threshold (Days) Slider & Quick Presets (Isolated per role profile)
     CleanSettingsCard(isDarkMode = isDarkMode) {
         Row(
