@@ -90,7 +90,6 @@ object NotificationReliabilityHelper {
     }
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             ?: return true
         return runCatching {
@@ -131,11 +130,7 @@ object NotificationReliabilityHelper {
      * Avoids REQUEST_IGNORE_BATTERY_OPTIMIZATIONS restricted permission per Google Play policy.
      */
     fun openBatteryOptimizationSettings(context: Context) {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        } else {
-            buildAppDetailsIntent(context)
-        }
+        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         launchWithFallback(context, intent)
     }
 

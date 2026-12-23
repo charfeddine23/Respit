@@ -68,6 +68,7 @@ internal fun NotificationReliabilityCard(
     var snapshot by remember(context) {
         mutableStateOf(NotificationReliabilityHelper.snapshot(context))
     }
+    var isSyncingFcm by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -227,17 +228,28 @@ internal fun NotificationReliabilityCard(
             ),
             isPassing = snapshot.fcmTokenSynced,
             statusLabel = AppStrings.get(
-                if (snapshot.fcmTokenSynced) "notif_reliability_push_synced_badge"
-                else "notif_reliability_push_sync_btn",
+                when {
+                    isSyncingFcm -> "notif_reliability_push_sync_btn"
+                    snapshot.fcmTokenSynced -> "notif_reliability_push_synced_badge"
+                    else -> "notif_reliability_push_sync_btn"
+                },
                 currentLang
             ),
             isDarkMode = isDarkMode,
             accentColor = accentCyan,
             buttonTag = "notif_fcm_status_row",
             onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                RespiteFcmTokenSync.syncCurrentTokenAsync(context.applicationContext, force = true)
-                snapshot = NotificationReliabilityHelper.snapshot(context)
+                if (!isSyncingFcm) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    isSyncingFcm = true
+                    RespiteFcmTokenSync.syncCurrentTokenAsync(
+                        context = context.applicationContext,
+                        force = true
+                    ) { _ ->
+                        isSyncingFcm = false
+                        snapshot = NotificationReliabilityHelper.snapshot(context)
+                    }
+                }
             }
         )
     }

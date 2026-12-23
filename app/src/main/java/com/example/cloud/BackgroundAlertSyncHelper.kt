@@ -14,6 +14,8 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -62,9 +64,16 @@ object BackgroundAlertSyncHelper {
                 val root = FirebaseFirestore.getInstance(dbId)
                     .collection("users")
                     .document(workspaceAdminUid)
-                val personnelSnap = root.collection("personnel").get(Source.SERVER).await()
-                val leavesSnap = root.collection("leaves").get(Source.SERVER).await()
-                val permanenceSnap = root.collection("permanence").get(Source.SERVER).await()
+                val (personnelSnap, leavesSnap, permanenceSnap) = coroutineScope {
+                    val personnelDeferred = async { root.collection("personnel").get(Source.SERVER).await() }
+                    val leavesDeferred = async { root.collection("leaves").get(Source.SERVER).await() }
+                    val permanenceDeferred = async { root.collection("permanence").get(Source.SERVER).await() }
+                    Triple(
+                        personnelDeferred.await(),
+                        leavesDeferred.await(),
+                        permanenceDeferred.await()
+                    )
+                }
 
                 val remotePersonnel = personnelSnap.documents
                     .mapNotNull { FirestoreSyncMapper.personnelFromSnapshot(it)?.first }

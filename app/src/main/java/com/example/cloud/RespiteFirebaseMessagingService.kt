@@ -138,32 +138,60 @@ object RespiteFcmTokenSync {
     private fun isRobolectricRuntime(): Boolean =
         BuildConfig.DEBUG && Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
 
-    fun syncCurrentTokenAsync(context: Context, force: Boolean = false) {
-        if (isRobolectricRuntime()) return
+    fun syncCurrentTokenAsync(
+        context: Context,
+        force: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        if (isRobolectricRuntime()) {
+            onComplete?.invoke(false)
+            return
+        }
         val appContext = context.applicationContext
         syncScope.launch {
             val token = runCatching {
                 FirebaseMessaging.getInstance().token.await()?.trim().orEmpty()
             }.getOrElse { error ->
                 Log.w(TAG, "Unable to fetch FCM token", error)
+                postResult(onComplete, false)
                 return@launch
             }
-            if (token.length !in TOKEN_MIN_LENGTH..TOKEN_MAX_LENGTH) return@launch
+            if (token.length !in TOKEN_MIN_LENGTH..TOKEN_MAX_LENGTH) {
+                postResult(onComplete, false)
+                return@launch
+            }
             val settingsManager = SettingsManager(appContext)
             val changed = settingsManager.fcmDeviceToken != token
             if (changed) {
                 settingsManager.fcmDeviceToken = token
                 settingsManager.fcmTokenSyncedAtMillis = 0L
             }
-            syncTokenToFirestoreIfPossible(appContext, token, force = force || changed)
+            val synced = syncTokenToFirestoreIfPossible(appContext, token, force = force || changed)
+            postResult(onComplete, synced)
         }
     }
 
-    fun syncTokenAsync(context: Context, token: String, force: Boolean = false) {
-        if (isRobolectricRuntime()) return
+    fun syncTokenAsync(
+        context: Context,
+        token: String,
+        force: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        if (isRobolectricRuntime()) {
+            onComplete?.invoke(false)
+            return
+        }
         val appContext = context.applicationContext
         syncScope.launch {
-            syncTokenToFirestoreIfPossible(appContext, token, force = force)
+            val synced = syncTokenToFirestoreIfPossible(appContext, token, force = force)
+            postResult(onComplete, synced)
+        }
+    }
+
+    private fun postResult(onComplete: ((Boolean) -> Unit)?, success: Boolean) {
+        if (onComplete == null) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            onComplete(success)
         }
     }
 
@@ -217,9 +245,8 @@ object RespiteFcmTokenSync {
                 .collection("fcm_tokens")
                 .document(currentUser.uid)
 
-            val existingCreatedAt = runCatching {
-                docRef.get().await().takeIf { it.exists() }?.getTimestamp("createdAt")
-            }.getOrNull()
+            // Do not silently swallow get() errors: overwriting createdAt on an existing doc violates firestore.rules.
+            val existingSnap = docRef.get().await()
 
             val payload = linkedMapOf<String, Any>(
                 "uid" to currentUser.uid,
@@ -228,10 +255,20 @@ object RespiteFcmTokenSync {
                 "personnelId" to personnelId,
                 "platform" to "android",
                 "updatedAtMillis" to now,
-                "createdAt" to (existingCreatedAt ?: FieldValue.serverTimestamp()),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.set(payload).await()
+            if (existingSnap.exists()) {
+                val existingCreatedAt = existingSnap.getTimestamp("createdAt")
+                if (existingCreatedAt != null) {
+                    payload["createdAt"] = existingCreatedAt
+                    docRef.set(payload).await()
+                } else {
+                    docRef.update(payload).await()
+                }
+            } else {
+                payload["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(payload).await()
+            }
             settingsManager.fcmDeviceToken = token
             settingsManager.fcmTokenSyncedAtMillis = now
             true

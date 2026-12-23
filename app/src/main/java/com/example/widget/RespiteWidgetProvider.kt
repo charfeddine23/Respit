@@ -6,10 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.graphics.toColorInt
 import com.example.MainActivity
 import com.example.R
 import kotlinx.coroutines.CoroutineScope
@@ -60,8 +60,6 @@ class RespiteWidgetProvider : AppWidgetProvider() {
         snapshot: RespiteWidgetSnapshot
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_respite_dashboard)
-        val layoutDir = if (snapshot.isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        views.setInt(R.id.widget_root, "setLayoutDirection", layoutDir)
 
         views.setTextViewText(R.id.widget_title, snapshot.title)
         views.setTextViewText(R.id.widget_date, snapshot.dateLabel)
@@ -85,7 +83,7 @@ class RespiteWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_on_leave_badge, snapshot.onLeaveBadge)
         views.setTextColor(
             R.id.widget_on_leave_badge,
-            if (snapshot.hasOverdue) Color.parseColor("#FFFCA5A5") else Color.parseColor("#FFFDE68A")
+            (if (snapshot.hasOverdue) "#FFFCA5A5" else "#FFFDE68A").toColorInt()
         )
 
         // Open main app (Home)

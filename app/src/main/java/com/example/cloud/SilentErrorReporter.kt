@@ -1,5 +1,6 @@
 package com.example.cloud
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -58,6 +59,7 @@ object SilentErrorReporter {
     private val LONG_DIGITS_REGEX = Regex("\\b\\d{6,}\\b")
     private val USER_PATH_UID_REGEX = Regex("/users/[A-Za-z0-9_-]{8,}/")
     private val BARE_USER_PATH_UID_REGEX = Regex("users/[A-Za-z0-9_-]{8,}/")
+    @SuppressLint("SdCardPath")
     private val FILE_PATH_USER_REGEX = Regex("/data/user/\\d+/")
 
     private val lock = Any()
@@ -175,6 +177,7 @@ object SilentErrorReporter {
         )
     }
 
+    @SuppressLint("SdCardPath")
     fun sanitizeText(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw
